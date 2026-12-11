@@ -1134,12 +1134,13 @@ html[data-mode='dark'] {
 }
 
 /* adj282：播放进度跟随色块——接近透明的竖向色框（高 = 该声部行，宽 = 每段≤1 拍）
-   adj299：颜色由组件按声部内联设置（多声部各声部不同色，voice1 红）；transition 使段间平滑滑动 */
+   adj299：颜色由组件按声部内联设置（多声部各声部不同色，voice1 红）。
+   adj1326：**去掉 `transition: left`** —— 位置已经由引擎时钟逐帧给（`currentMs`），
+   再加一层 CSS 缓动等于"时钟之外又插了一个低通"，色块会滞后于音频；cp 的试听是逐帧直给。 */
 .playhead-marker {
   position: absolute;
   z-index: 3;
   pointer-events: none;
-  transition: left 0.15s linear;
 }
 
 /* 描述头元素可拖拽（adj9） */
@@ -6325,13 +6326,13 @@ span.ws-check {
 }
 
 /* adj1047：试听时的跳跳球（与出片同口径：落点 = 色块上沿，弹起高度 = 色块高度）
- * 宽度用百分比（跟页面缩放走），高度用 aspect-ratio 保持正圆。 */
+ * 宽度用百分比（跟页面缩放走），高度用 aspect-ratio 保持正圆。
+ * adj1326：填充（立体渐变）与外发光改由组件用引擎 `playheadBallBackground()` / `PLAYHEAD_BALL_GLOW`
+ * 内联给——这里只留"几何"，不再写死颜色（否则应用/出片/插件三处又会分叉）。 */
 .beat-ball {
   position: absolute;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: rgb(255 93 108 / 95%);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 90%);
   pointer-events: none;
   z-index: 3;
 }

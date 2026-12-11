@@ -316,7 +316,19 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
    */
   const clockRef = useRef<PlaybackClock | null>(null)
   const clock = (): PlaybackClock =>
-    (clockRef.current ??= createPlaybackClock({ onTick: (ms) => setCurrentMs(ms) }))
+    (clockRef.current ??= createPlaybackClock({
+      /**
+       * adj1326（用户口径「cp 的时机更准」）：时间源优先用**音频后端自己的时钟**
+       * （`AudioContext.currentTime`），而不是 `performance.now()`。
+       *
+       * 为什么：声音是排给 `ctx.currentTime + delay` 的，`performance.now()` 与它不是一个时钟——
+       * `ctx.resume()`/首包采样解码会让音频晚几十毫秒，长曲子里两者还会缓慢漂移，
+       * 于是色块/球先走、声音后到。cp 一直用音频时钟，所以"踩点"更准。
+       * 后端不可用（还没 `ready()` / 已释放 / 用的是别的实现）时退回 `performance.now()`。
+       */
+      now: () => backendRef.current?.audioNowMs?.() ?? performance.now(),
+      onTick: (ms) => setCurrentMs(Math.max(0, ms)),
+    }))
   /** 当前（**原时间轴**）播放位置，毫秒 */
   const curMs = () => clock().ms()
 
@@ -362,14 +374,17 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
    *  ② 更糟：**下一次暂停**取到的是"从续播点算起"的小值 ⇒ 再续播就从错的位置开始 ⇒ 越暂停越乱。
    * ⇒ 改成把"从哪儿起"作为参数传进来：`start()` 之后立刻 `seek(fromMs)`，`base` 才是暂停点。
    */
-  const startTimers = (job: { totalMs: number }, loopRangeMs = 0, fromMs = 0) => {
+  const startTimers = (job: { totalMs: number }, loopRangeMs = 0, fromMs = 0, leadMs = 0) => {
     clearTimers()
     /**
      * adj764：位置推进交给引擎时钟 —— `onTick` 里 `setCurrentMs(ms)`（色块平滑滑动），
      * 原来的 `rafLoop` 递归已删除（那是"自己实现的时钟"）。首次播放 `base = 0`；
      * 续播时靠 `seek(from)` 把 `base` 抬到暂停点（adj989：必须在 `start()` **之后** seek）。
+     *
+     * adj1326：首播时音频有 `leadMs`（`PLAY_FIRST_DELAY_MS`）的准备期 —— 视觉时钟用
+     * **同一个时间原点**（从 `-leadMs` 起走），否则球会比声音早走 200ms。`seek` 仍按原口径。
      */
-    clock().start()
+    clock().start(leadMs > 0 ? -leadMs : 0)
     if (fromMs > 0) clock().seek(fromMs)
     const computeActive = () => {
       const cur = curMs()
@@ -381,7 +396,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
       }
       setActiveNoteIds(ids)
       // adj722：进度读数与色块/高亮**同一时间轴**（`curMs()`），50ms 刷新足够（显示到秒）
-      setClockMs(cur)
+      setClockMs(Math.max(0, cur))
       // adj285：播放跟随滚动——设当前活动音符 id（首个），使色块/高亮区域保持在视口内
       if (ids.length > 0) setActiveNoteId(ids[0])
     }
@@ -739,7 +754,8 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
       setPaused(false)
       setPlayError(null)
       // adj282/adj409：驱动定时器（RAF 色块 + 高亮 + 收尾复位）统一由 startTimers 启停
-      startTimers(job, practiceRangeMs)
+      // adj1326：音频有准备期时，视觉时钟也从 -leadMs 起走（与 `schedulePlay` 同一时间原点）
+      startTimers(job, practiceRangeMs, 0, backendReady && backend !== null ? PLAY_FIRST_DELAY_MS : 0)
       /**
        * adj987（**用户 2026-10-18 需求**）：选了标记段且开着「循环」⇒ 到点**自动重播这一段**。
        *

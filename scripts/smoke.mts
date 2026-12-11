@@ -97,7 +97,7 @@ import {
 // adj1162：资源安装包命名规则的唯一出处（构建/静态闸门/冒烟共用）
 import { resourceInstallerName, validateResourceDescriptor } from './asset-naming.mjs'
 import { inflateSync } from 'node:zlib'
-import { parseJps as parseJpsRaw, formatJps, formatLine, tokenizeJpsLine, tokenizeJpsMusic, interludeBeatsOf, matchInterludeHead, jpsBlockSpan, jpsBlockMarks, highlightModel, highlightLineModel, groupBlocksByLine, lineLevelOf, trackKeysOf, JPS_HIGHLIGHT_COLORS, JPS_PLAIN_COLORS, JPS_HL_CSS_VAR, createPlaybackClock, DEFAULT_NEW_JPS_TEMPLATE, configValuesEqual, isDefaultConfigValue, changedConfigKeys, instrumentColorMap, playheadBaseOf, primaryVoiceOf, playheadPosIn, tokenDuration, layoutScore, reflowJps, buildLinearStrip, keepBarlinesOutOfInk, renderScoreToSvg, defaultPageConfig, metaAreaH, extractJpsConfig, mergeJpsConfig, writeJpsConfig, mergeConfigEdits, configCarryover, inspectJpsConfig, extractLegacyEditorPrefs, JPS_CONFIG_PREFIX, nonDefaultConfigKeys, OPTIONAL_CONFIG_FIELDS, defaultConfigForReset, SYS_FONT, SCORE_FONT_OPTIONS, EDITOR_FONT_OPTIONS, normalizeFontStack, applyFontOverride, clampEditorFontSize, splitNoteDur, digitSlotW, dotBodyW, augBodyW, slideBodyW, bracketBodyW, noteBodyW, nonDurGap, accidentalBodyW, accidentalPenDx, accidentalInkLeftDx, accidentalInkRightDx, accidentalFontSize, slideExtraW, slideGlyphInk, graceSlotLayout, graceSlideInk, mordentInkW, computeSegments, mainSpans, mainSpansInRange, beatRatio, segmentRowExtra, lyricCommentFontSize, lyricCommentWidth, LYRIC_COMMENT_GAP, segmentNoteIndexBase, decodeSegmentNoteId, buildIndexToPage, decodeTpNoteId, tpNoteIndexBase, measureBeatsOf, meterBeatsOf, inlineMeterBeats, GRACE_MARK_CODES, GRACE_MORDENT_CODES, rangeBox, applyRangeToSvg, readViewBoxOf, normalizeRangePad, minInkFor, MIN_INK_FALLBACK, NEAR_PAGE_RATIO, inkBoxOfLayout, inkBoxesOfLayout, INK_ESTIMATE_SLACK, insertPngPhys, readPngPhys, crc32, isPng, dpiForScale, pixelsPerMeterFor } from '@ijipu/engine/index.ts'
+import { parseJps as parseJpsRaw, formatJps, formatLine, tokenizeJpsLine, tokenizeJpsMusic, interludeBeatsOf, matchInterludeHead, jpsBlockSpan, jpsBlockMarks, highlightModel, highlightLineModel, groupBlocksByLine, lineLevelOf, trackKeysOf, JPS_HIGHLIGHT_COLORS, JPS_PLAIN_COLORS, JPS_HL_CSS_VAR, createPlaybackClock, DEFAULT_NEW_JPS_TEMPLATE, configValuesEqual, isDefaultConfigValue, changedConfigKeys, instrumentColorMap, playheadBaseOf, primaryVoiceOf, ballAnchorsOf, playheadPosIn, tokenDuration, layoutScore, reflowJps, buildLinearStrip, keepBarlinesOutOfInk, renderScoreToSvg, defaultPageConfig, metaAreaH, extractJpsConfig, mergeJpsConfig, writeJpsConfig, mergeConfigEdits, configCarryover, inspectJpsConfig, extractLegacyEditorPrefs, JPS_CONFIG_PREFIX, nonDefaultConfigKeys, OPTIONAL_CONFIG_FIELDS, defaultConfigForReset, SYS_FONT, SCORE_FONT_OPTIONS, EDITOR_FONT_OPTIONS, normalizeFontStack, applyFontOverride, clampEditorFontSize, splitNoteDur, digitSlotW, dotBodyW, augBodyW, slideBodyW, bracketBodyW, noteBodyW, nonDurGap, accidentalBodyW, accidentalPenDx, accidentalInkLeftDx, accidentalInkRightDx, accidentalFontSize, slideExtraW, slideGlyphInk, graceSlotLayout, graceSlideInk, mordentInkW, computeSegments, mainSpans, mainSpansInRange, beatRatio, segmentRowExtra, lyricCommentFontSize, lyricCommentWidth, LYRIC_COMMENT_GAP, segmentNoteIndexBase, decodeSegmentNoteId, buildIndexToPage, decodeTpNoteId, tpNoteIndexBase, measureBeatsOf, meterBeatsOf, inlineMeterBeats, GRACE_MARK_CODES, GRACE_MORDENT_CODES, rangeBox, applyRangeToSvg, readViewBoxOf, normalizeRangePad, minInkFor, MIN_INK_FALLBACK, NEAR_PAGE_RATIO, inkBoxOfLayout, inkBoxesOfLayout, INK_ESTIMATE_SLACK, insertPngPhys, readPngPhys, crc32, isPng, dpiForScale, pixelsPerMeterFor } from '@ijipu/engine/index.ts'
 // 乐谱中间表示（M0）：`.jps` ↔ ScoreIR ↔ MusicXML 的唯一口径；断言见 runScoreIrTests
 import {
   parseJpsToIR,
@@ -1793,7 +1793,8 @@ check('adj204 光标在块后远隔空白（col-1 为空格）→ 不高亮', !h
   const dlg = code('src/dialogs/PlaybackDialog.tsx')
   check('adj767 应用不再自带时钟（B6）——只用引擎 createPlaybackClock',
     !/timeBaseRef/.test(dlg) && !/startTimeRef/.test(dlg) && !/rafLoop/.test(dlg) &&
-      /createPlaybackClock\(\{ onTick/.test(dlg))
+      // adj1326：构造参数里多了 `now`（音频时钟），`onTick` 仍在同一对象里
+      /createPlaybackClock\(\{[\s\S]{0,400}?onTick:/.test(dlg))
   const theme = readFileSync('src/styles/theme.css', 'utf8')
   /**
    * adj919：**口径拆分**（原来的写法把两件事挤在一条 `check` 里）。
@@ -24615,10 +24616,21 @@ function runAdj989Tests() {
   t = 1500 + 700
   check('adj989 ③ 正确姿势 `start()` → `seek(from)`：时钟从暂停点继续（1500+700=2200）',
     Math.abs(c2.ms() - 2200) < 1, `ms=${c2.ms()}`)
-  /** 源码口径：`startTimers` 里必须 `start()` 之后 seek；`resume()` 不再在 startTimers 之前 seek */
+  /**
+   * adj1326：视觉时钟可以从**负起点**开跑（音频准备期 `leadMs`），这样 `t=0` 时色块/球
+   * 还停在第一个音符之前，等音频真正出声才对上拍。
+   */
+  const cNeg = mk()
+  cNeg.start(-200)
+  const neg0 = cNeg.ms()
+  t += 300
+  const neg300 = cNeg.ms()
+  check('adj1326 时钟可从负起点开跑：`start(-200)` 后立即 ms=-200，再过 300ms 到 100',
+    Math.abs(neg0 + 200) < 1 && Math.abs(neg300 - 100) < 1, `ms0=${neg0} ms300=${neg300}`)
+  /** 源码口径：`startTimers` 以 `start(-leadMs)` 对齐音频原点；续播仍要 `seek(fromMs)` */
   const dlg989 = String(readFileSync('src/dialogs/PlaybackDialog.tsx', 'utf8'))
-  check('adj989 ④ 源码：`startTimers` 在 `clock().start()` **之后**才 `seek(fromMs)`',
-    /clock\(\)\.start\(\)\s*\n\s*if \(fromMs > 0\) clock\(\)\.seek\(fromMs\)/.test(dlg989))
+  check('adj989/adj1326 ④ 源码：`startTimers` 先 `clock().start(-leadMs)`，续播再 `seek(fromMs)`',
+    /clock\(\)\.start\(leadMs > 0 \? -leadMs : 0\)\s*\n\s*if \(fromMs > 0\) clock\(\)\.seek\(fromMs\)/.test(dlg989))
   check('adj989 ④ 负对照：`resume()` 里**不再**直接 `clock().seek(from)`（那样会被 startTimers 的 start 清零）',
     !/clock\(\)\.seek\(from\)\s*\n\s*setPaused\(false\)/.test(dlg989))
 }
@@ -35301,4 +35313,59 @@ function runScoreIrTests(): void {
   const multiBack = irToJps(multiIr.ir).code
   check('[scoreIR] 多声部写回同一块（Q1/Q2 都在）', multiBack.includes('Q1:') && multiBack.includes('Q2:'), multiBack)
   check('[scoreIR] 多声部写回再解析 0 错误', statOf(multiBack).errors === 0, String(statOf(multiBack).errors))
+}
+
+/**
+ * adj1326（用户 2026-12-11 实报）：色块的右侧分界必须停在**下一个元素的最左墨迹**上，
+ * 而不是它所在拍的**格线起点** —— 前倚音（`6[5/]`）的墨迹长在主音符左边、`#`/`b` 角标也向左探出；
+ * 若用 `m.x` 当右界，`36[5/]` 里 3 的色块就会盖到倚音 5 上（用户要求：右界 = 倚音左缘）。
+ *
+ * 左侧同理：`6[5/]` 的块左界从**倚音墨迹左缘**开始（`segments[0].x` 已经是 `inkLeftX`）。
+ * 负对照：没有倚音/角标时 `inkLeftX === x`，右界仍落在格线上、不额外缩进。
+ */
+{
+  console.log('[1326] 色块分界按墨迹：前倚音不被盖住（adj1326）')
+  const srcGrace = 'V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 2 3 4 |\nQ: 3 6[5/] 6 6 |\n'
+  const rG = parseJps(srcGrace)
+  const seqG = buildPlaySequence(rG, layoutScore(rG, DUR_CFG), 120)
+  const evG = seqG.events.filter((e) => (e.playheadSegs ?? []).length > 0)
+  const i3 = evG.findIndex((e) => Math.abs(e.atMs - 2000) < 0.5)
+  const seg3 = evG[i3]?.playheadSegs?.[0]
+  const n6 = evG[i3 + 1]?.placed
+  const seg6 = evG[i3 + 1]?.playheadSegs?.[0]
+  const ink6 = n6 ? (n6.inkLeftX ?? n6.x) : NaN
+  check('adj1326 `36[5/]` 里 3 的色块右界 = 下一个音（6）的最左墨迹（= 前倚音左缘）',
+    !!seg3 && !!n6 && Math.abs(seg3.x + seg3.width - ink6) < 0.02 && ink6 < n6.x,
+    `seg3.right=${seg3 ? (seg3.x + seg3.width).toFixed(2) : '-'} ink=${Number.isFinite(ink6) ? ink6.toFixed(2) : '-'} x=${n6 ? n6.x.toFixed(2) : '-'}`)
+  check('adj1326 带前倚音的 6 自己的块左界也从倚音墨迹左缘开始（不盖住倚音）',
+    !!seg6 && !!n6 && Math.abs(seg6.x - ink6) < 0.02,
+    `seg6.x=${seg6 ? seg6.x.toFixed(2) : '-'} ink=${Number.isFinite(ink6) ? ink6.toFixed(2) : '-'}`)
+
+  // 负对照：没有前倚音时墨迹左缘 == 格线起点，右界不该被额外往里缩
+  const rPlain = parseJps('V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 2 3 4 |\nQ: 3 6 6 6 |\n')
+  const seqP = buildPlaySequence(rPlain, layoutScore(rPlain, DUR_CFG), 120)
+  const evP = seqP.events.filter((e) => (e.playheadSegs ?? []).length > 0)
+  const j3 = evP.findIndex((e) => Math.abs(e.atMs - 2000) < 0.5)
+  const segP3 = evP[j3]?.playheadSegs?.[0]
+  const nP6 = evP[j3 + 1]?.placed
+  check('adj1326 负对照：无倚音时块右界 = 下一音的格线起点（墨迹左缘 == x，不缩进）',
+    !!segP3 && !!nP6 && (nP6.inkLeftX ?? nP6.x) === nP6.x && Math.abs(segP3.x + segP3.width - nP6.x) < 0.02,
+    `seg.right=${segP3 ? (segP3.x + segP3.width).toFixed(2) : '-'} ink=${nP6?.inkLeftX} x=${nP6?.x}`)
+
+  /**
+   * 落点表（`ballAnchorsOf`）也必须在引擎里：应用与插件、cp 三处共用。
+   * 合成轨道验证三件事：① 只取主声部（voice 2 不参与）；② 段层伴奏（playVoice=accomp）不参与；
+   * ③ `pageOffsets` 叠加到 `top`（跨页统一纵向坐标）。
+   */
+  const synth = [
+    { atMs: 0, durationMs: 500, pageIndex: 1, x: 10, y: 100, width: 20, voice: 1, group: 0, instrument: 'p' },
+    { atMs: 0, durationMs: 500, pageIndex: 1, x: 50, y: 100, width: 20, voice: 2, group: 0, instrument: 'p' },
+    { atMs: 500, durationMs: 500, pageIndex: 0, x: 10, y: 50, width: 20, voice: 1, group: 0, instrument: 'p', playVoice: 'accomp' },
+  ] as unknown as Parameters<typeof ballAnchorsOf>[0]
+  const anchors = ballAnchorsOf(synth, [0, 200], DUR_CFG.note_size)
+  check('adj1326 ballAnchorsOf 只留主声部、排除段层伴奏（合成轨道 3 条 → 1 条）', anchors.length === 1,
+    `n=${anchors.length} pages=${anchors.map((a) => a.pageIndex).join(',')}`)
+  check('adj1326 ballAnchorsOf 把页偏移叠加到 top（第 1 页 +200）',
+    anchors.length === 1 && Math.abs(anchors[0].top - (100 - 1.6 * DUR_CFG.note_size + 200)) < 0.02,
+    `top=${anchors[0]?.top} 期望=${100 - 1.6 * DUR_CFG.note_size + 200}`)
 }

@@ -341,6 +341,17 @@ export class SpessaSynthBackend implements AudioBackend {
     this.channelProgram.clear()
   }
 
+  /**
+   * adj1326：给试听时钟一个**音频侧**的时间源（毫秒）。
+   *
+   * 声音是按 `ctx.currentTime` 排的，视觉若按 `performance.now()` 走就会与声音错位
+   * （`resume()`/采样解码的几十毫秒延迟 + 长曲子的晶振漂移）。这里直接返回 AudioContext
+   * 的时钟；没有 ctx（未加载/已释放）时返回 `null`，让调用方退回 `performance.now()`。
+   */
+  audioNowMs(): number | null {
+    return this.ctx ? this.ctx.currentTime * 1000 : null
+  }
+
   dispose(): void {
     this.stop()
     this.channels.reset()

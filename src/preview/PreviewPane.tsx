@@ -42,13 +42,20 @@ import {
   playheadBaseOf,
   ballAt,
   beatPhaseOf,
-  primaryVoiceOf,
+  ballAnchorsOf,
   BALL_LANDING_TIMING,
   BALL_LEAD_MS,
   BALL_SQUASH_X,
   BALL_SQUASH_Y,
+  // adj1326：试听色块/跳跳球的视觉口径统一由引擎给（与出片、插件同一份）
+  PLAYHEAD_BLOCK_RADIUS,
+  PLAYHEAD_BALL_RADIUS_RATIO,
+  PLAYHEAD_BALL_GLOW,
+  playheadBlockFill,
+  playheadBlockRing,
+  playheadBallBackground,
 } from '@ijipu/engine'
-import type { ScorePage, PageConfig, BallAnchor } from '@ijipu/engine'
+import type { ScorePage, PageConfig } from '@ijipu/engine'
 // adj965（方案「OVL」，EP-10）：水印/背景图的资源状态（订阅 + 并进渲染参数）
 import { getOverlaySnapshot, subscribeOverlayAssets, withOverlay } from '../store/overlayAssets'
 // adj965d（方案「OVL」，EP-13）：预览区里调水印/背景层的 **Alt 手势**——判定与换算在**引擎**里
@@ -1342,33 +1349,14 @@ function PlayheadLayer({
   /**
    * adj1062：**全曲**的主声部落点（跨页），按 `t0` 升序。
    *
-   * `trackKeysOf` 的键里带页号，遍历全部页才能拿到"下一页的第一个色块"；
+   * adj1326：落点表的构造（只取主声部、`yTopMin` 定上沿、跨页加页偏移）已收进引擎
+   * `ballAnchorsOf` —— 应用 / Obsidian 插件 / 出片三处同一份，避免再各写一遍。
    * 逐帧重建代价大，故按 `track / pageOffsets / noteSize` 记忆（播放中它们不变）。
    */
-  const ballAnchors = useMemo(() => {
-    // adj1095：球只落在**第一声部**（主声部）上——多声部同时起音时不再落到 Q2/Q3 上
-    const ballVoice = primaryVoiceOf(track)
-    const out: BallAnchor[] = []
-    for (const [, segs] of trackKeysOf(track)) {
-      for (const s of segs) {
-        if (s.playVoice !== undefined && s.playVoice !== 'main') continue
-        if (s.voice !== ballVoice) continue
-        if (s.durationMs <= 0) continue
-        const off = pageOffsets[s.pageIndex] ?? 0
-        out.push({
-          t0: s.atMs,
-          t1: s.atMs + s.durationMs,
-          cx: s.x + s.width / 2,
-          top: (s.yTopMin ?? s.y - noteSize * 1.6) + off,
-          x: s.x,
-          w: s.width,
-          pageIndex: s.pageIndex,
-        })
-      }
-    }
-    out.sort((a, b) => a.t0 - b.t0)
-    return out
-  }, [track, pageOffsets, noteSize])
+  const ballAnchors = useMemo(
+    () => ballAnchorsOf(track, pageOffsets, noteSize),
+    [track, pageOffsets, noteSize],
+  )
 
   /**
    * adj895（用户要求）：**播放跟随滚动**——把色块保持在"安全区"内，而不是等它贴到视界边上。
@@ -1577,7 +1565,7 @@ function PlayheadLayer({
       BALL_LEAD_MS,
     )
     if (bp && (bp.pageIndex === undefined || bp.pageIndex === page.index)) {
-      const rad = noteSize * 0.28
+      const rad = noteSize * PLAYHEAD_BALL_RADIUS_RATIO
       // `bp.y` 是跨页坐标；减掉本页页顶才是本页内的 top（跨页飞行时会 <0 或 >page.height）
       const localTop = bp.y - (pageOffsets[page.index] ?? 0)
       /**
@@ -1596,6 +1584,9 @@ function PlayheadLayer({
             width: pct(rad * 2),
             transform: `scaleX(${1 + BALL_SQUASH_X * squash}) scaleY(${1 - BALL_SQUASH_Y * squash})`,
             transformOrigin: '50% 100%',
+            // adj1326：立体球（径向渐变高光 + 外发光），口径与出片/插件同源
+            background: playheadBallBackground(),
+            boxShadow: PLAYHEAD_BALL_GLOW,
           }}
           aria-hidden="true"
         />
@@ -1619,8 +1610,10 @@ function PlayheadLayer({
               top: pctY(pos.yTop),
               width: pct(pos.width),
               height: pctY(pos.yBottom - pos.yTop),
-              background: `${base} 0.32)`,
-              boxShadow: `inset 0 0 0 1px ${base} 0.5)`,
+              // adj1326：圆角 3px + 30% 填充 + 55% 描边（cp 那套，进引擎后各端统一）
+              borderRadius: `${PLAYHEAD_BLOCK_RADIUS}px`,
+              background: playheadBlockFill(base),
+              boxShadow: `inset 0 0 0 1px ${playheadBlockRing(base)}`,
             }}
           />
         )
