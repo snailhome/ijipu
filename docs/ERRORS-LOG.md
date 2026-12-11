@@ -12814,6 +12814,25 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：Obsidian 设置页/说明页文案**一律纯文本**；断言量 `textContent` 而不是源码；凡是数量/路径/
   入口名，先找代码里的唯一口径再写，不手打。
 
+## E-2026-618 插件 0.52.1 审核 Failed：attestation 被静默跳过、源码包重建与发布产物不一致（用户 2026-12-11 贴回审核结果，adj1332）
+
+- **现象**：社区审核 Failed，两条硬伤：① 发布附件**没有签名**（attestation 缺失）；② 审核方从源码包
+  重建出的 `main.js` 与 GitHub Release 里的不是同一份。
+- **根因**：① 工作流里 attest 步骤写了 `continue-on-error: true`，GitHub tlog 返回 502 时这步失败但整体
+  仍绿，于是"没签也像成功"；② `scripts/gen-build-info.mjs` 从 `.git` 读提交时间/哈希，源码包没有 `.git`
+  ⇒ 只能输出 `未知日期 @dev`，重建必然不同。
+- **解决**：① 去掉 `continue-on-error`，让签发失败直接红；② **彻底删掉**构建信息里的提交/日期（用户拍板），
+  删 `gen-build-info.mjs` 与 `src/gen/buildInfo.ts`、去掉 `gen:info` 前置，设置页只留「插件版本 / 嵌入版」；
+  ③ 顺手清审核给的 Warning：`activeLeaf`→`getActiveViewOfType`、`noticeEl`→`messageEl`、
+  `closest() as`→`instanceof`、`options!`→`options?.`、console 日志改内存记录（诊断页「最近运行记录」）；
+  ④ 引擎清理未用变量/多余断言（行为不变）。
+- **验证**：`npm run build` 0；`npm run smoke` **848 passed / 0 failed**；发布 0.52.2 后
+  `gh attestation verify main.js` 通过（payload 里 `main.js` sha256 = `3a754177…`），本地构建哈希与之
+  **逐字节相同**（`styles.css` 同样 `28e31db7…`）；应用 `npm run smoke` 全绿（含 CLI 188 项）、cp/bp 引擎
+  快照同步后 typecheck 通过（bp 冒烟 114/114）。
+- **预防**：签发/发布这类"必须成功"的步骤**不许 `continue-on-error`**；构建产物**不得依赖 `.git`**
+  （源码包是审核方与用户的共同输入）；验证"可复现"要拿发布产物哈希与本地重建哈希对，而不是看构建成功。
+
 
 
 
