@@ -1,9 +1,10 @@
 # iJipu 命令行使用手册
 
-> - 适用版本：**iJipu 0.84.1**
+> - 适用版本：**与当前 iJipu 应用版本一致**（手册随应用一起发布，不单独钉版本号）
 > - 许可：**AGPL-3.0** ｜ 源码与问题反馈：<https://github.com/snailhome/ijipu>
 > - 共 13 个命令。下文示例均为**实跑输出**：以 `>` 开头的是输入的命令，紧随其后的是该命令的真实输出
->   （这些示例都在 Windows 上**实跑过**，输出原文照录）。
+>   （这些示例都在 Windows 上**实跑过**，输出原文照录；**示例里的版本号是当时实跑环境的版本**，
+>   不代表本手册只适用那个版本）。
 > - 本手册面向使用者，只讲有什么、怎么用；命令行的实现与维护说明见 `docs/CLI.md`。
 
 ---
@@ -55,7 +56,7 @@
 
 ```text
 > ijipu cli --version
-iJipu 0.84.1
+iJipu 0.85.0
 ```
 
 ```text
@@ -218,7 +219,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i 错谱.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.84.1",
+  "generator": "ijipu 0.85.0",
   "input": "错谱.jps",
   "ok": false,
   …
@@ -232,7 +233,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i samples -r --json
 {
   "schema": 1,
-  "generator": "ijipu 0.84.1",
+  "generator": "ijipu 0.85.0",
   "files": [
 ```
 
@@ -333,7 +334,7 @@ Q: 1 2 3 4 |
 > ijipu cli info -i samples\ershenbu.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.84.1",
+  "generator": "ijipu 0.85.0",
   …
   "groups": 3,
 ```
@@ -701,7 +702,7 @@ iJipu CLI doctor
 > ijipu cli doctor --json
 {
   "schema": 1,
-  "generator": "ijipu 0.84.1",
+  "generator": "ijipu 0.85.0",
   "capabilities": {
     "svg": true,
     "midi": true,
