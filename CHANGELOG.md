@@ -1,3 +1,26 @@
+## [0.87.4] — 2026-12-12（**谱面页进应用也带上主题与语言**；`adj1350`。**本版为 PATCH**）
+
+> 用户报回：「谱面进应用也要考虑到这点 —— 即打开乐谱的时候」，指乐谱库谱面页的「在应用里编辑」。
+
+### 修复
+
+- **谱面页「在应用里编辑」进的是空应用**（`adj1350`，本轮修出来的连带缺陷）：乐谱库详情页的按钮是
+  `/app/?src=<谱地址>`，而站点的出站脚本（`adj1344`）会把 `href` **整条重写**成
+  `…/app/?lang=…&theme=…` —— `?src=` 被抹掉，点进去没有谱。现在改成只**追加/覆盖** `lang`、`theme`
+  两个参数（`new URL()` 上 `searchParams.set`，其余查询参数原样保留），谱与偏好一起带过去。
+- 首页/文档页同源的「打开应用」链接，也在点击时补 `?lang=&theme=`（`installOutboundHandoff`）：
+  不再只依赖同源存储，地址上带着参数最稳。
+- 应用端原本就会剥掉 `?lang`/`?theme` 而不动 `?src`（`adj1333`/`adj1344` 的接力逻辑），谱照旧读进来。
+
+### English
+
+- **"Edit in app" on a score page opened an empty app** (`adj1350`): the detail button links to
+  `/app/?src=<score>` but the outbound hook added in `adj1344` rewrote the whole `href`, dropping
+  `?src=`. It now only sets `lang` and `theme` on the URL (`URL.searchParams`), so the score and the
+  preferences both travel.
+- "Open app" links on the same origin are also tagged with `?lang=&theme=` at click time.
+- The app already strips `?lang`/`?theme` while keeping `?src` (the `adj1333`/`adj1344` handoff logic).
+
 ## [0.87.3] — 2026-12-12（**应用内帮助按界面语言取文档**；`adj1345`。**本版为 PATCH**）
 
 > 用户问「双语是否已完成」时我列的缺口之一，用户拍板：「那就做 1 吧」。
