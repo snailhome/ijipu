@@ -1,8 +1,7 @@
-## [0.87.0] — 未发版（**官网/文档/命令行/工具页双语 + 主题语言同步**；`adj1337`~`adj1341`。**本版为 MINOR**）
+## [0.87.0] — 2026-12-12（**官网/文档/命令行/工具页/乐谱库双语 + 主题语言同步**；`adj1337`~`adj1342`。**本版为 MINOR**）
 
-> 本轮只改"网站 + 命令行 + 文档 + 工具页"，桌面应用与插件界面无逻辑变化；
-> 用户口径：**先不提交、不发布**，确认后再走提交/发版流程。
-> **版本判定**：新增"工具页双语、主题/语言跨页同步、README 双语、提交说明双语约定" ⇒ **MINOR**。
+> 用户 2026-12-12 拍板：本轮一起提交、发布；插件仓库一并提交（0.53.1），乐谱库仓库一并提交。
+> **版本判定**：新增"工具页双语、乐谱库双语、主题/语言跨页同步、README 双语、提交说明双语约定" ⇒ **MINOR**。
 
 ### 新增
 
@@ -14,7 +13,8 @@
 - **命令行双语**（`adj1337`）：`packages/ijipu-cli/src/cliI18n.ts` 按 `IJIPU_LANG` → 系统 `Intl` → `LANG`/`LC_ALL` 定语言；
   所有 `io.out`/`io.err`/错误信息/补全脚本都过 `tr(中文, English)`，`--help` 用独立的 `helpEn.ts`（与中文 HELP 逐行对应）。
 - **验证**：新增 `npm run verify:site`（headless Chrome，四页中文 + 六页英文：`<html lang>`、`<title>`、
-  右上角有语言按钮、正文无漏翻、清偏好能回中文）。本轮结果 **261 通过 / 4 失败**，4 条均为既有「jps 块默认停在脚本」断言冲突（中文页同样复现）。
+  右上角有语言按钮、正文无漏翻、清偏好能回中文）。最终结果 **270 通过 / 0 失败**（jps 块改成「预览优先」后，
+  两处旧断言按真实行为改口径，见下）。
 - **音视频工具页双语**（`adj1338`）：`/tools/` 页签、按钮、说明与全部提示（合并/拆分/截取）都可切英文；
   语言与官网共用 `site.locale`，按钮位置与官网一致。构建期 `<title>` 在英文时同步改写。
   **语言按钮文字口径**（用户 2026-12-12 定）：写"点它会切到哪种语言"——中文界面显示 `EN`、英文界面显示「中文」，
@@ -25,11 +25,14 @@
   （用户要求），`verify:site` 新增两条量坐标的断言盯着（首页与工具页各一条）。
 - **撤掉首页的「爱扒谱」入口**（`adj1340`，用户要求"功能还不完善，先不挂链接"）：顶栏与入口卡各删一条，
   冒烟与 `verify:site` 改成**反向断言**（不许再出现 BP 链接）。
+- **乐谱库站点英文版**（`adj1342`，仓库 `ijipu-sl`）：`/en/`、`/en/scores/<slug>/`、`/en/copyright/`，
+  中英页互加 `hreflang` 并带语言按钮；只翻界面文字，曲名/作者/标签/源码/谱面 SVG 原样。
 - **仓库首页双语**：`README.md` 与新增 `README.en.md` 互链；插件仓库同样处理。
 - **提交与更新说明双语约定**（`AGENTS.md` 九）：commit 正文追加英文段，CHANGELOG / Release 正文加 `### English` 节。
 
 ### 修复
 
+- 两处 `verify:site` 断言按真实行为改口径（用户 2026-12-12「把失败断言改掉」）：jps 块现在**默认显示预览**、脚本隐藏。
 - 首页「爱扒谱」链接没翻译（`adj1338`）：词典补 `'爱扒谱': 'iJipu BP'`。
 - 首页顶栏链接悬浮没有背景色（`adj1338`，用户要求）：`.nav a` 加内边距与圆角，hover 用 `--site-panel-hover`。
 - 文档页静态壳层漏翻（`adj1337`）：页脚五条链接、CLI 页首 `.doc-intro` 整段（含 `<code>`）都进 `docsShell.ts` 的替换表。
@@ -40,8 +43,9 @@
 - `/tools/` (audio & video tools) is bilingual too: tabs, buttons, hints and every status message. It shares the same language key as the website.
 - Theme and language now stay in sync between the landing page and tool pages (shared `ijipu.site.theme` and `site.locale`, with `storage` listeners across tabs). The top bar of every site page follows one order: **language → theme → open app**, and `verify:site` now measures it.
 - The "iJipu BP" link was removed from the landing page at the user's request (feature not ready).
+- The score library (`ijipu-sl`) now ships an English mirror under `/en/` with hreflang alternates; score data and rendered scores stay as-is.
 - Both repositories now ship `README.md` + `README.en.md` with cross links, and a bilingual commit/release-note convention is documented in `AGENTS.md`.
-- Verification: `npm run smoke` all green; `npm run build` OK; `npm run verify:site` 266 passed / 4 failed (all four are pre-existing assertions about the JPS preview default, reproducible on Chinese pages too).
+- Verification: `npm run smoke` all green; `npm run build` OK; `npm run verify:site` 270 passed / 0 failed.
 
 ## [0.86.1] — 2026-12-12（**多语言收尾修补**：关于页整段、显示模式短词、提示条、首次启动按系统语言；`adj1334`~`adj1336`。**本版为 PATCH**）
 
