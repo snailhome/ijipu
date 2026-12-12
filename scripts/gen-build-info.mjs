@@ -30,16 +30,34 @@ const pad = (n) => String(n).padStart(2, '0')
 /** 本仓库的 git 目录（拿不到 ⇒ null，下面的两处读取都会退回"未知"） */
 const git = resolveGitDirs(root)
 
-/** 读 `.git/HEAD` 得到完整 commit（不 spawn 子进程） */
+/**
+ * 读 `.git/HEAD` 得到完整 commit（不 spawn 子进程）。
+ *
+ * adj1346（本轮实测踩到）：分支的引用**不一定**是松散文件 —— `git gc` / `git pack-refs` 之后
+ * 它只存在于 `.git/packed-refs` 里，`join(gitDir, ref)` 会直接 `ENOENT`。
+ * 旧写法一失败就写成 `dev` / `未知日期`，于是**构建信息悄悄退化成"未提交"的样子**
+ * （本轮就是这个症状：状态栏显示 `vX.Y.Z (未知日期 @dev)`，而仓库其实有干净提交）。
+ * ⇒ 松散文件读不到时，再去 `packed-refs` 里按引用名查。
+ */
 function readCommitSha() {
   if (git === null) return null
   try {
     const head = readFileSync(join(git.gitDir, 'HEAD'), 'utf8').trim()
-    if (head.startsWith('ref:')) {
-      const ref = head.split(' ')[1].trim()
+    if (!head.startsWith('ref:')) return head
+    const ref = head.split(' ')[1].trim()
+    try {
       return readFileSync(join(git.gitDir, ref), 'utf8').trim()
+    } catch {
+      // 松散引用不存在 ⇒ 查 packed-refs（每行：`<sha> <refname>`，可能夹注释与 `^` 行）
+      const packed = readFileSync(join(git.commonDir, 'packed-refs'), 'utf8')
+      for (const line of packed.split('\n')) {
+        const s = line.trim()
+        if (s === '' || s.startsWith('#') || s.startsWith('^')) continue
+        const [sha, name] = s.split(' ')
+        if (name === ref) return sha
+      }
+      return null
     }
-    return head
   } catch {
     return null
   }

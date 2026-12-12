@@ -1,3 +1,37 @@
+## [0.87.3] — 2026-12-12（**应用内帮助按界面语言取文档**；`adj1345`。**本版为 PATCH**）
+
+> 用户问「双语是否已完成」时我列的缺口之一，用户拍板：「那就做 1 吧」。
+
+### 修复
+
+- **英文界面点「帮助」看到的是中文手册**（`adj1345`）：三本手册（操作手册 / 脚本语法说明 / 命令行手册）
+  原先只静态导入 `docs/*.md` 的中文原文。现在**按界面语言取**：中文界面照旧用静态那份（同步、不闪空），
+  英文界面在打开时才动态 `import()` `docs/en/*.en.md`（36/134/38 KB，Vite 切成独立 chunk，
+  **不进首屏包**）。目录、` ```jps ` 块的交互都从同一份 `md` 现算，换正文后自动跟着走。
+- 与官网 `/manual/`、`/syntax/` 的 `?lang=en` 用的是**同一批** `docs/en/*.en.md`，内容天然一致。
+- 验证：`npm run verify:app-ui` 新增 2 条真浏览器断言 —— 英文界面打开「CLI manual」正文标题为
+  `iJipu CLI Manual` 且首段**无中文**；切回中文界面正文仍是中文（负向判据，守住"别把静态那份也换掉"）。
+- **构建信息在"打包引用"下退化成 `dev`**（`adj1346`，本轮做上面那条时撞到）：`scripts/gen-build-info.mjs`
+  只读松散引用 `.git/refs/heads/<分支>`；`git gc` / `git pack-refs` 之后引用只在 `.git/packed-refs` 里，
+  读不到就写成 `dev` / `未知日期`（状态栏显示 `vX.Y.Z (未知日期 @dev)`，看起来像"脏构建"）。
+  现在松散文件读不到时回退查 `packed-refs`。`docs/CLI-手册.md` / `docs/CLI.md` / 英文同名文档里的
+  "当前版本"同步到 `0.87.3`。
+
+### English
+
+- **The in-app help now follows the UI language** (`adj1345`). The three manuals (user manual, script
+  syntax, CLI manual) used to be Chinese-only because they were statically imported. In English the
+  dialog now loads `docs/en/*.en.md` on demand (separate chunks, 36/134/38 KB, so the first paint is
+  unchanged); the Chinese UI keeps the static copies. Table of contents and ` ```jps ` blocks are
+  rebuilt from whichever body is loaded, and both use the same files as the website's `?lang=en` pages.
+- Verified with `npm run verify:app-ui`: English help shows the English manual with no Chinese in the
+  first paragraph, and switching back to Chinese still shows the Chinese manual (negative check).
+- **Build info fell back to `dev` when refs were packed** (`adj1346`). `scripts/gen-build-info.mjs` only
+  read the loose ref file; after `git gc` / `git pack-refs` the branch ref lives only in
+  `.git/packed-refs`, so the build recorded `dev` / `unknown date` (the status bar showed
+  `vX.Y.Z (unknown date @dev)`). It now falls back to `packed-refs`. The "current version" lines in the
+  CLI manuals (Chinese and English) are synced to `0.87.3`.
+
 ## [0.87.2] — 2026-12-12（**语言与深浅主题跨站跟随**；`adj1344`。**本版为 PATCH**）
 
 > 用户报回：从首页点进乐谱库（`ijipu-sl.pages.dev`），**颜色主题和中英切换都没跟过去**。

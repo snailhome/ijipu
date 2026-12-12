@@ -4112,6 +4112,44 @@ async function main() {
         )
       }
 
+      // ---- ⑳ adj1345：英文界面打开帮助 ⇒ 英文正文；切回中文 ⇒ 中文正文（负向判据）----
+      //
+      // 为什么放在最后：这一段要改语言再重载两次，会打断前面用例的状态；放末尾就不影响它们。
+      {
+        await evalJs(c, `localStorage.setItem('ijipu.locale','en'), true`)
+        await c.send('Page.navigate', { url: `${origin}/app/` })
+        await waitFor(c, `!!document.querySelector('.topbar-hamburger-btn')`, '英文界面首屏')
+        await evalJs(c, `document.querySelector('.topbar-hamburger-btn').click(), true`)
+        await waitFor(
+          c,
+          `[...document.querySelectorAll('.menu-entry')].some((el) => (el.textContent || '').includes('CLI manual'))`,
+          '英文菜单里有「CLI manual」',
+        )
+        await evalJs(
+          c,
+          `[...document.querySelectorAll('.menu-entry')].find((el) => (el.textContent || '').includes('CLI manual')).click(), true`,
+        )
+        await waitFor(c, `!!document.querySelector('.doc-content h1')`, '英文帮助正文出现')
+        const h1en = String(await evalJs(c, `document.querySelector('.doc-content h1').textContent`))
+        const headEn = String(await evalJs(c, `document.querySelector('.doc-content').textContent.slice(0, 400)`))
+        const zhInEn = (headEn.match(/[\u4e00-\u9fff]/g) ?? []).length
+        check(
+          'adj1345 英文界面打开「CLI manual」⇒ 正文是英文（标题 + 首段无中文）',
+          h1en.includes('iJipu') && zhInEn === 0,
+          JSON.stringify({ h1: h1en, 中文数: zhInEn }),
+        )
+
+        await evalJs(c, `localStorage.setItem('ijipu.locale','zh-CN'), true`)
+        await c.send('Page.navigate', { url: `${origin}/app/` })
+        await openCliManualDialog(c)
+        const h1zh = String(await evalJs(c, `document.querySelector('.doc-content h1').textContent`))
+        check(
+          'adj1345 切回中文界面 ⇒ 帮助正文仍是中文（负向判据：静态导入那份没被换掉）',
+          /[\u4e00-\u9fff]/.test(h1zh),
+          JSON.stringify({ h1: h1zh }),
+        )
+      }
+
     c.close()
   } catch (e) {
     check(`脚本自身出错：${e instanceof Error ? e.message : String(e)}`, false)

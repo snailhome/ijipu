@@ -12927,6 +12927,21 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：跨源页面之间任何"用户偏好"都必须走 URL 或显式握手，不能假设 `localStorage` 能读到；
   新增跨站链接一律用 `withHandoff()` 包一层，别手写 href。
 
+## E-2026-626 构建信息退化成 `dev` / 未知日期（本轮做 adj1345 时撞到，adj1346）
+
+- **现象**：状态栏显示 `v0.87.3 (未知日期 @dev)`；`src/gen/buildInfo.ts` 每次 `gen:info` 都写成
+  `BUILD_DATE = '未知日期'`、`GIT_COMMIT = 'dev'`，看着像"未提交的脏构建"；冒烟里
+  `adj971` 还有一条断言专门要求这两行是真日期/真 commit ⇒ 会判红。
+- **根因**：`git gc` / `git pack-refs` 把 `refs/heads/main` 收进了 `.git/packed-refs`，
+  松散文件 `.git/refs/heads/main` 不复存在；`gen-build-info.mjs` 只读松散文件，`ENOENT` 后
+  直接走"读不到 ⇒ 写 dev"的兜底。**代码本身没错，是"引用存储形态"变了**。
+- **解决**：松散引用读不到时回退去 `.git/packed-refs` 按引用名查（跳过注释与 `^` 行）；
+  同时把 `docs/CLI-手册.md`、`docs/CLI.md` 及英文同名文档里的"当前版本"同步到当版。
+- **预防**：凡是"读 `.git` 文件"的脚本，都要同时支持 ① 松散引用 ② `packed-refs` ③ 工作树
+  （`resolveGitDirs` 已覆盖第三点）。判断"构建信息是否可复现"看那两行的**形状**，别只看构建成功。
+
+
+
 
 
 

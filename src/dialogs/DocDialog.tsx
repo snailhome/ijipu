@@ -30,6 +30,16 @@
  * 关闭口径（与官网**刻意不同**）：官网里 ESC 关目录；对话框里 ESC 仍然是**关整个对话框**
  * （模态框的通用语义，`ui/Modal.tsx` 负责）。目录本身用「再点一次按钮 / 点条目 / 点别处」关。
  *
+ * ## adj1345（用户要求）：三本手册按界面语言取文档
+ *
+ * 用户原话：「应用内「帮助」三本手册仍是中文……那就做 1 吧」。做法刻意选**动态 import**：
+ *  · 中文正文仍静态导入（`?raw`），中文界面不额外请求、不闪空；
+ *  · 英文正文三份 36/134/38 KB，只在**英文界面打开帮助时**才 `import()`（Vite 会打成独立 chunk），
+ *    不增加首屏体积；
+ *  · 标题仍走 `tt(doc.title)`（`docs` 里放中文原文），正文换成英文 md 后目录、`jps` 块交互自动跟着走
+ *    —— 两者都从 `md` 现算，没有第二份数据；
+ *  · 与官网 `/manual/` 的 `?lang=en` 取的是**同一批** `docs/en/*.en.md`，内容天然一致。
+ *
  * ## adj959（**用户实报**：「手册的目录打开后，点击其它地方，菜单不会隐藏」）
  *
  * 查这一条时发现同一处还藏着第二个缺陷（**点目录条目根本不跳**）。两个都是"事件挂错了地方"：
@@ -54,6 +64,7 @@ import syntaxMd from '../../docs/SYNTAX.md?raw'
 // （Windows 默认没有 .md 关联程序 ⇒ 多半弹「你要如何打开此文件」），且三本手册两种开法。
 import cliMd from '../../docs/CLI-手册.md?raw'
 import { t as tt } from '../i18n'
+import { useLocale } from '../i18n/react'
 
 /**
  * 三本手册：`kind` → 标题 + 正文（正文全部来自 `docs/*.md`，单一真源）。
@@ -72,6 +83,18 @@ const docs: Record<'manual' | 'syntax' | 'cli', { title: string; md: string }> =
 
 export type DocKind = keyof typeof docs
 
+/**
+ * adj1345：英文正文的按需加载器。
+ *
+ * 用 `?raw` 拿到的仍是字符串，只是换成**动态** `import()` —— Vite 会给每份文档单独切 chunk，
+ * 只有英文界面真的打开某本手册时才下载那一份。文件名与 `docs/en/` 里的实际名字逐字对应。
+ */
+const enDocs: Record<DocKind, () => Promise<{ default: string }>> = {
+  manual: () => import('../../docs/en/USER-GUIDE.en.md?raw'),
+  syntax: () => import('../../docs/en/SYNTAX.en.md?raw'),
+  cli: () => import('../../docs/en/CLI-手册.en.md?raw'),
+}
+
 /** 目录条目的 HTML（一级当分组、二级当条目；与官网 `docs/render.ts` 的 `renderToc` 同口径） */
 function tocHtmlOf(md: string): string {
   const items = extractToc(md)
@@ -89,17 +112,43 @@ function tocHtmlOf(md: string): string {
 
 export function DocDialog({ kind }: { kind: DocKind }) {
   const doc = docs[kind]
+  const locale = useLocale()
   const ref = useRef<HTMLDivElement>(null)
   const [tocOpen, setTocOpen] = useState(false)
+  /**
+   * adj1345：当前要显示的正文。中文界面 = 静态导入的那份（同步可用，不闪空）；
+   * 英文界面 = 动态 `import()` 回来的那份，没到之前先显示空容器（通常只有一帧）。
+   *
+   * 初始值按**打开对话框那一刻**的语言定 —— 若首帧先给中文、随后再换英文，
+   * 英文界面会看到一瞬间的中文正文（比空一帧更糟）。
+   */
+  const [md, setMd] = useState(() => (locale === 'en' ? '' : doc.md))
+
+  /** adj1345：语言 / 手册变了就换正文；英文走按需加载，中文直接切回静态那份。 */
+  useEffect(() => {
+    if (locale !== 'en') {
+      setMd(docs[kind].md)
+      return
+    }
+    let alive = true
+    setMd('')
+    void enDocs[kind]().then((m) => {
+      // 对话框可能已关闭、或中途切了语言 ⇒ 别再往已经卸载的组件里写
+      if (alive) setMd(m.default)
+    })
+    return () => {
+      alive = false
+    }
+  }, [kind, locale])
 
   /**
    * 正文是 `dangerouslySetInnerHTML` 一次性塞进去的 ⇒ 必须在**塞完之后**才挂交互。
-   * 依赖 `kind`：切换手册时 DOM 换了，要重新挂。
+   * 依赖 `kind` + `md`：切换手册、或英文正文加载完成时 DOM 都会换，要重新挂。
    * adj958：这里装"滚动高亮"（跳转改由 `<nav>` 自己的 `onClick` 负责，见 `onTocPick`）。
    */
   useEffect(() => {
     const root = ref.current
-    if (!root) return
+    if (!root || md === '') return
     mountJpsBlocks(root)
 
     /** 滚动高亮：找"最后一个已经滚过顶部"的标题（与官网 `bindScrollSpy` 同一算法） */
@@ -129,7 +178,8 @@ export function DocDialog({ kind }: { kind: DocKind }) {
     return () => {
       root.removeEventListener('scroll', onScroll)
     }
-  }, [kind])
+    // adj1345：`md` 也要进依赖 —— 英文正文是异步到的，到货后 DOM 换了才需要重挂滚动高亮
+  }, [kind, md])
 
   /**
    * 点目录条目 ⇒ 跳到对应标题并收起目录。
@@ -208,10 +258,10 @@ export function DocDialog({ kind }: { kind: DocKind }) {
           <nav className="doc-toc-pop" aria-label={docCopy.tocButton} onClick={onTocPick}>
             <div className="doc-toc-pop-title">{docCopy.tocTitle}</div>
             {/* 目录条目与正文标题 id 同源（见文件头），这里只需把 HTML 塞进去 */}
-            <div className="doc-toc-pop-list" dangerouslySetInnerHTML={{ __html: tocHtmlOf(doc.md) }} />
+            <div className="doc-toc-pop-list" dangerouslySetInnerHTML={{ __html: tocHtmlOf(md) }} />
           </nav>
         )}
-        <div className="doc-content" ref={ref} dangerouslySetInnerHTML={{ __html: mdToHtml(doc.md) }} />
+        <div className="doc-content" ref={ref} dangerouslySetInnerHTML={{ __html: mdToHtml(md) }} />
       </div>
     </Modal>
   )
