@@ -273,7 +273,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
         // adj724b：提示要说清"地址不可达、可手动导入一次（之后走缓存）"，见 `hqBankFailureText`
         // adj728：并**带一个按钮**直接跳到「设置 → 音色库」（该提示因此不自动消失）
         // adj1011：文案里的库名必须是**当前库**（原来钉死默认库，切库后提示仍说 GeneralUser）
-        showNotice(hqBankFailureText(activeLib.lib, e), 'error', {
+        showNotice(hqBankFailureText(activeLib.lib, e, tt), 'error', {
           label: tt('打开音色库'),
           run: () => useUiStore.getState().openSettings('soundbank'),
         })
@@ -899,7 +899,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
                 {/* adj1030：选项 = 「音色清单」勾选的 GM 音色 + 「民族乐器（拟）」勾选的名字，
                     按 program 合并去重；民乐名旁标出它落到哪个 GM 音色（`二胡（拟 · 110 民谣提琴）`） */}
                 {voiceOptions.map((v) => (
-                  <option key={v.program} value={v.program}>{v.label}</option>
+                  <option key={v.program} value={v.program}>{tt(v.label)}</option>
                 ))}
               </select>
             </label>

@@ -122,7 +122,7 @@ export async function loadHqBank(lib: HqSampleLibrary): Promise<ArrayBuffer> {
    *    或嵌入版的 `http://127.0.0.1:<port>/`），拿到一坨 HTML 当音源，报错还指向错误方向。
    */
   if (lib.autoDownload === false || lib.source.trim() === '') {
-    throw new Error(hqBankManualOnlyText(lib))
+    throw new Error(hqBankManualOnlyText(lib, t))
   }
   /** 各候选源的失败原因（用于给用户一句能照着做的提示） */
   const tried: string[] = []

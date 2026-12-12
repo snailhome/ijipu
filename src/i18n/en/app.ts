@@ -1347,6 +1347,73 @@ const app: Catalog = {
   'zip 条目 {name} 用了压缩（{method}），请用本应用重新导出': 'zip entry {name} uses compression ({method}); re-export it from this app',
   'zip 中央目录损坏': 'zip central directory is corrupt',
   'zip：meta / README / jps / 背景水印': 'zip: meta / README / jps / background watermark',
+
+  // ======================= 关于页的「拼出来的整串」（adj1334） =======================
+  // copyRaw 里 title/body[0]/author/contact 是模块顶层用 brand 变量拼好的整串，
+  // localized 查的是整串本身，所以这几个键必须与拼出来的字面量逐字一致。
+  '爱记谱（iJipu）': 'iJipu',
+  '爱记谱（英文名：iJipu）—— 优秀高效的代码式简谱制谱引擎。':
+    'iJipu (爱记谱) — a precise, efficient engine for code-style numbered-notation scores.',
+  '作者：蜗牛🐌': 'Author: 蜗牛🐌',
+  '联系：snail.zh@foxmail.com': 'Contact: snail.zh@foxmail.com',
+
+  // ======================= 快捷键速查表（ShortcutsDialog 的说明列，adj1334） =======================
+  '导出（底栏）': 'Export (footer bar)',
+  '打印（浏览器里被内核占用，见下）': 'Print (reserved by the browser engine — see below)',
+  '试听播放/暂停（焦点不在编辑区、右栏底栏或输入框时）':
+    'Play/pause audition (when focus is not in the editor, right-dock footer or an input)',
+  '预览区点音符：立即试听并从该音符播放': 'Click a note in the preview: audition immediately from that note',
+  '编码 / 预览 切换': 'Toggle Code / Preview',
+  '视图：编码 / 拆分 / 预览': 'View: Code / Split / Preview',
+  '行首插入曲行 Q: / 词行 C:': 'Insert melody line Q: / lyric line C: at line start',
+  '行首插入标题 B: / 作者 Z:': 'Insert title B: / author Z: at line start',
+  '行首插入调式 D: / 拍号 P: / 节拍 J:': 'Insert key D: / time signature P: / tempo J: at line start',
+  '行首插入默认乐器 Y: / 说明文字 S:': 'Insert default instrument Y: / notes S: at line start',
+  '行首插入版本 V:': 'Insert version V: at line start',
+  '最小化底栏（输入框里先退出输入）': 'Minimize footer (exit an input first)',
+  '展开 / 收起底栏': 'Expand / collapse footer',
+  '底栏高度档位（建议 → 最大 → 建议 → 最小）': 'Footer height cycle (recommended → max → recommended → min)',
+  折行开关: 'Toggle line wrap',
+  输入条开关: 'Toggle input pad',
+  '深浅模式（随系统 → 浅色 → 深色）': 'Light/dark mode (system → light → dark)',
+  '视图循环（编码 → 拆分 → 左右拆分 → 预览）': 'Cycle views (code → split → left/right split → preview)',
+  排版辅助虚线开关: 'Toggle layout guide lines',
+  工作区开关: 'Toggle workspace',
+  导入开关: 'Toggle import',
+  '查找替换（底栏页签；Enter 下一个 / Shift+Enter 上一个）':
+    'Find & replace (footer tab; Enter next / Shift+Enter previous)',
+  告警抽屉开关: 'Toggle problems drawer',
+  本快捷键速查: 'This shortcut cheat sheet',
+
+  // ======================= 长说明（`+` 拼成整句后新增的键，adj1334） =======================
+  '临时叠加段的纵向间距（px）。bz、dsb 为段层与主旋律的间距；tp 为替谱行与其下方歌词行的间距，拖动时移动的是替谱层，下方歌词行不动。歌词行 1 的虚线调整「歌词区 ↔ 曲部」间距，歌词行 2 及以后调整歌词行之间的间距。默认值：bz、dsb 为 22，tp 为 14。':
+    'Vertical gap (px) for temporary overlaid segments. bz/dsb: gap between the segment and the melody; tp: gap between the substitute-score row and the lyric row below it — dragging moves the substitute layer, the lyric row stays put. The guide line for lyric row 1 adjusts the lyric zone ↔ melody gap; rows 2 onward adjust gaps between lyric rows. Defaults: bz/dsb 22, tp 14.',
+  'PDF：调用系统打印对话框 → 目标选「另存为 PDF」。矢量输出、放大不糊，且不开新窗口（无弹窗拦截）；默认文件名取谱面第一个 B:（标题）。需要不经对话框直接拿文件时，用「PDF 图片」按上面的清晰度导出。':
+    'PDF: opens the system print dialog → choose Save as PDF. Vector output that stays sharp when zoomed, and no new window (so popup blocking never interferes); the default file name comes from the first B: (title) in the score. To get a file without the dialog, use PDF Image at the resolution above.',
+  'GM 音色库没有二胡/琵琶/古筝这些乐器：谱面里写这些名字时，会用下面这些最接近的 GM 音色来演奏。这只是"拟声"，不是真实采样；要真实民乐请用外部音源（导出 MIDI 后在 DAW 里挂民乐音源）。':
+    'The GM sound bank has no erhu, pipa or guzheng: when a score uses those names, the closest GM voices listed below are played instead. This is only an imitation, not real samples; for authentic Chinese instruments use an external sound source (export MIDI, then load one in your DAW).',
+  '将 iJipu 的命令行入口目录（安装目录下的 bin）加入当前用户的 PATH，之后即可在终端直接调用 ijipu cli …（例如 ijipu cli lint 我的谱.jps），无需输入完整路径。该目录中为控制台垫片 ijipu.cmd：输出顺序、退出码与重定向均正常，双击 .jps 仍打开界面。':
+    "Adds iJipu's CLI entry directory (bin inside the install directory) to the current user's PATH, so you can call ijipu cli … directly in a terminal (e.g. ijipu cli lint myscore.jps) without the full path. That directory holds the console shim ijipu.cmd: output order, exit codes and redirection all behave normally, and double-clicking .jps still opens the GUI.",
+  '仅对当前用户生效，无需管理员权限（不写系统级 PATH，不影响其他用户）。命令形态为 ijipu cli …：第一个参数必须是 cli，否则将打开图形界面。':
+    'Applies to the current user only; no administrator rights needed (the system PATH and other users are untouched). Usage is ijipu cli … — the first argument must be cli, otherwise the GUI opens.',
+  '⚠ 检测到旧注册形态：PATH 中仍有一条安装目录本身（由旧版本写入）。它会先于 bin 中的垫片匹配到 ijipu；点一次「注册」即可换为命令行入口目录，其余条目不变。':
+    '⚠ Legacy registration detected: PATH still contains the install directory itself (written by an older version). It matches ijipu before the shim in bin; click Register once to switch to the CLI entry directory — the other entries stay unchanged.',
+  '图形宽度以页宽为准（100 即撑满页宽，高度按原图比例）；文本字号以 pt 计。位置为水印中心相对页面中心的偏移，X、Y 为 0 时居中；透明度 100 为完全不透明。':
+    'Image width follows the page width (100 = full page width, height keeps the original ratio); text size is in pt. Position is the watermark center offset from the page center; X/Y = 0 centers it; opacity 100 is fully opaque.',
+  '背景仅在页面内显示，超出部分裁去；宽度以页宽为准（100 即撑满页宽，高度按原图比例），位置为图片中心相对页面中心的偏移，X、Y 为 0 时居中。图片按相对本谱的路径读取，因此分享本谱时须同时提供图片文件。':
+    'The background is shown inside the page only and cropped beyond it. Width follows the page width (100 = full page width, height keeps the original ratio); position is the image center offset from the page center, X/Y = 0 centers it. Images are read by a path relative to this score, so sharing the score requires shipping the image files too.',
+  '已取消授权：背景图 / 水印图仍无法按相对路径读取。（注意：如果谱放在桌面 / 文档 / 下载里，浏览器不允许授权这三个目录 —— 那种情况请把谱和图片换个文件夹，或改用工作区。）':
+    'Authorization cancelled: background/watermark images still cannot be read by relative path. (Note: if the score lives in Desktop / Documents / Downloads, the browser refuses to grant those three directories — move the score and images to another folder, or use a workspace.)',
+
+  // ======================= 关于页拼好的整串（adj1334） =======================
+  '爱记谱（iJipu）—— 优秀高效的代码式简谱制谱引擎。\n我们致力于将编程语言的严谨逻辑，注入中国传统简谱的创作之中。通过一套极简的 .jps 标记语言，让音乐人像写代码一样编排音符，让程序员像调参一样调整音高。码即成，谱自现，让简谱创作从此进入“脚本时代”。':
+    'iJipu — a fast, refined engine for code-style jianpu scores.\nWe bring the rigor of programming languages into the creation of traditional Chinese numbered notation. With a minimal .jps markup language, musicians arrange notes the way they write code, and programmers tune pitch the way they tune parameters. Write the code and the score appears — jianpu creation enters the “script era”.',
+  '用代码的严谨，谱写指尖的浪漫': 'Write with the rigor of code, compose the romance at your fingertips.',
+  '码即成，谱自现': 'Write the code, and the score appears',
+
+  // ======================= 标记段默认名（adj1334） =======================
+  '段 {n}': 'Segment {n}',
+  '[第{line}行 第{col}列]': '[line {line}, col {col}]',
 }
 
 export default app

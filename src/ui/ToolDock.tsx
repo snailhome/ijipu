@@ -1097,7 +1097,8 @@ export function ToolDock() {
                 alignActiveTab()
               }}
               // adj617（用户要求）：提示文本后面带上快捷键（有快捷键的页签才有）
-              title={t.kbd ? withKbd(t.label, t.kbd) : t.label}
+              // adj1333：页签表里的标签是**中文原文**（模块顶层求值，不能提前翻译），渲染时才查目录
+              title={t.kbd ? withKbd(tt(t.label), t.kbd) : tt(t.label)}
             >
               <span className="tool-dock-tab-icon" aria-hidden="true">
                 {/* adj486：设计图标（顶栏同一套）。
@@ -1107,7 +1108,7 @@ export function ToolDock() {
                     adj565：7 个页签全部有设计图标 ⇒ 删掉字符兜底分支（`icon` 现在是必填）。 */}
                 <ToolIcon name={t.icon} />
               </span>
-              <span className="tool-dock-tab-label">{t.label}</span>
+              <span className="tool-dock-tab-label">{tt(t.label)}</span>
             </button>
           ))}
         </div>

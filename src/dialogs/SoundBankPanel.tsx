@@ -392,7 +392,7 @@ export function SoundBankPanel() {
   /** adj1012/adj1021：已知库的「下载并导入」——桌面端走 Rust+curl（绕 CORS），网页走浏览器下载 */
   const downloadAndRegister = async (lib: HqSampleLibrary): Promise<void> => {
     setBusy(lib.id)
-    setNotice(tt('正在获取「{name}」（约 {mb} MB）…', { name: lib.name, mb: MB(lib.sizeBytes) }))
+    setNotice(tt('正在获取「{name}」（约 {mb} MB）…', { name: tt(lib.name), mb: MB(lib.sizeBytes) }))
     try {
       /**
        * adj1021：桌面端**先走系统 curl**（Rust 命令），因为浏览器 `fetch` 会被 CORS 拦死。
@@ -402,7 +402,7 @@ export function SoundBankPanel() {
         const total = Math.max(1, lib.sizeBytes)
         const r = await downloadBankToDisk(lib.id, lib.source, (got) => {
           const pct = Math.min(99, Math.round((got / total) * 100))
-          setNotice(tt('正在下载「{name}」：{pct}%（约 {mb} MB）', { name: lib.name, pct, mb: MB(total) }))
+          setNotice(tt('正在下载「{name}」：{pct}%（约 {mb} MB）', { name: tt(lib.name), pct, mb: MB(total) }))
         })
         if (r !== null) {
           if (!r.ok) {
@@ -415,7 +415,7 @@ export function SoundBankPanel() {
           const rec = await registry.current.get(lib.id)
           setNotice(
             tt('✓ 「{name}」已就绪：{count} 个音色 · {mb} MB。点它那一行的「使用」即可切到它。', {
-              name: lib.name,
+              name: tt(lib.name),
               count: rec?.presets.length ?? '?',
               mb: MB(rec?.sizeBytes ?? lib.sizeBytes),
             }),
@@ -435,7 +435,7 @@ export function SoundBankPanel() {
       await reload()
       setNotice(
         tt('✓ 「{name}」已就绪：{count} 个音色 · {mb} MB', {
-          name: lib.name,
+          name: tt(lib.name),
           count: parsed.record.presets.length,
           mb: MB(parsed.record.sizeBytes),
         }),
@@ -468,7 +468,7 @@ export function SoundBankPanel() {
       }
       setHqDl('done')
       await ensureRecord(lib)
-      setNotice(tt('✓ 已导入「{name}」的音色数据（已存到插件目录，随文库一起走）', { name: lib.name }))
+      setNotice(tt('✓ 已导入「{name}」的音色数据（已存到插件目录，随文库一起走）', { name: tt(lib.name) }))
     } catch (e) {
       setNotice(tt('导入失败：{error}', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
@@ -488,7 +488,7 @@ export function SoundBankPanel() {
       a.download = `${lib.id}.sf2`
       a.click()
       URL.revokeObjectURL(url)
-      setNotice(tt('✓ 已导出音色数据：{name}', { name: lib.name }))
+      setNotice(tt('✓ 已导出音色数据：{name}', { name: tt(lib.name) }))
     } catch (e) {
       setNotice(tt('音色数据导出失败：{error}', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
@@ -500,8 +500,8 @@ export function SoundBankPanel() {
   const removeBank = async (row: BankRow): Promise<void> => {
     const { lib, record } = row
     const what = record
-      ? tt('「{name}」（{file}，{mb} MB）', { name: lib.name, file: record.fileName, mb: MB(record.sizeBytes) })
-      : tt('「{name}」的本地文件', { name: lib.name })
+      ? tt('「{name}」（{file}，{mb} MB）', { name: tt(lib.name), file: record.fileName, mb: MB(record.sizeBytes) })
+      : tt('「{name}」的本地文件', { name: tt(lib.name) })
     if (!window.confirm(tt('删除 {what}？\n\n删掉后需要用时会重新下载或重新导入。', { what }))) return
     setBusy(lib.id)
     try {
@@ -538,7 +538,7 @@ export function SoundBankPanel() {
       {/* —— 0. 当前使用（一条摘要）—— */}
       <div style={{ ...ROW_BOX, alignItems: 'center', borderColor: 'var(--jp-accent)' }}>
         <span style={{ color: HIGHLIGHT, fontSize: 11 }}>{tt('当前使用')}</span>
-        <strong style={{ fontWeight: 600 }}>{hasUsable ? currentHqLib.name : tt('（还没有安装音色库）')}</strong>
+        <strong style={{ fontWeight: 600 }}>{hasUsable ? tt(currentHqLib.name) : tt('（还没有安装音色库）')}</strong>
         {hasUsable && activeRecord?.presetsKnown === true ? (
           <span style={SMALL}>{presetSummary?.bank0 ?? 0}  {tt('个可选音色')}</span>
         ) : hasUsable ? (
@@ -656,7 +656,7 @@ export function SoundBankPanel() {
               >
                 <div style={{ flex: '1 1 240px', minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                    <strong style={{ fontWeight: 600 }}>{lib.name}</strong>
+                    <strong style={{ fontWeight: 600 }}>{tt(lib.name)}</strong>
                     {using && <span style={{ color: 'var(--jp-accent)', fontSize: 11 }}>{tt('✓ 当前')}</span>}
                     {!row.known && <span style={{ ...SMALL }}>{tt('（已导入）')}</span>}
                   </div>
@@ -684,7 +684,7 @@ export function SoundBankPanel() {
                     disabled={using || working}
                     onClick={() => {
                       setPlaybackHqLibrary(lib.id)
-                      setNotice(tt('✓ 已切到「{name}」（下次试听/导出用它）', { name: lib.name }))
+                      setNotice(tt('✓ 已切到「{name}」（下次试听/导出用它）', { name: tt(lib.name) }))
                     }}
                   >
                     
@@ -727,7 +727,7 @@ export function SoundBankPanel() {
               {missing.map((row) => (
                 <div key={`miss-${row.lib.id}`} style={{ ...ROW_BOX, opacity: 0.7 }}>
                   <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                    <strong style={{ fontWeight: 600 }}>{row.lib.name}</strong>
+                    <strong style={{ fontWeight: 600 }}>{tt(row.lib.name)}</strong>
                     <span style={{ ...SMALL, marginLeft: 6 }}>{tt('文件不在了')}</span>
                     <div style={SMALL}>
                       {row.record?.fileName} · {MB(row.record?.sizeBytes ?? row.lib.sizeBytes)} MB
@@ -810,7 +810,7 @@ export function SoundBankPanel() {
         {active.fallback && (
           <div style={{ color: 'var(--jp-warning)', fontSize: 11, marginTop: 4 }}>
             
-            {tt('你选的音色库不在了（可能被删或换了机器），已临时用「{name}」。', { name: currentHqLib.name })}
+            {tt('你选的音色库不在了（可能被删或换了机器），已临时用「{name}」。', { name: tt(currentHqLib.name) })}
           </div>
         )}
         {hqDl === 'builtin' && (
@@ -829,7 +829,7 @@ export function SoundBankPanel() {
         )}
         {hqDl === 'error' && (
           <div style={{ color: 'var(--jp-danger)', fontSize: 11, marginTop: 4, whiteSpace: 'pre-wrap' }}>
-            {hqBankFailureText(currentHqLib, hqDlError instanceof Error ? hqDlError.message : String(hqDlError ?? ''))}
+            {hqBankFailureText(currentHqLib, hqDlError instanceof Error ? hqDlError.message : String(hqDlError ?? ''), tt)}
           </div>
         )}
       </section>
@@ -879,7 +879,7 @@ export function SoundBankPanel() {
           
           {tt('选音色')}
           <span style={{ color: HIGHLIGHT, marginLeft: 6, fontSize: 11 }}>
-            （{currentHqLib.name}{tt('；仅已勾选项进入「试听」面板的音色下拉）')}
+            （{tt(currentHqLib.name)}{tt('；仅已勾选项进入「试听」面板的音色下拉）')}
           </span>
         </div>
         <div style={{ ...ROW_BOX, alignItems: 'center' }}>

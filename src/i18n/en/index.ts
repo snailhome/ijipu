@@ -8,12 +8,24 @@
 import type { Catalog } from '../index'
 import app from './app'
 import common from './common'
+import completions from './completions'
+import engineText from './engineText'
+import fonts from './fonts'
+import gm from './gm'
+import pad from './pad'
 import settings from './settings'
+import toasts from './toasts'
 
 const en: Catalog = {
   ...common,
   ...settings,
   ...app,
+  ...pad,
+  ...completions,
+  ...gm,
+  ...fonts,
+  ...engineText,
+  ...toasts,
 }
 
 export default en

@@ -142,7 +142,7 @@ export function VoicePickerDialog() {
       <span style={{ color: HIGHLIGHT, fontSize: 10, width: 28, flexShrink: 0, fontFamily: 'var(--jp-font-mono)' }}>
         {String(v.program).padStart(3, '0')}
       </span>
-      <span>{v.zh}</span>
+      <span>{t(v.zh)}</span>
       {v.libName && (
         <span style={{ color: HIGHLIGHT, fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           · {v.libName}
@@ -357,3 +357,4 @@ const btnPrimary = {
   color: '#101010',
   borderRadius: '6px',
 }
+

@@ -23,6 +23,7 @@
  * 后来又按用户要求**改回「打开文件」**；导出改用 `Ctrl+Y`（adj619b），
  * 而 `Ctrl+Y` 原是"重做" ⇒ **重做挪到跨平台惯例 `Ctrl+Shift+Z`**。
  */
+import { t } from '../i18n'
 import { isDesktopShell } from './env'
 
 /**
@@ -51,7 +52,9 @@ export const KBD = {
    * 不在右栏/底栏、也不在输入框/按钮等原生有空格语义的控件上时生效。
    * 它不是组合键，这里只给提示文案用（判定在 `playback/spaceToggle.ts`）。
    */
-  spacePlay: '空格',
+  get spacePlay(): string {
+    return t('空格')
+  },
   /** adj615/adj619b：导出开关（用户指定 `Ctrl+Y`） */
   export: 'Ctrl+Y',
   /** adj615：打印 */

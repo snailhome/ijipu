@@ -12852,6 +12852,19 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：新增/改文案后**跑冒烟**，别只跑 `tsc`——"源码文本断言"是这套仓库的主要防回退手段；
   升版按「应用三处 + CLI 包 + 文档示例 + 嵌出产物」整条链走；含 `**` 的字面文案一律扫出来（本次已变成闸门覆盖）。
 
+## E-2026-620 在含中文的 `.tsx` 上用 shell 整份改写 ⇒ CRLF（用户 2026-12-12 要求补第二批翻译，adj1334）
+
+- **现象**：为改 `VoicePickerDialog.tsx` / `ScriptToolbar.tsx` 两处 `tt` 别名，图快用
+  `(Get-Content -Raw) -replace … | Set-Content -Encoding utf8`；内容没错，但 `Set-Content` 写成 **CRLF**。
+  `npm run smoke` 前置的 `scripts/check-encoding.mjs` 当场报红
+  「工作区里是 **CRLF**，而它刚被修改过——疑似用 shell 整份重写过（本仓库 eol=lf）」。
+- **根因**：仍是 E-2026-159 / E-2026-355 的老坑；这次连"编码没坏"都没换来安全——**换行风格**也会变。
+- **解决**：用 `node -e` 把该文件 `\r\n` 归一成 `\n` 后 `check-encoding` 通过（586 文件）；
+  随后这两处一律改用 `edit` 工具改。
+- **预防**：含中文的文件**只用** `read`/`write`/`edit`；`check:encoding` 已在 `smoke` 前置，**红灯先看它**，
+  不要先怀疑 `tsc`。`tt` 只是 `t as tt` 的别名导入——要用 `tt(...)` 就写 `import { t as tt }`，
+  别自己再导出第二个 `tt`。
+
 
 
 

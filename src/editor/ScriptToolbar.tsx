@@ -94,9 +94,10 @@ export function ScriptToolbar({
     .map((program) => GM_VOICE_OPTIONS.find((v) => v.program === program))
     .filter((v): v is NonNullable<typeof v> => !!v)
     .map((v) => {
-      const name = v.label.replace(/^\d+\s*/, '') // 去编号前缀，只用音色名
+      const name = v.label.replace(/^\d+\s*/, '') // 去编号前缀，只用音色名（**谱面原文**，不能翻译）
       // adj339：用 @...@ 包裹（安全，防止 () 等被格式化拆分；缺省显示名=乐器名）
-      return { label: name, insert: `@${name}@`, hint: t('切换采样乐器：{name}', { name }) }
+      // adj1334：按钮面与提示显示英文，`insert` 仍是中文原名（`Y:` / `@乐器@` 认的是原名）
+      return { label: t(name), insert: `@${name}@`, hint: t('切换采样乐器：{name}', { name: t(name) }) }
     })
 
   const openGroup = (g: PadGroup, rect: DOMRect) => {
@@ -236,3 +237,4 @@ export function ScriptToolbar({
     </div>
   )
 }
+

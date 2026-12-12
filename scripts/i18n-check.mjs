@@ -31,7 +31,7 @@ const SHOW_UNWRAPPED = args.has('--unwrapped')
 /** 递归收集源码文件 */
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
-    if (name === 'gen' || name === 'node_modules' || join(dir, name).endsWith(join('i18n', 'en'))) continue
+    if (name === 'gen' || name === 'node_modules' || name === 'i18n') continue
     const p = join(dir, name)
     const st = statSync(p)
     if (st.isDirectory()) walk(p, out)
@@ -66,7 +66,14 @@ const RAW_DATA_FILES = [
   'src/ui/toolIcons.ts', // 图标文件名（public/icons/菜单.png）
   'src/editor/padLayout.ts', // 显示字段在 `.map(localizeDisplay)` 里惰性翻译
   'src/editor/completions.ts', // 显示字段在导出时 `.map(localizeLabel)` 惰性翻译
+  'src/brand/themes.ts', // 主题名/说明在 `PageConfigDialog` 里 tt() 显示
 ]
+
+/** 数据源里「给人看的字段」：这些中文串同样必须有英文，否则显示层会静默回落中文 */
+const DISPLAY_FIELDS = new Set(['label', 'hint', 'name', 'desc', 'title'])
+
+/** 在 `src/` 之外、但显示时同样要查目录的数据文件（引擎不能引 i18n，翻译在显示层做） */
+const EXTRA_DATA_FILES = ['packages/ijipu-engine/src/engine/playback/gmVoices.ts']
 
 /** 判断一个节点是否在 `t(...)` 调用里 */
 function insideT(node) {
@@ -120,7 +127,15 @@ function scanFile(file) {
             ts.isImportTypeNode(p) ||
             ts.isLiteralTypeNode(p) ||
             (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.expression.text === 'console'))
-        if (!skip && !rawData) unwrapped.push({ line: lineOf(node.getStart(sf)), text: `"${node.text.slice(0, 80)}"` })
+        // 数据源（padLayout/completions/themes）：给人看的字段必须在目录里有译文
+        const displayField =
+          rawData &&
+          p &&
+          ts.isPropertyAssignment(p) &&
+          DISPLAY_FIELDS.has(p.name.getText())
+        if (displayField) {
+          keys.push(node.text)
+        } else if (!skip && !rawData) unwrapped.push({ line: lineOf(node.getStart(sf)), text: `"${node.text.slice(0, 80)}"` })
       }
     }
     ts.forEachChild(node, visit)
@@ -148,6 +163,29 @@ if (missing.length > 0) {
   if (!SHOW_UNWRAPPED && missing.length > 30) console.log(`  …（其余 ${missing.length - 30} 条用 --unwrapped 看）`)
 }
 
+const extraMissing = []
+for (const rel of EXTRA_DATA_FILES) {
+  const file = join(ROOT, rel)
+  const sf = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+  const visit = (node) => {
+    if (
+      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+      HAN.test(node.text) &&
+      ts.isPropertyAssignment(node.parent) &&
+      DISPLAY_FIELDS.has(node.parent.name.getText()) &&
+      !catalog.has(node.text)
+    ) {
+      extraMissing.push(`${rel}: ${node.text}`)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+}
+if (extraMissing.length > 0) {
+  console.log(`\n数据源（引擎/主题）里缺英文：${extraMissing.length} 条`)
+  for (const row of extraMissing.slice(0, 40)) console.log(`  缺  ${row}`)
+}
+
 const totalUnwrapped = [...unwrappedByFile.values()].reduce((n, a) => n + a.length, 0)
 console.log(`未包裹的中文字符串/JSX 文本：${totalUnwrapped} 处（${unwrappedByFile.size} 个文件）`)
 if (SHOW_UNWRAPPED) {
@@ -161,4 +199,4 @@ if (SHOW_UNWRAPPED) {
   for (const [file, items] of rows.slice(0, 15)) console.log(`  ${items.length}\t${file}`)
 }
 
-if (CHECK && missing.length > 0) process.exit(1)
+if (CHECK && (missing.length > 0 || extraMissing.length > 0)) process.exit(1)

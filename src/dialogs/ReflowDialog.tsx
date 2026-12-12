@@ -9,6 +9,7 @@
  */
 import { useMemo, useState } from 'react'
 import { reflowJps } from '@ijipu/engine'
+import { t as tt } from '../i18n'
 import { reflowCopy } from '../brand/copy'
 import { useDocStore } from '../store/docStore'
 import { useUiStore } from '../store/uiStore'
@@ -116,7 +117,7 @@ export function ReflowDialog() {
           <div>{reflowCopy.preview(lineCount, result.measures)}</div>
           {lineCount > 0 && (
             <div style={{ color: 'var(--jp-text-dim, #666)', fontSize: 12 }}>
-              {result.breaks.slice(0, 8).map((b) => `第 ${b.measure} 小节起`).join(' · ')}
+              {result.breaks.slice(0, 8).map((b) => tt('第 {v0} 小节起', { v0: b.measure })).join(' · ')}
               {result.breaks.length > 8 ? ' …' : ''}
             </div>
           )}

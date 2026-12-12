@@ -1,6 +1,7 @@
 /**
  * 品牌文案库 —— 所有面向用户的品牌文字集中于此，便于统一修改。
  */
+import { t } from '../i18n'
 import { brand } from './tokens'
 
 /** 关于本软件（“关于我们”）
@@ -99,7 +100,7 @@ export const uiCopy = {
   newDocDirtyConfirm: '丢弃并新建',
   newDocDirtyCancel: '取消',
   restoredFile: (name: string): string =>
-    `已恢复上次打开的「${name}」：这份草稿仍与它关联，保存会写回它（要另起一份请用「新建」）`,
+    t('已恢复上次打开的「{v0}」：这份草稿仍与它关联，保存会写回它（要另起一份请用「新建」）', { v0: name }),
   // ---- 保存反馈（toast）----
   saveOk: '已保存',
   // adj365：慢保存的即时反馈（超过 150ms 仍未完成才提示，避免快保存闪烁）
@@ -140,10 +141,7 @@ export const uiCopy = {
   // 右栏 320 档标签列 96px 下原来会折两行）
   segmentRowGapTpLabel: '替谱下至词行间距',
   segmentRowGapHint:
-    '临时叠加段的纵向间距（px）。bz、dsb 为段层与主旋律的间距；' +
-    'tp 为替谱行与其下方歌词行的间距，拖动时移动的是替谱层，下方歌词行不动。' +
-    '歌词行 1 的虚线调整「歌词区 ↔ 曲部」间距，歌词行 2 及以后调整歌词行之间的间距。' +
-    '默认值：bz、dsb 为 22，tp 为 14。',
+    '临时叠加段的纵向间距（px）。bz、dsb 为段层与主旋律的间距；tp 为替谱行与其下方歌词行的间距，拖动时移动的是替谱层，下方歌词行不动。歌词行 1 的虚线调整「歌词区 ↔ 曲部」间距，歌词行 2 及以后调整歌词行之间的间距。默认值：bz、dsb 为 22，tp 为 14。',
   // adj479：多声部块内「声部行间距」——此前只有预览虚线可拖（设置里没有输入框，用户报"无法调整"）
   shengbuGapLabel: '声部间距',
   /* ---- adj1000（用户 2026-10-19 要求）：深色预览柔化 ---- */
@@ -177,7 +175,7 @@ export const pasteImportCopy = {
   importBtn: '导入',
   cancelBtn: '取消',
   empty: '还没有内容——先粘贴源码再点「导入」',
-  ok: (chars: number): string => `已导入粘贴的源码（${chars} 字符）；保存请用「文件 → 导出」`,
+  ok: (chars: number): string => t('已导入粘贴的源码（{v0} 字符）；保存请用「文件 → 导出」', { v0: chars }),
   name: '粘贴导入',
 } as const
 
@@ -189,15 +187,15 @@ export const scorePackageImportCopy = {
   badZip: '这个 zip 不是有效的乐谱包：缺少 meta.json 或 score.jps。',
   badPath: '乐谱包里有不允许的路径，已中止导入。',
   conflict: (name: string): string =>
-    `目录「${name}」已存在。\n\n点「确定」覆盖已有目录；点「取消」创建新目录。`,
+    t('目录「{v0}」已存在。\n\n点「确定」覆盖已有目录；点「取消」创建新目录。', { v0: name }),
   newDirTitle: '新目录名',
-  newDirHint: (name: string): string => `目录「${name}」仍存在，请换一个名字。`,
+  newDirHint: (name: string): string => t('目录「{v0}」仍存在，请换一个名字。', { v0: name }),
   invalidDir: '目录名不能为空，也不能包含 / \\ : * ? " < > |。',
   creating: '正在解压乐谱包…',
-  done: (name: string): string => `已导入到「${name}」`,
+  done: (name: string): string => t('已导入到「{v0}」', { v0: name }),
   openFailed: '乐谱包已解压，但 score.jps 打不开：请到工作区里手动打开。',
   unsupportedBinary: '当前工作区不支持写入图片资源，已停止导入。',
-  failed: (e: string): string => `导入乐谱包失败：${e}`,
+  failed: (e: string): string => t('导入乐谱包失败：{v0}', { v0: e }),
 } as const
 
 /**
@@ -270,7 +268,7 @@ export const workspaceCopy = {
   /** adj1305（用户要求）：面包屑右侧的图标按钮——在系统文件管理器里打开**当前目录**
       （只有桌面壳的路径后端有绝对路径；网页版 FSA / 插件宿主桥拿不到 ⇒ 不渲染这个按钮） */
   openDirTitle: '在文件管理器打开当前目录',
-  openDirFailed: (reason: string): string => `打开文件夹失败：${reason}`,
+  openDirFailed: (reason: string): string => t('打开文件夹失败：{v0}', { v0: reason }),
   up: '上级目录',
   emptyDir: '这个文件夹里没有 .jps 文件',
   rootLabel: '工作区',
@@ -284,12 +282,12 @@ export const workspaceCopy = {
    * （浏览器禁止跨源子框架弹文件选择器）⇒ 整块换成这句说明。
    */
   embeddedUsesVault: '当前工作区为 Obsidian 文库（嵌入版无需选择文件夹）',
-  picked: (name: string): string => `工作区已设为「${name}」`,
-  loadFailed: (reason: string): string => `读工作区失败：${reason}`,
-  opened: (p: string): string => `已从工作区打开 ${p}`,
-  openFailed: (p: string, reason: string): string => `打开 ${p} 失败：${reason}`,
-  saved: (p: string): string => `已保存到工作区：${p}`,
-  saveFailed: (p: string, reason: string): string => `保存到工作区失败（${p}）：${reason}`,
+  picked: (name: string): string => t('工作区已设为「{v0}」', { v0: name }),
+  loadFailed: (reason: string): string => t('读工作区失败：{v0}', { v0: reason }),
+  opened: (p: string): string => t('已从工作区打开 {v0}', { v0: p }),
+  openFailed: (p: string, reason: string): string => t('打开 {v0} 失败：{v1}', { v0: p, v1: reason }),
+  saved: (p: string): string => t('已保存到工作区：{v0}', { v0: p }),
+  saveFailed: (p: string, reason: string): string => t('保存到工作区失败（{v0}）：{v1}', { v0: p, v1: reason }),
   saveHere: '存到此处',
   saveNameLabel: '文件名',
   namePlaceholder: '例如 小星星',
@@ -304,7 +302,7 @@ export const workspaceCopy = {
   /** 行尾「更多操作」按钮（打开/改名/移动/删除） */
   moreActions: '更多操作',
   /** adj540：多选时的选中条数 */
-  selectedCount: (n: number): string => `已选 ${n} 项`,
+  selectedCount: (n: number): string => t('已选 {v0} 项', { v0: n }),
   actOpen: '打开',
   /** adj540：写回当前谱绑定的工作区文件；未绑定时等同于「另存」（不出现"按了没反应"的死路） */
   actSave: '保存',
@@ -328,24 +326,24 @@ export const workspaceCopy = {
   moveHere: '移到此处',
   moveCancel: '取消',
   /** 永久删除的二次确认（FSA 没有回收站） */
-  deleteFileConfirm: (n: string): string => `永久删除「${n}」？删了就找不回来了（浏览器文件 API 没有回收站）`,
-  deleteDirConfirm: (n: string): string => `永久删除空文件夹「${n}」？`,
-  dirNotEmpty: (n: string): string => `「${n}」里还有东西，本轮只删空文件夹（避免连带删掉里面其它文件）`,
-  exists: (n: string): string => `已存在同名「${n}」，换个名字`,
+  deleteFileConfirm: (n: string): string => t('永久删除「{v0}」？删了就找不回来了（浏览器文件 API 没有回收站）', { v0: n }),
+  deleteDirConfirm: (n: string): string => t('永久删除空文件夹「{v0}」？', { v0: n }),
+  dirNotEmpty: (n: string): string => t('「{v0}」里还有东西，本轮只删空文件夹（避免连带删掉里面其它文件）', { v0: n }),
+  exists: (n: string): string => t('已存在同名「{v0}」，换个名字', { v0: n }),
   invalidName: '名字不能为空，也不能包含 / \\ 或 ..',
   /** adj558：「已新建文件夹」→「已新建目录」——与新文案一致 */
-  dirCreated: (n: string): string => `已新建目录「${n}」`,
+  dirCreated: (n: string): string => t('已新建目录「{v0}」', { v0: n }),
   /** adj540：新建谱（写进工作区当前目录） */
-  created: (n: string): string => `已新建「${n}」`,
-  renamed: (a: string, b: string): string => `已把「${a}」重命名为「${b}」`,
-  moved: (n: string, dir: string): string => `已把「${n}」移动到「${dir || '根目录'}」`,
+  created: (n: string): string => t('已新建「{v0}」', { v0: n }),
+  renamed: (a: string, b: string): string => t('已把「{v0}」重命名为「{v1}」', { v0: a, v1: b }),
+  moved: (n: string, dir: string): string => t('已把「{v0}」移动到「{v1}」', { v0: n, v1: dir || '根目录' }),
   /** adj540：多选批量移动/删除的汇总文案 */
-  movedMany: (n: number, dir: string): string => `已移动 ${n} 个到「${dir || '根目录'}」`,
-  deletedMany: (n: number): string => `已删除 ${n} 项`,
+  movedMany: (n: number, dir: string): string => t('已移动 {v0} 个到「{v1}」', { v0: n, v1: dir || '根目录' }),
+  deletedMany: (n: number): string => t('已删除 {v0} 项', { v0: n }),
   /** 部分成功：如实报出成功数与第一个失败原因（不假装全成功） */
-  opPartial: (ok: number, fail: number, reason: string): string => `${ok} 项成功、${fail} 项失败（${reason}）`,
+  opPartial: (ok: number, fail: number, reason: string): string => t('{v0} 项成功、{v1} 项失败（{v2}）', { v0: ok, v1: fail, v2: reason }),
   /** 多选时删除确认里的条数提示 */
-  deleteManyConfirm: (n: number): string => `永久删除选中的 ${n} 项？删了就找不回来了`,
+  deleteManyConfirm: (n: number): string => t('永久删除选中的 {v0} 项？删了就找不回来了', { v0: n }),
   /** adj540：过滤框（用户要求）——过滤时列出符合条件的 .jps（平坦列表，便于快速打开）
    *  adj545：右栏固定宽度很窄，占位符只留最短提示（完整规则在 `filterHint` 悬浮提示里）
    *  adj580（用户反馈）：**过滤范围 = 当前目录及其下级**（不再是整个工作区）——用户在某层目录里
@@ -365,15 +363,15 @@ export const workspaceCopy = {
    * `边扫边出结果` + 计数，用户能看到在动，也能马上打开已找到的谱。
    */
   scanning: (scanned: number, found: number, ms: number): string =>
-    `正在扫描…已查 ${scanned} 项 / 找到 ${found} 个 / ${(ms / 1000).toFixed(1)}s`,
+    t('正在扫描…已查 {v0} 项 / 找到 {v1} 个 / {v2}s', { v0: scanned, v1: found, v2: (ms / 1000).toFixed(1) }),
   /**
    * adj590（用户要求"工作区在索引操作时，应该有提示消息"）：建索引是**几十秒级**的长操作，
    * 而且现在会在"打开面板/切工作区"之后**空闲时自己跑起来**——不说一声用户只会觉得"卡住了/没反应"。
    * 这句放在列表**最上方**（与其它进行中提示同款：转圈 + 文案，滚动也看得见）。
    */
-  indexing: (scanned: number, found: number): string => `正在建立索引：已扫描 ${scanned} 项 / 找到 ${found} 个谱`,
+  indexing: (scanned: number, found: number): string => t('正在建立索引：已扫描 {v0} 项 / 找到 {v1} 个谱', { v0: scanned, v1: found }),
   /** adj590：索引建好后的**收尾提示**（用户要求"应该有提示消息"）——告诉它成了、有几个谱、花了多久 */
-  indexReady: (found: number, sec: string): string => `索引完成：${found} 个谱（用时 ${sec}s）`,
+  indexReady: (found: number, sec: string): string => t('索引完成：{v0} 个谱（用时 {v1}s）', { v0: found, v1: sec }),
   /** adj590：索引没建成时也要说（否则用户以为"就是没有这些谱"） */
   indexFailed: '建立索引失败（可稍后在「操作 ▾ → 重新扫描工作区」重试）',
   /**
@@ -388,25 +386,25 @@ export const workspaceCopy = {
    */
   indexUnreadable: '没能读取工作区目录，索引未建立（确认文件夹还在、并重新授权后会自动重试）',
   /** adj546：命中太多时不全部渲染（手机上一次画几千行要几百毫秒），如实说明并引导缩小范围 */
-  searchCapped: (total: number, shown: number): string => `共 ${total} 个，只显示前 ${shown} 个（输入关键词可缩小范围）`,
+  searchCapped: (total: number, shown: number): string => t('共 {v0} 个，只显示前 {v1} 个（输入关键词可缩小范围）', { v0: total, v1: shown }),
   /**
    * adj547（用户反馈）：点目录/文件后到内容出来之间是"黑的"——用户分不清是"不能点""没响应"还是"在忙"。
    * 所有会等的动作都必须在界面上**立刻**显示"进行中"的提示（转圈 + 说清在做什么）。
    */
-  enteringDir: (name: string): string => `正在进入「${name}」…`,
-  openingFile: (name: string): string => `正在打开「${name}」…`,
+  enteringDir: (name: string): string => t('正在进入「{v0}」…', { v0: name }),
+  openingFile: (name: string): string => t('正在打开「{v0}」…', { v0: name }),
   loadingWorkspace: '正在读取工作区…',
   refreshing: '正在刷新…',
   readingTarget: '正在读取目标目录…',
   /** adj548：上次所在的目录已不存在（被外部删/移动）⇒ 回到仍存在的最外层并说明 */
-  dirGone: (was: string, now: string): string => `上次所在的「${was}」已不在，已回到「${now || '工作区根目录'}」`,
+  dirGone: (was: string, now: string): string => t('上次所在的「{v0}」已不在，已回到「{v1}」', { v0: was, v1: now || '工作区根目录' }),
   /** adj540（用户报告 `*` 仍看不到文件）：读不动的目录也主动说出来——"没搜到"与"没搜完/搜到一半"是两件事 */
   searchBlockedDirs: (dirs: string[]): string =>
-    `有 ${dirs.length} 个子目录读不动（可能在里面），已跳过：${dirs.slice(0, 3).join('、')}${dirs.length > 3 ? '…' : ''}`,
+    t('有 {v0} 个子目录读不动（可能在里面），已跳过：{v1}{v2}', { v0: dirs.length, v1: dirs.slice(0, 3).join('、'), v2: dirs.length > 3 ? '…' : '' }),
   /** 命中数被上限截断时如实告知（否则用户以为"文件不见了"） */
-  searchTruncated: (n: number): string => `匹配项很多，先显示前 ${n} 个（输入更具体的关键词可缩小范围）`,
+  searchTruncated: (n: number): string => t('匹配项很多，先显示前 {v0} 个（输入更具体的关键词可缩小范围）', { v0: n }),
   /** 过滤结果条数（侧栏标签用） */
-  searchResults: (n: number): string => `匹配 ${n} 个`,
+  searchResults: (n: number): string => t('匹配 {v0} 个', { v0: n }),
   /** 过滤模式下的说明（点击结果=直接打开） */
   searchHint: '点一条直接打开',
   /** 只有一个下拉按钮（用户要求）：点它弹出操作菜单 */
@@ -417,27 +415,27 @@ export const workspaceCopy = {
   renameSingleOnly: '重命名一次只能改一个',
   /** 多选里含目录时不能移动 */
   moveDirUnsupported: '选中的里有文件夹，移动只支持 .jps 文件',
-  deleted: (n: string): string => `已删除「${n}」`,
-  deletedOpenFile: (n: string): string => `「${n}」已被删除——内容仍在编辑器里，可用「保存当前谱到此处」重新存一份`,
+  deleted: (n: string): string => t('已删除「{v0}」', { v0: n }),
+  deletedOpenFile: (n: string): string => t('「{v0}」已被删除——内容仍在编辑器里，可用「保存当前谱到此处」重新存一份', { v0: n }),
   /**
    * adj544（E-2026-251）：绑定的谱属于**另一个工作区** ⇒ 保存**拒绝写盘**。
    * 必须说清"东西在哪、为什么没写、接下来怎么办"——静默写错文件不可接受。
    */
   boundToOtherWorkspace: (boundWs: string, currentWs: string, path: string): string =>
-    `这份谱绑定在工作区「${boundWs}」的 ${path}，当前工作区是「${currentWs}」——为避免写错文件，本次未保存。请切回「${boundWs}」再保存，或用「操作 → 另存」存到当前工作区`,
+    t('这份谱绑定在工作区「{v0}」的 {v1}，当前工作区是「{v2}」——为避免写错文件，本次未保存。请切回「{v3}」再保存，或用「操作 → 另存」存到当前工作区', { v0: boundWs, v1: path, v2: currentWs, v3: boundWs }),
   /** adj544：绑定的原文件已不在（被外部移动/删除）⇒ 提示并转另存，不静默重建同名文件 */
-  sourceMissing: (path: string): string => `原文件 ${path} 已不在工作区里（可能被移动或删除）——请用「操作 → 另存」确认保存位置`,
+  sourceMissing: (path: string): string => t('原文件 {v0} 已不在工作区里（可能被移动或删除）——请用「操作 → 另存」确认保存位置', { v0: path }),
   /** adj544：重启后恢复了来源绑定，需重新授权才能写回原文件 */
   bindingRestored: (wsName: string, path: string): string =>
-    `这份谱来自工作区「${wsName}」的 ${path}：重新授权该工作区后，「保存」即可写回原文件`,
+    t('这份谱来自工作区「{v0}」的 {v1}：重新授权该工作区后，「保存」即可写回原文件', { v0: wsName, v1: path }),
   /** adj544：最近工作区列表标题（面板可一键切回） */
   recentWorkspaces: '最近的工作区',
   /** adj546：手动重新扫描工作区（外部新增文件 / 索引过期时用；平时靠落盘索引秒开） */
   rescan: '重新扫描工作区',
   /** adj544：从"最近工作区"切回失败（目录被删/移动、授权被拒） */
-  activateFailed: (n: string): string => `无法打开工作区「${n}」（目录可能已被移动/删除，或授权被拒绝）`,
-  verifyFailed: (n: string): string => `「${n}」写入后校验不一致，已保留原文件（请重试）`,
-  opFailed: (n: string, reason: string): string => `「${n}」操作失败：${reason}`,
+  activateFailed: (n: string): string => t('无法打开工作区「{v0}」（目录可能已被移动/删除，或授权被拒绝）', { v0: n }),
+  verifyFailed: (n: string): string => t('「{v0}」写入后校验不一致，已保留原文件（请重试）', { v0: n }),
+  opFailed: (n: string, reason: string): string => t('「{v0}」操作失败：{v1}', { v0: n, v1: reason }),
   /** 目录暂不支持重命名/移动（递归搬运风险大，本轮只做文件） */
   dirOpUnsupported: '文件夹暂不支持重命名/移动（本轮只对 .jps 文件做）',
   /** 点了"选择文件夹"但系统没弹选择器（静默失败）时的可操作指引 —— 见 ERRORS-LOG E-2026-241 */
@@ -455,13 +453,13 @@ export const workspaceCopy = {
   chooseHint: '点清单里的工作区直接打开；「新工作区」可选一个没打开过的文件夹。',
   /** 每项后面的 ✕ —— 语义要说清：只动这份清单，不动磁盘、也不动当前正在用的工作区 */
   forgetTitle: '从这份清单里移除（不会删除磁盘上的文件夹）',
-  forgotten: (n: string): string => `已从最近列表移除「${n}」`,
+  forgotten: (n: string): string => t('已从最近列表移除「{v0}」', { v0: n }),
   /** adj577：按钮文案由「打开其它目录」改为「**新工作区**」，并移到右侧操作区 */
   openOther: '新工作区',
   /** adj577：当前工作区**没有 ✕**——点它即回到文件列表（因此不再需要「返回文件列表」按钮） */
   backToFilesTitle: '点它回到文件列表',
   /** adj577：新选的目录本来就是清单里那个（同一个目录只能有一个工作区）⇒ 直接切过去 */
-  reused: (n: string): string => `这个文件夹已经是工作区「${n}」了，已直接切过去`,
+  reused: (n: string): string => t('这个文件夹已经是工作区「{v0}」了，已直接切过去', { v0: n }),
   chooseEmpty: '还没有打开过的工作区',
   /** 清单里标出"正在用的那个" */
   currentTag: '当前',
@@ -513,7 +511,7 @@ export const saveAsCopy = {
   /** 目录树里已存在的同名文件（只作参照，点它会把名字填进输入框） */
   existsTip: '已存在这个文件',
   /** 保存成功（与工作区面板的 `saved` 同口径，但这里要说明"存到工作区了"） */
-  saved: (path: string) => `已保存到工作区：${path}`,
+  saved: (path: string) => t('已保存到工作区：{v0}', { v0: path }),
 } as const
 
 /**
@@ -594,7 +592,7 @@ export const dockCopy = {
   /** 无告警时告警面板的占位文字 */
   noProblems: '语法检查通过，没有问题。',
   /** 导出进行中（状态栏动态指示），clickHint 提示可点击查看 */
-  exportRunning: (label: string): string => `导出中：${label}`,
+  exportRunning: (label: string): string => t('导出中：{v0}', { v0: label }),
   exportRunningHint: '点击查看导出面板',
   /**
    * adj520：dock 高度档位切换按钮（位于关闭按钮左侧）—— 单按钮 4 相位循环
@@ -604,7 +602,7 @@ export const dockCopy = {
   /** 三个档位的中文名（用于按钮 title / aria-label 的拼装） */
   sizeName: { max: '最大', suggested: '建议', min: '最小' } as const,
   /** 按钮提示：当前档 + 点一下会到哪一档 */
-  sizeTitle: (cur: string, next: string): string => `底栏高度：${cur}（点击 → ${next}）`,
+  sizeTitle: (cur: string, next: string): string => t('底栏高度：{v0}（点击 → {v1}）', { v0: cur, v1: next }),
 } as const
 
 /**
@@ -628,13 +626,13 @@ export const dockRightCopy = {
    */
   widthName: { narrow: '窄', wide: '宽' } as const,
   /** 宽度档提示：当前档的实际像素 + 点一下到哪一档（像素随视口变，故做成函数） */
-  widthTitle: (cur: string, px: number, next: string): string => `右栏宽度：${cur}（${px}px，点击 → ${next}）`,
+  widthTitle: (cur: string, px: number, next: string): string => t('右栏宽度：{v0}（{v1}px，点击 → {v2}）', { v0: cur, v1: px, v2: next }),
   /** 页签组位置（底部横排 / 右侧竖排） */
   tabsPosName: { bottom: '底部', right: '右侧' } as const,
-  tabsPosTitle: (cur: string, next: string): string => `页签位置：${cur}（点击 → ${next}）`,
+  tabsPosTitle: (cur: string, next: string): string => t('页签位置：{v0}（点击 → {v1}）', { v0: cur, v1: next }),
   /** 模式：插入（挤窄内容）/ 浮动（盖住内容、点栏外关闭） */
   modeName: { insert: '插入', float: '浮动' } as const,
-  modeTitle: (cur: string, next: string): string => `右栏模式：${cur}（点击 → ${next}）`,
+  modeTitle: (cur: string, next: string): string => t('右栏模式：{v0}（点击 → {v1}）', { v0: cur, v1: next }),
   /** 竖排页签条的溢出箭头（上/下）与横排（左/右）——横排复用 `dockCopy` 那两条 */
   tabsUpTitle: '向上翻看页签',
   tabsDownTitle: '向下翻看页签',
@@ -697,12 +695,12 @@ export const findCopy = {
   /** 查找统计 */
   statIdle: '输入要查找的内容',
   statNone: '无匹配',
-  statTotal: (n: number): string => `共 ${n} 处`,
-  statCurrent: (i: number, n: number): string => `第 ${i}/${n} 处`,
+  statTotal: (n: number): string => t('共 {v0} 处', { v0: n }),
+  statCurrent: (i: number, n: number): string => t('第 {v0}/{v1} 处', { v0: i, v1: n }),
   /** 一次性提示（较长的说明放在「说明」行，常驻可见） */
   hint: '查找为字面匹配（不解析正则）；「替换」改当前一处并自动续到下一处，「全部替换」一次改完、可一步撤销。',
   /** 替换结果提示（短暂显示在统计行，避免额外弹 toast 打断输入） */
-  replaced: (n: number): string => `已替换 ${n} 处`,
+  replaced: (n: number): string => t('已替换 {v0} 处', { v0: n }),
 } as const
 
 /**
@@ -736,8 +734,7 @@ export const exportCopy = {
   pdfLabel: 'PDF 文档（打印·矢量）',
   pdfImageLabel: 'PDF 图片（位图）',
   pdfPrintHint:
-    'PDF：调用系统打印对话框 → 目标选「另存为 PDF」。矢量输出、放大不糊，且不开新窗口（无弹窗拦截）；' +
-    '默认文件名取谱面第一个 B:（标题）。需要不经对话框直接拿文件时，用「PDF 图片」按上面的清晰度导出。',
+    'PDF：调用系统打印对话框 → 目标选「另存为 PDF」。矢量输出、放大不糊，且不开新窗口（无弹窗拦截）；默认文件名取谱面第一个 B:（标题）。需要不经对话框直接拿文件时，用「PDF 图片」按上面的清晰度导出。',
   midiLabel: 'MIDI 音频（分轨）',
   wavLabel: 'WAV 音频（高保真）',
   mp3Label: 'MP3 音频（体积小）',
@@ -794,17 +791,16 @@ export const voicePickerCopy = {
   searchPlaceholder: '按名称搜索',
   /** 顶部统计行；adj1012：带上"当前库"——同一个 program 在不同库里名字不同，不写库名会让人以为选错了 */
   summary: (selected: number, total: number, libName?: string): string =>
-    `已选 ${selected} / ${total} 个音色${libName ? `（本库：${libName}）` : ''}（仅勾选项进入「试听」面板的音色下拉）。`,
+    t('已选 {v0} / {v1} 个音色{v2}（仅勾选项进入「试听」面板的音色下拉）。', { v0: selected, v1: total, v2: libName ? `（本库：${libName}）` : '' }),
   /** adj1012/adj1017：本库音色表还没读到时，**必须说清"下面不是本库的名字"** */
   fallbackHint: (libName: string): string =>
-    `「${libName}」的音色表还没读到（先在「音色库」里下载/导入这个库）——下面按 GM 标准 128 个显示，**这些名字不是本库的**。`,
+    t('「{v0}」的音色表还没读到（先在「音色库」里下载/导入这个库）——下面按 GM 标准 128 个显示，这些名字不是本库的。', { v0: libName }),
   /** adj1017：本库确实没有 bank 0（只有变体/鼓组）——比"假装有 128 个"诚实 */
   noBank0Hint: '本库没有 bank 0（GM 主音色），只有变体/鼓组——暂不支持选择。',
   /** adj1019：民族乐器只有「拟声」映射（GM 里没有二胡/琵琶/古筝）——必须让用户看见"拟"字 */
   ethnicTitle: '民族乐器（拟）',
   ethnicHint:
-    'GM 音色库没有二胡/琵琶/古筝这些乐器：谱面里写这些名字时，会用下面这些最接近的 GM 音色来演奏。' +
-    '这只是"拟声"，不是真实采样；要真实民乐请用外部音源（导出 MIDI 后在 DAW 里挂民乐音源）。',
+    'GM 音色库没有二胡/琵琶/古筝这些乐器：谱面里写这些名字时，会用下面这些最接近的 GM 音色来演奏。这只是"拟声"，不是真实采样；要真实民乐请用外部音源（导出 MIDI 后在 DAW 里挂民乐音源）。',
   /** 快捷按钮 */
   selectAll: '全选',
   clearAll: '全消',
@@ -836,7 +832,7 @@ export const playbackCopy = {
   voiceOverrideHint: '已指定音色：全篇（所有声部，含 `{bz}`/`{dsb}` 伴奏与曲内 `@乐器名@` 切换）都用它演奏；要按谱面音色演奏请选「自动」。',
   /** adj455：选了具体音色、且谱面里确有 `@乐器名@` 切换时的补充提示（`{n}` = 处数） */
   voiceOverrideAtHint: (n: number) =>
-    `谱面里有 ${n} 处 \`@乐器名@\` 显式音色切换，已被上面的试听音色统一覆盖（听不到切换是正常的；要按谱面演奏请选「自动」）。`,
+    t('谱面里有 {v0} 处 `@乐器名@` 显式音色切换，已被上面的试听音色统一覆盖（听不到切换是正常的；要按谱面演奏请选「自动」）。', { v0: n }),
   /** 音源加载状态 */
   loading: '加载中…',
   loaded: '已加载',
@@ -846,7 +842,7 @@ export const playbackCopy = {
    * adj1011：文件名由调用方传入 —— 原来钉死 `generaluser_gs.sf2`，切换/新增库后就是假话。
    */
   builtinBankHint: (fileName: string) =>
-    `✓ 使用随应用内置音源（安装目录 ${fileName}），无需下载、离线可用。`,
+    t('✓ 使用随应用内置音源（安装目录 {v0}），无需下载、离线可用。', { v0: fileName }),
   /* ---- adj987（用户 2026-10-18 需求）：试听「练习段」 ---- */
   /** 段组标题（收起时也显示） */
   practiceTitle: '标记段',
@@ -890,15 +886,15 @@ export const playbackCopy = {
  */
 export const externalOpenCopy = {
   /** 从系统打开成功（给用户一个"文件确实换了"的确认，尤其是窗口被置前时） */
-  opened: (name: string) => `已打开 ${name}.jps`,
+  opened: (name: string) => t('已打开 {v0}.jps', { v0: name }),
   /** 一次打开多个：载入第一个，并告知还有几个没打开 */
-  openedWithExtra: (name: string, extra: number) => `已打开 ${name}.jps（另有 ${extra} 个文件未打开）`,
+  openedWithExtra: (name: string, extra: number) => t('已打开 {v0}.jps（另有 {v1} 个文件未打开）', { v0: name, v1: extra }),
   /** 读取失败（路径没权限/文件被删/不是文本）——如实报错，不静默 */
-  openFailed: (name: string, reason: string) => `打不开 ${name}.jps：${reason}`,
+  openFailed: (name: string, reason: string) => t('打不开 {v0}.jps：{v1}', { v0: name, v1: reason }),
   /** 写回原文件成功 */
-  savedToSource: (name: string) => `已保存到 ${name}.jps`,
+  savedToSource: (name: string) => t('已保存到 {v0}.jps', { v0: name }),
   /** 写回失败（Rust 侧回读校验不过/无权限/文件被移走）——提示另存为，绝不谎报已保存 */
-  saveToSourceFailed: (name: string, reason: string) => `保存到 ${name}.jps 失败：${reason}（可改用「另存为」）`,
+  saveToSourceFailed: (name: string, reason: string) => t('保存到 {v0}.jps 失败：{v1}（可改用「另存为」）', { v0: name, v1: reason }),
 } as const
 
 /**
@@ -928,9 +924,7 @@ export const docCopy = {
 export const externalChangeCopy = {
   /** 顶部确认条正文（adj927 改写：说清"内容"与两个选择的后果） */
   askText: (name: string) =>
-    `「${name}」的文件内容已在其它地方被改动（可能是 Obsidian 里编辑，也可能是 Sync 同步进来的）。` +
-    '选「载入外部」会用文件里的新内容替换当前编辑；选「保留本地」则保留你正在编辑的这份，下次保存会写回文件。' +
-    '两边都改过时，可以点「查看差异」逐块选「用左 / 用右」，或直接接受自动合好的结果。',
+    t('选「载入外部」会用文件里的新内容替换当前编辑；选「保留本地」则保留你正在编辑的这份，下次保存会写回文件。{v0}两边都改过时，可以点「查看差异」逐块选「用左 / 用右」，或直接接受自动合好的结果。', { v0: `「${name}」的文件内容已在其它地方被改动（可能是 Obsidian 里编辑，也可能是 Sync 同步进来的）。` }),
   /**
    * adj966f（P2）：**两边都改了、但改动互不重叠**时的确认条正文（用户口径原文："已自动合好"）。
    *
@@ -940,8 +934,7 @@ export const externalChangeCopy = {
    *  ② 未被采纳/未合进来的外部内容**不会被写进文件**（负向判据 ③ 守的就是这句）。
    */
   mergedAskText: (name: string, blocks: number) =>
-    `「${name}」两边都改了，但改动**互不重叠**（${blocks} 块）——已经自动合好：以本地为底，` +
-    '外部只补进没打架的地方。点「应用」即写回文件；也可以先「查看差异」逐块确认。',
+    t('「{v0}」两边都改了，但改动互不重叠（{v1} 块）——已经自动合好：以本地为底，外部只补进没打架的地方。点「应用」即写回文件；也可以先「查看差异」逐块确认。', { v0: name, v1: blocks }),
   /** 确认条上那个"直接应用合并结果"的按钮（与差异框底部的「应用（并保存）」同一件事） */
   applyMergeShort: '应用',
   /** 主按钮：用磁盘（外部）内容替换当前编辑 */
@@ -951,18 +944,18 @@ export const externalChangeCopy = {
   /** 第三个按钮：打开两栏差异框（不替用户做决定） */
   viewDiff: '查看差异',
   /** 差异框标题（拼上文件名） */
-  diffTitle: (name: string) => `文件内容差异 — ${name}`,
+  diffTitle: (name: string) => t('文件内容差异 — {v0}', { v0: name }),
   /** 左栏：本地（正在编辑的这份） */
   leftTitle: '本地（正在编辑的这份）',
   /** 右栏：外部（文件里现在的内容） */
   rightTitle: '外部（文件里的新内容）',
   /** 顶部摘要：行数 + 改动处数 */
   summary: (localLines: number, externalLines: number, changes: number) =>
-    `本地 ${localLines} 行 · 外部 ${externalLines} 行 · 改动 ${changes} 处`,
+    t('本地 {v0} 行 · 外部 {v1} 行 · 改动 {v2} 处', { v0: localLines, v1: externalLines, v2: changes }),
   /** 超长输入退化为"只标改动区块"时的提示 */
   degradedHint: '内容较长：只标出改动区块，未做行内字符级高亮',
   /** 折叠行提示 */
-  collapsed: (n: number) => `… 折叠 ${n} 行相同内容 …`,
+  collapsed: (n: number) => t('… 折叠 {v0} 行相同内容 …', { v0: n }),
   /** 展开全部 */
   expandAll: '展开全部',
   /** 只看改动（收起） */
@@ -984,7 +977,7 @@ export const externalChangeCopy = {
   /** 底部主按钮：按逐块选择拼出合并文本、写回文件并立刻保存（口径④） */
   applyMerge: '应用（并保存）',
   /** 块的序号标签（逐块决定时按它对照两栏） */
-  blockLabel: (n: number) => `第 ${n} 块`,
+  blockLabel: (n: number) => t('第 {v0} 块', { v0: n }),
   /** 冲突块（两边改了同一块）——必须用户选，不许自动合并吞掉（负向判据 ①） */
   blockConflict: '冲突：两边都改了同一块',
   /** 只有本地改过的块（自动保留本地） */
@@ -994,9 +987,9 @@ export const externalChangeCopy = {
   /** 二路模式（没有共同祖先）的块：分不清谁改的，只能逐块问 */
   blockManual: '没有共同祖先：请选择用哪一边',
   /** 摘要行追加：冲突块数 */
-  mergeConflicts: (n: number) => `· 冲突 ${n} 块（请选「用左 / 用右」）`,
+  mergeConflicts: (n: number) => t('· 冲突 {v0} 块（请选「用左 / 用右」）', { v0: n }),
   /** 摘要行追加：已自动合好的块数 */
-  mergeAuto: (n: number) => `· 互不重叠 ${n} 块（已自动合并）`,
+  mergeAuto: (n: number) => t('· 互不重叠 {v0} 块（已自动合并）', { v0: n }),
 } as const
 
 /**
@@ -1012,8 +1005,7 @@ export const externalChangeCopy = {
 export const persistPermissionCopy = {
   /** 顶部提示正文（`name` = 刚打开的文件名） */
   notice: (name: string) =>
-    `「${name}」已打开。想以后**免手点保存**、并在文件被同步端改动时自动发现，` +
-    '请在权限气泡里选「每次访问都允许」；选「仅此次」也可以，只是关掉标签页后要重新授权，期间编辑内容先存在草稿里。',
+    t('「{v0}」已打开。想以后免手点保存、并在文件被同步端改动时自动发现，请在权限气泡里选「每次访问都允许」；选「仅此次」也可以，只是关掉标签页后要重新授权，期间编辑内容先存在草稿里。', { v0: name }),
   /** 提示级别：`ok`（是告知，不是错误也不是警告；`showNotice` 只接受 ok/warn/error） */
   level: 'ok',
 } as const
@@ -1026,25 +1018,25 @@ export const persistPermissionCopy = {
  */
 export const dropOpenCopy = {
   /** 覆盖层主句（已经知道文件名时） */
-  releaseToOpen: (name: string) => `松开即打开「${name}」`,
+  releaseToOpen: (name: string) => t('松开即打开「{v0}」', { v0: name }),
   /** 覆盖层主句（只知道拖的是文件、名字还读不到时） */
   releaseGeneric: '松开即打开乐谱（.jps）',
   /** 覆盖层副句：说明拖进来的东西会替换当前文档 */
   overlayHint: '会替换当前正在编辑的文档',
   /** 一个 `.jps` 都没认出来（拖了图片/压缩包等）——只提示，不做任何事 */
-  onlyJps: (ignored: number) => `拖入的文件里没有 .jps 乐谱（另有 ${ignored} 个其它文件已忽略）`,
+  onlyJps: (ignored: number) => t('拖入的文件里没有 .jps 乐谱（另有 {v0} 个其它文件已忽略）', { v0: ignored }),
   /** 一次拖了多个 `.jps`：只打开第一个，其余如实报数（与双击多选同一口径 `pickPrimary`） */
-  extraIgnored: (n: number) => `（另有 ${n} 个 .jps 未打开；一次拖放只打开第一个）`,
+  extraIgnored: (n: number) => t('（另有 {v0} 个 .jps 未打开；一次拖放只打开第一个）', { v0: n }),
   /** 打开失败（句柄/文件读不出来） */
-  failed: (reason: string) => `拖入的文件打不开：${reason}`,
+  failed: (reason: string) => t('拖入的文件打不开：{v0}', { v0: reason }),
   /** 拖入的是"只读"档（没有可写句柄）：说清它不会被写回，保存请走另存为 */
-  uploadedReadOnly: (name: string) => `已载入「${name}」（本端拿不到可写句柄 ⇒ 保存请用「另存为」）`,
+  uploadedReadOnly: (name: string) => t('已载入「{v0}」（本端拿不到可写句柄 ⇒ 保存请用「另存为」）', { v0: name }),
   /**
    * 当前文档有未保存修改时的确认句（与「新建」那套确认条同一实现）。
    * 拖入是**替换文档**的动作 ⇒ 必须让用户自己决定，绝不静默丢编辑。
    */
   replaceDirtyAsk: (name: string) =>
-    `当前文档有未保存的修改。打开「${name}」会替换这些修改（磁盘上的原文件不受影响），确定要打开吗？`,
+    t('当前文档有未保存的修改。打开「{v0}」会替换这些修改（磁盘上的原文件不受影响），确定要打开吗？', { v0: name }),
   replaceDirtyConfirm: '打开并替换',
   replaceDirtyCancel: '取消',
 } as const
@@ -1071,9 +1063,7 @@ export const cliPathCopy = {
   groupTitle: '注册到命令行',
   /** 一行说明：注册之后到底能得到什么（并点明"注册的是 bin 目录"这个关键口径） */
   intro:
-    '将 iJipu 的命令行入口目录（安装目录下的 bin）加入当前用户的 PATH，' +
-    '之后即可在终端直接调用 ijipu cli …（例如 ijipu cli lint 我的谱.jps），无需输入完整路径。' +
-    '该目录中为控制台垫片 ijipu.cmd：输出顺序、退出码与重定向均正常，双击 .jps 仍打开界面。',
+    '将 iJipu 的命令行入口目录（安装目录下的 bin）加入当前用户的 PATH，之后即可在终端直接调用 ijipu cli …（例如 ijipu cli lint 我的谱.jps），无需输入完整路径。该目录中为控制台垫片 ijipu.cmd：输出顺序、退出码与重定向均正常，双击 .jps 仍打开界面。',
   /**
    * 提示①（用户指定必须写清）：新终端才生效。
    * adj947：顺手把"拿什么验证"写进去 —— 形态必须带 `cli`
@@ -1086,8 +1076,7 @@ export const cliPathCopy = {
     '注册后需新开终端方可生效，已打开的终端不会读到新的 PATH。可在新终端执行 ijipu cli --version 确认。',
   /** 提示②（用户指定必须写清）：只对当前用户生效、不用管理员；adj947 同样点明形态带 `cli` */
   hintCurrentUser:
-    '仅对当前用户生效，无需管理员权限（不写系统级 PATH，不影响其他用户）。' +
-    '命令形态为 ijipu cli …：第一个参数必须是 cli，否则将打开图形界面。',
+    '仅对当前用户生效，无需管理员权限（不写系统级 PATH，不影响其他用户）。命令形态为 ijipu cli …：第一个参数必须是 cli，否则将打开图形界面。',
   /** 注册状态：已注册 */
   statusRegistered: '已注册',
   /** 注册状态：未注册 */
@@ -1108,10 +1097,9 @@ export const cliPathCopy = {
    * 点一次「注册」就会把它换成命令行入口目录 ✓。
    */
   legacyHint:
-    '⚠ 检测到旧注册形态：PATH 中仍有一条安装目录本身（由旧版本写入）。' +
-    '它会先于 bin 中的垫片匹配到 ijipu；点一次「注册」即可换为命令行入口目录，其余条目不变。',
+    '⚠ 检测到旧注册形态：PATH 中仍有一条安装目录本身（由旧版本写入）。它会先于 bin 中的垫片匹配到 ijipu；点一次「注册」即可换为命令行入口目录，其余条目不变。',
   /** PATH 用量（离上限还有多远） */
-  pathUsage: (n: number, limit: number) => `当前用户 PATH：${n} / ${limit} 字符`,
+  pathUsage: (n: number, limit: number) => t('当前用户 PATH：{v0} / {v1} 字符', { v0: n, v1: limit }),
   /** App Paths（可选便利）标签 */
   appPathsLabel: 'App Paths',
   /** App Paths 未注册 */
@@ -1136,21 +1124,18 @@ export const cliPathCopy = {
   /** 操作成功：注册（`changed=false` = 本来就有；`dir` = **命令行入口目录**，不是安装目录 ✓） */
   okRegistered: (dir: string, changed: boolean) =>
     changed
-      ? `已注册 ✓ 命令行入口目录已加入当前用户 PATH：${dir}`
-      : `本来就是已注册状态 ✓（PATH 里已有这一条，未重复写入）：${dir}`,
+      ? t('已注册 ✓ 命令行入口目录已加入当前用户 PATH：{v0}', { v0: dir })
+      : t('本来就是已注册状态 ✓（PATH 里已有这一条，未重复写入）：{v0}', { v0: dir }),
   /** 操作成功：解除（`changed=false` = 本来就没有；`dir` = **命令行入口目录**） */
   okUnregistered: (dir: string, changed: boolean) =>
     changed
-      ? `已解除 ✓ 已从当前用户 PATH 里摘掉：${dir}（其余条目逐字未动）`
-      : `本来就是未注册状态 ✓（PATH 里没有这一条，未改动）：${dir}`,
+      ? t('已解除 ✓ 已从当前用户 PATH 里摘掉：{v0}（其余条目逐字未动）', { v0: dir })
+      : t('本来就是未注册状态 ✓（PATH 里没有这一条，未改动）：{v0}', { v0: dir }),
   /** 失败前缀（后面接**原因原文**） */
-  failed: (reason: string) => `操作失败：${reason}`,
+  failed: (reason: string) => t('操作失败：{v0}', { v0: reason }),
   /** PATH 超长的可执行建议（用户要求：超长 ⇒ 不写、明确报错、给出可执行建议 ✓） */
   tooLong: (length: number, limit: number) =>
-    `注册后当前用户 PATH 会有 ${length} 字符，超过上限 ${limit} ⇒ 未写入（PATH 一个字都没改）。` +
-    '建议：① 先在「系统属性 → 环境变量」里删掉 PATH 中已经不存在的目录（反复装卸的软件常留一堆）；' +
-    '② 或把 iJipu 装到更短的路径（例如 C:\\iJipu）后再注册；' +
-    '③ 也可以不动 PATH，直接用完整路径调用：<安装目录>\\bin\\ijipu.cmd cli lint 我的谱.jps',
+    t('注册后当前用户 PATH 会有 {v0} 字符，超过上限 {v1} ⇒ 未写入（PATH 一个字都没改）。建议：① 先在「系统属性 → 环境变量」里删掉 PATH 中已经不存在的目录（反复装卸的软件常留一堆）；② 或把 iJipu 装到更短的路径（例如 C:\\iJipu）后再注册；③ 也可以不动 PATH，直接用完整路径调用：<安装目录>\\bin\\ijipu.cmd cli lint 我的谱.jps', { v0: length, v1: limit }),
 } as const
 
 /**
@@ -1173,12 +1158,9 @@ export const overlayCopy = {
   imagePathPlaceholder: '相对本谱的路径，或 [[双链]]',
   // ---- 说明段 ----
   wmNote:
-    '图形宽度以页宽为准（100 即撑满页宽，高度按原图比例）；文本字号以 pt 计。' +
-    '位置为水印中心相对页面中心的偏移，X、Y 为 0 时居中；透明度 100 为完全不透明。',
+    '图形宽度以页宽为准（100 即撑满页宽，高度按原图比例）；文本字号以 pt 计。位置为水印中心相对页面中心的偏移，X、Y 为 0 时居中；透明度 100 为完全不透明。',
   bgNote:
-    '背景仅在页面内显示，超出部分裁去；宽度以页宽为准（100 即撑满页宽，高度按原图比例），' +
-    '位置为图片中心相对页面中心的偏移，X、Y 为 0 时居中。' +
-    '图片按相对本谱的路径读取，因此分享本谱时须同时提供图片文件。',
+    '背景仅在页面内显示，超出部分裁去；宽度以页宽为准（100 即撑满页宽，高度按原图比例），位置为图片中心相对页面中心的偏移，X、Y 为 0 时居中。图片按相对本谱的路径读取，因此分享本谱时须同时提供图片文件。',
   /** 解析失败的提示前缀（后面接具体原因） */
   wmErrorPrefix: '水印图：',
   bgErrorPrefix: '背景图：',
@@ -1200,7 +1182,7 @@ export const overlayCopy = {
   layerBg: '背景',
   /** 标题：两层都可用 ⇒ 给一个切换器；只有一层可用 ⇒ 直接点名（用户口径：单一层不显示切换器） */
   editTargetTitle: '调整对象',
-  editTargetOne: (layer: string) => `调整${layer}`,
+  editTargetOne: (layer: string) => t('调整{v0}', { v0: layer }),
   /** 手势说明（一行纯文本；键位是用户 2026-10-15 终裁的 Alt 一族，见方案裁定记录 9） */
   gestureKeys: 'Alt+滚轮 缩放 · Alt+Shift+滚轮 旋转 · Alt+拖动 平移',
   /**
@@ -1219,8 +1201,7 @@ export const overlayCopy = {
    * 而真正缺的是**一次文件夹授权**。
    */
   errNeedDirAuth: (name: string) =>
-    `这份谱是用文件方式打开的（${name}）：浏览器不提供文件所在目录，因此无法按相对路径取图。` +
-    '请点下方「授权所在文件夹」选定它所在的目录（只需一次，之后会自动记住）。',
+    t('这份谱是用文件方式打开的（{v0}）：浏览器不提供文件所在目录，因此无法按相对路径取图。请点下方「授权所在文件夹」选定它所在的目录（只需一次，之后会自动记住）。', { v0: name }),
   /** 设置页签里那个按钮的标签（缺目录授权时才出现） */
   authDirButton: '授权所在文件夹',
   /**
@@ -1231,8 +1212,7 @@ export const overlayCopy = {
    * 所以"问"是自动的，**弹对话框那一下交给用户点**（点按钮 = 新的合法手势）。
    */
   assetDirAsk: (name: string) =>
-    `「${name}」用了相对路径的图片，但它是用文件方式打开的：浏览器不提供文件所在目录，无法按相对路径取图。` +
-    '选择它所在的文件夹即可读取（只需一次，之后会自动记住）。',
+    t('「{v0}」用了相对路径的图片，但它是用文件方式打开的：浏览器不提供文件所在目录，无法按相对路径取图。选择它所在的文件夹即可读取（只需一次，之后会自动记住）。', { v0: name }),
   /** 确认条上的「暂不」（提示仍留在设置页签里，随时可以补授权） */
   assetDirLater: '暂不',
   /**
@@ -1244,24 +1224,21 @@ export const overlayCopy = {
    * @param dir 命中的目录名（「桌面」/「文档」/「下载」）
    */
   assetDirSensitiveAsk: (name: string, dir: string) =>
-    `「${name}」用了相对路径的图片，但它放在「${dir}」里：浏览器（Chromium）不允许网页授权` +
-    '桌面 / 文档 / 下载这三个目录，所以点「授权所在文件夹」不会有反应、背景图就是读不出来。' +
-    '要看到图，请把谱和图片一起放到别的文件夹（例如新建一个曲谱文件夹），或者改用工作区。',
+    t('「{v0}」用了相对路径的图片，但它放在「{v1}」里：浏览器（Chromium）不允许网页授权桌面 / 文档 / 下载这三个目录，所以点「授权所在文件夹」不会有反应、背景图就是读不出来。要看到图，请把谱和图片一起放到别的文件夹（例如新建一个曲谱文件夹），或者改用工作区。', { v0: name, v1: dir }),
   /** 上面那条的按钮（只是"知道了"：这一档没有可点的系统对话框，别给个按了会失败的按钮） */
   assetDirSensitiveOk: '知道了',
   /** 上面那条的次按钮：直接打开底栏的「工作区」面板（那是可用的替代路径） */
   assetDirSensitiveSwitch: '改用工作区',
   /** 设置页签里那个按钮在本档下的提示（比确认条短，只留结论与出路） */
   authDirSensitive: (dir: string) =>
-    `这个目录（${dir}）浏览器不让授权：请把谱和图片放到别的文件夹，或改用工作区。`,
+    t('这个目录（{v0}）浏览器不让授权：请把谱和图片放到别的文件夹，或改用工作区。', { v0: dir }),
   /** 授权进行中（选择器已弹出） */
   authDirBusy: '请在系统对话框里选择这份谱所在的文件夹…',
   /** 授权成功（图会立刻重新解析） */
-  authDirOk: (dir: string) => `已授权文件夹「${dir}」，正在重新读取图片。`,
+  authDirOk: (dir: string) => t('已授权文件夹「{v0}」，正在重新读取图片。', { v0: dir }),
   /** 用户取消（不算错误，如实说一句，别让人以为点了没反应） */
   authDirCanceled:
-    '已取消授权：背景图 / 水印图仍无法按相对路径读取。' +
-    '（注意：如果谱放在桌面 / 文档 / 下载里，浏览器不允许授权这三个目录 —— 那种情况请把谱和图片换个文件夹，或改用工作区。）',
+    '已取消授权：背景图 / 水印图仍无法按相对路径读取。（注意：如果谱放在桌面 / 文档 / 下载里，浏览器不允许授权这三个目录 —— 那种情况请把谱和图片换个文件夹，或改用工作区。）',
   /**
    * 选的文件夹里**没有这份谱**（或不是同一份）⇒ 明确说"选错了"，不要拿去读图。
    *
@@ -1269,7 +1246,7 @@ export const overlayCopy = {
    * 反证"这个目录就是这份谱所在的目录"。核不过就宁可不显示，也不去另一个目录里读同名文件。
    */
   authDirMismatch: (name: string) =>
-    `所选文件夹里没有找到这份谱（${name}）；请选择本谱真正所在的目录。`,
+    t('所选文件夹里没有找到这份谱（{v0}）；请选择本谱真正所在的目录。', { v0: name }),
   /** 环境根本没有选文件夹的能力（浏览器不支持，或处在跨源子框架里） */
   authDirUnsupported: '当前环境不支持选择文件夹，无法按相对路径读取图片。',
   /** 选择器本身报错（内核策略等）——如实说，别让用户以为是"图坏了" */
@@ -1277,13 +1254,13 @@ export const overlayCopy = {
   // ---- 解析失败原因（都要能照着做） ----
   errEmptyPath: '图片路径为空',
   errLinkNotSupported: '[[…]] 双链仅在 Obsidian 插件内可用；此处请填写相对本谱的路径',
-  errUnsupportedType: (path: string) => `仅支持 png / jpg / jpeg / webp / gif / bmp 图片：${path}`,
+  errUnsupportedType: (path: string) => t('仅支持 png / jpg / jpeg / webp / gif / bmp 图片：{v0}', { v0: path }),
   errNotSaved: '本谱尚未保存为文件，无法按相对路径读取图片；请先保存本谱，或改用 data: 内嵌',
   errNoChannel: '当前环境不支持读取图片',
-  errReadFailed: (reason: string) => `读取图片失败：${reason}`,
-  errNotFound: (path: string) => `未找到图片：${path}`,
-  errTooLarge: (mb: number, path: string) => `图片超过 ${mb}MB 上限：${path}`,
-  errDecodeFailed: (reason: string) => `图片解码失败（可能不是有效图片）：${reason}`,
+  errReadFailed: (reason: string) => t('读取图片失败：{v0}', { v0: reason }),
+  errNotFound: (path: string) => t('未找到图片：{v0}', { v0: path }),
+  errTooLarge: (mb: number, path: string) => t('图片超过 {v0}MB 上限：{v1}', { v0: mb, v1: path }),
+  errDecodeFailed: (reason: string) => t('图片解码失败（可能不是有效图片）：{v0}', { v0: reason }),
 } as const
 
 /**
@@ -1360,13 +1337,13 @@ export const dynamicVideoCopy = {
   capping: '正在把音乐裁到 3 分钟内（保留片头与片尾）…',
   exportMp4: '生成视频',
   /** adj1183：导出成功提示 + 打开文件/文件夹 */
-  exportedVideo: (path: string) => `视频已导出：${path}`,
+  exportedVideo: (path: string) => t('视频已导出：{v0}', { v0: path }),
   exportedWeb: '视频已开始下载（浏览器会在下载完成后提示）',
   exportCanceled: '已取消导出（没有保存文件）',
   openFile: '打开文件',
   openFolder: '打开文件夹',
   exportDoneClose: '收起',
-  openFailed: (reason: string) => `打不开：${reason}`,
+  openFailed: (reason: string) => t('打不开：{v0}', { v0: reason }),
   desktopOnly: '生成视频仅桌面版可用（网站/插件暂不开放）',
   mode3min: '3 分钟',
   modeFull: '整首',
@@ -1408,7 +1385,7 @@ export const cardStyleCopy = {
   newTemplate: '新建模板',
   saveAs: '另存为副本',
   deleteTemplate: '删除',
-  deleteConfirm: (name: string) => `删除模板「${name}」？\n\n已经用它导出过的谱不受影响；其它谱再打开时会提示"本机没有这套模板"。`,
+  deleteConfirm: (name: string) => t('删除模板「{v0}」？\n\n已经用它导出过的谱不受影响；其它谱再打开时会提示"本机没有这套模板"。', { v0: name }),
   nameLabel: '模板名称',
   namePlaceholder: '例如：赤伶-水墨金',
   nameHint: '名称只用于在下拉里认出这套模板。',
@@ -1427,7 +1404,7 @@ export const cardStyleCopy = {
   localFontHint: '默认列表只是常见字体提示，不是你电脑上的全部字体；点「读取本机字体」才会读系统列表。',
   localFontManual: '系统里没列出来也能直接输入字体名：中文名或英文名都可以，但必须和字体族名一致。',
   loadLocalFonts: '读取本机字体',
-  localFontsLoaded: (n: number) => `已读到 ${n} 个本机字体（已并入常见字体提示）`,
+  localFontsLoaded: (n: number) => t('已读到 {v0} 个本机字体（已并入常见字体提示）', { v0: n }),
   localFontsUnavailable: '当前环境读不到系统字体列表（桌面 WebView 可能没开放这个接口）；直接输入字体名仍然能生效。',
   fontHint: '水印与印章也可以单独选字体；「本机字体」有值时优先于上面的预设。',
   background: '背景',
@@ -1495,10 +1472,10 @@ export const cardStyleCopy = {
   reset: '从当前起点重来',
   resetAll: '恢复品牌模板',
   saved: '已保存到我的模板',
-  savedOk: (name: string) => `已保存模板「${name}」`,
+  savedOk: (name: string) => t('已保存模板「{v0}」', { v0: name }),
   saveFailed: (name: string) =>
-    `模板「${name}」只保存在本次会话：写入本机配置失败（存储可能已满或被浏览器禁用）`,
-  deleted: (name: string) => `已删除模板「${name}」`,
+    t('模板「{v0}」只保存在本次会话：写入本机配置失败（存储可能已满或被浏览器禁用）', { v0: name }),
+  deleted: (name: string) => t('已删除模板「{v0}」', { v0: name }),
   exportFailed: '导出失败',
   importFailed: '导入失败',
 } as const
@@ -1519,7 +1496,7 @@ export const syncCopy = {
   repickAudio: '换一条…',
   noAudio: '还没选伴奏：点「选择伴奏…」挑一个 mp3 / m4a / wav',
   /** adj1176：sidecar 里记的卡片模板本机没有（别人发来的谱 / 模板删了） */
-  cardTemplateMissing: (id: string) => `这本谱记的卡片模板（${id}）在本机没有，先按当前模板显示；导入模板 zip 后可恢复。`,
+  cardTemplateMissing: (id: string) => t('这本谱记的卡片模板（{v0}）在本机没有，先按当前模板显示；导入模板 zip 后可恢复。', { v0: id }),
   audioMissing: '找不到上次那条伴奏，请重新选择',
   decoding: '正在解码…',
   decodeFailed: '这个文件解不开，换 mp3 / wav / m4a 试试',
@@ -1530,20 +1507,20 @@ export const syncCopy = {
   noAnchors: '还没有锚点：播到能确认的那一拍按 T',
   /** adj1136：单锚点推出的"谱面起点在音频 0 之前"不可能结论 */
   anchorImplausible: (beats: string, span: string) =>
-    `这条锚点等于说"前 ${beats} 拍只用了 ${span}"，谱面第 1 拍会被推到音频 0 之前。拍号填错了？还是伴奏有前奏？再打一条锚点才能定速度。`,
+    t('这条锚点等于说"前 {v0} 拍只用了 {v1}"，谱面第 1 拍会被推到音频 0 之前。拍号填错了？还是伴奏有前奏？再打一条锚点才能定速度。', { v0: beats, v1: span }),
   /** adj1137：波形上面那条音符格子排 */
   stripHint: '音符格子排：每格一个主音符、宽度=时值；点一格就跳到那个音（与波形同步缩放）',
   /** adj1139：伴奏比谱面长时，谱面开始之前那段 */
   headWaitLabel: '前奏（等谱面开始）',
-  headWaitNote: (span: string) => `开头 ${span} 是前奏：球停在第一个音，等谱面开始`,
+  headWaitNote: (span: string) => t('开头 {v0} 是前奏：球停在第一个音，等谱面开始', { v0: span }),
   /** adj1139：两条"快捷对齐"按钮（两种长度不一致的落地入口） */
   quickAlignTitle: '快捷对齐',
   quickAlignHeadWait: '谱面第 1 拍 = 当前播放头',
   quickAlignHeadWaitHint: '伴奏前面还有一段前奏时用：谱面第 1 拍从当前位置开始，之前那段球停在第一个音',
   quickAlignSkip: '0 秒 = 谱面',
   quickAlignSkipHint: '谱面比伴奏长、开头几拍要跳过时用：把音频 0 秒对齐到指定的小节:拍',
-  quickAlignHeadWaitDone: (span: string) => `已把谱面第 1 拍对齐到 ${span}（之前那段算前奏）`,
-  quickAlignSkipDone: (pos: string) => `已把音频 0 秒对齐到谱面 ${pos}`,
+  quickAlignHeadWaitDone: (span: string) => t('已把谱面第 1 拍对齐到 {v0}（之前那段算前奏）', { v0: span }),
+  quickAlignSkipDone: (pos: string) => t('已把音频 0 秒对齐到谱面 {v0}', { v0: pos }),
   anchorDup: '已经有一条"谱面第 1 拍"的锚点了，先删掉旧的',
   anchorHint: '只有一条锚点：只调偏移，速度按谱面 J:',
   /** 右侧微调区的占位（左侧列表已经提示过"还没有锚点"，这里不重复同一句） */
@@ -1602,15 +1579,15 @@ export const syncCopy = {
   keyNone: '未填',
   keyMismatch: '谱面与伴奏调性不一致，注意音高',
   saved: '已存本机缓存（网页/开发模式没有 sidecar 文件）',
-  savedFile: (name: string) => `已保存：${name}`,
-  savedDownloaded: (name: string) => `已下载 ${name}（没有找到磁盘路径：这份谱不是从磁盘/工作区打开的）`,
+  savedFile: (name: string) => t('已保存：{v0}', { v0: name }),
+  savedDownloaded: (name: string) => t('已下载 {v0}（没有找到磁盘路径：这份谱不是从磁盘/工作区打开的）', { v0: name }),
   /**
    * adj1156：桌面壳里**不该**把 sidecar 下载到 Downloads。
    * 出现这句 = 这份谱是浏览器文件句柄打开的（壳拿不到目录）⇒ 让用户重新「打开」一次。
    */
   saveNoNativePath:
     '这份谱是浏览器文件句柄打开的，桌面壳拿不到它所在目录，没法写到 .jps 同目录。请用「打开」或把 .jps 拖进窗口重新打开一次，再保存。',
-  saveFailed: (e: string) => `保存失败：${e}`,
+  saveFailed: (e: string) => t('保存失败：{v0}', { v0: e }),
   saveHint: '把对拍参数写进同目录的 sidecar 文件（`.jps.sync.json`）',
   closeHint: '关掉台面（Esc 也行）',
   synthLoading: '正在渲染合成音…（第一次会慢一点）',
@@ -1623,8 +1600,8 @@ export const syncCopy = {
   /* ---- adj1126：波形视野（缩放/平移） ---- */
   viewSpan: '视野',
   viewAll: '整曲',
-  viewMinutes: (n: number) => `${n} 分钟`,
-  viewSeconds: (n: number) => `${n} 秒`,
+  viewMinutes: (n: number) => t('{v0} 分钟', { v0: n }),
+  viewSeconds: (n: number) => t('{v0} 秒', { v0: n }),
   viewHint: '滚轮缩放 · 拖动平移 · 0 回整曲',
   /* ---- adj1123：波形上方的动态谱预览 ---- */
   previewBuilding: '正在准备动态谱…',
@@ -1671,9 +1648,12 @@ export const linearSyncCopy = {
   imageFailed: '这张图打不开（换一张 png/jpg 试试）',
   bgColor: '底色',
   bgColorHint: '没有视频也没有背景图时的底色',
-  videoLoaded: (name: string, hasAudio: boolean) => `${name}${hasAudio ? '（带原声）' : '（无音轨）'}`,
+  videoLoaded: (name: string, hasAudio: boolean) =>
+    hasAudio
+      ? t('{v0}（带原声）', { v0: name })
+      : t('{v0}（无音轨）', { v0: name }),
   videoAudioFailed: '视频原声解不出来：这一条会出无声画面（可以另加伴奏）',
-  videoRemembered: (name: string) => `上次用的是「${name}」，请重新选择视频文件`,
+  videoRemembered: (name: string) => t('上次用的是「{v0}」，请重新选择视频文件', { v0: name }),
   play: '播放',
   pause: '暂停',
   tap: '打点(T)',
@@ -1682,10 +1662,10 @@ export const linearSyncCopy = {
   /** adj1284：波形下面那条「音符时值图」（与对拍台同一套几何） */
   stripHint: '音符时值图：一格一个主音符、宽 = 时值、亮柱高 = 音高；竖线是小节线，点一下跳到那里',
   /** adj1285：条带拼了几小节（台面上可见，不再"静默少半首"） */
-  stripBars: (shown: number, total: number) => `谱带 ${shown} / ${total} 小节`,
+  stripBars: (shown: number, total: number) => t('谱带 {v0} / {v1} 小节', { v0: shown, v1: total }),
   stripBarsHint: '这条横滚谱一共拼进了多少小节（右 = 全曲小节数）',
   stripTruncated: (shown: number, total: number) =>
-    `条带只拼到 ${shown} / ${total} 小节：有源小节没排进条带（谱面结构问题，不是显示问题）`,
+    t('条带只拼到 {v0} / {v1} 小节：有源小节没排进条带（谱面结构问题，不是显示问题）', { v0: shown, v1: total }),
   audioLabel: '伴奏',
   pickAudio: '选伴奏…',
   repickAudio: '换伴奏…',
@@ -1705,7 +1685,7 @@ export const linearSyncCopy = {
   mixRule: '没加单独伴奏 ⇒ 用视频原声；加了 ⇒ 用单独那条',
   theme: '配色',
   /** adj1266（用户 2026-11-09 拍板）：配色默认跟着卡片模板走；四套预设仍可明确指定 */
-  themeAuto: (name: string) => `跟随卡片模板（${name}）`,
+  themeAuto: (name: string) => t('跟随卡片模板（{v0}）', { v0: name }),
   themeHint: '默认跟着卡片模板的配色走：换模板，谱带的墨色/描边/色块/球一起换；也可指定下面四套预设',
   bandTop: '谱带位置',
   bandScale: '谱面缩放',
@@ -1723,7 +1703,7 @@ export const linearSyncCopy = {
   guideQuciHint: '拖这条虚线 = 调整「曲部 / 词部」的行间距（词往下挪；小节号在线的下方，调够就不会和歌词重叠）',
   guideScaleHint: '按住上下拖 = 谱带宽度（缩放）',
   /** adj1274：曲/词间距读数 */
-  quciGapLabel: (px: number) => `曲词间距 ${px > 0 ? '+' : ''}${px}`,
+  quciGapLabel: (px: number) => t('曲词间距 {v0}{v1}', { v0: px > 0 ? '+' : '', v1: px }),
   /** adj1276：没有视频时的输出范围（= 谱带本身） */
   outWidth: '画布',
   outHeight: '画布高',  outWidthHint:
@@ -1732,7 +1712,7 @@ export const linearSyncCopy = {
   lyrics: '歌词',
   lyricsHint:
     '谱带上画歌词；一个曲行下有几条 C: 行就是几段词——第 1 次唱这段用第 1 行、第 2 次用第 2 行（不再两遍都唱同一段）',
-  lyricsMulti: (n: number) => `这首歌有 ${n} 段歌词，按演奏遍次自动换行`,
+  lyricsMulti: (n: number) => t('这首歌有 {v0} 段歌词，按演奏遍次自动换行', { v0: n }),
   /** adj1268：小节号画在小节线正上方（A4 里在下方，条带下方是歌词区） */
   barNumbers: '小节号',
   barNumbersHint: '在小节线正上方标小节号（默认不画）；反复段每出现一次都会标，同一小节号会出现两次',
@@ -1756,14 +1736,14 @@ export const linearSyncCopy = {
   cards: '带片头片尾',
   cardsHint: '片头卡用第 1 页的描述头（标题/作者/调号/拍速）；片尾卡是品牌落版；横屏/竖屏/方图都按比例排版',
   cardTemplate: '卡片模板',
-  cardsOnHint: (intro: string, end: string, w: number, h: number) => `片头 ${intro} + 片尾 ${end}（${w}×${h}）`,
+  cardsOnHint: (intro: string, end: string, w: number, h: number) => t('片头 {v0} + 片尾 {v1}（{v2}×{v3}）', { v0: intro, v1: end, v2: w, v3: h }),
   noWebCodecs: '当前环境不支持 WebCodecs，不能出片（请更新 WebView2 / 换 Chrome）',
   notReady: '台面还在准备（谱带/片头卡生成中），稍等一下再点出片',
-  noSuchBar: (bar: number) => `谱面没有第 ${bar} 小节`,
+  noSuchBar: (bar: number) => t('谱面没有第 {v0} 小节', { v0: bar }),
   dupAnchor: '这个谱位已有锚点，先删掉旧的再加',
   exportCanceled: '已取消导出',
-  exportFailed: (e: string) => `出片失败：${e}`,
-  exported: (path: string) => `连续动态谱已导出：${path}`,
+  exportFailed: (e: string) => t('出片失败：{v0}', { v0: e }),
+  exported: (path: string) => t('连续动态谱已导出：{v0}', { v0: path }),
   exportedWeb: '连续动态谱已开始下载',
 } as const
 
@@ -1789,8 +1769,8 @@ export const scorePackageCopy = {
   licensePD: '公版',
   licenseOriginal: '原创',
   licenseAuthorized: '已授权',
-  assetsOn: (n: number) => `会带上 ${n} 张图（背景/水印）`,
-  assetsText: (text: string) => `会带上文字水印「${text}」`,
+  assetsOn: (n: number) => t('会带上 {v0} 张图（背景/水印）', { v0: n }),
+  assetsText: (text: string) => t('会带上文字水印「{v0}」', { v0: text }),
   assetsNone: '当前没有启用背景/水印',
   hint: '主标题取第一个 B；副标题为其余 B（去空格后用「，」连接）；作曲/作词为全部 Z（去首尾空格后用「，」连接）。这些字段只读，short / slug 由乐谱库工具自动分配。',
   exportBtn: '导出 zip',
@@ -1798,16 +1778,16 @@ export const scorePackageCopy = {
   busy: '正在打包…',
   done: '已导出乐谱包',
   /** adj1288：桌面壳导出完成后可直接打开文件/文件夹 */
-  doneAt: (path: string) => `乐谱包已导出：${path}`,
+  doneAt: (path: string) => t('乐谱包已导出：{v0}', { v0: path }),
   doneWeb: '乐谱包已开始下载',
   canceled: '已取消导出',
   openFile: '打开文件',
   openFolder: '打开文件夹',
-  openFailed: (reason: string) => `打不开：${reason}`,
+  openFailed: (reason: string) => t('打不开：{v0}', { v0: reason }),
   needTitle: '主标题不能为空',
   needComposer: '作曲 / 作词不能为空',
   needSource: '来源不能为空（公版写「传统」/ 授权写授权方）',
-  fail: (e: string) => `导出失败：${e}`,
+  fail: (e: string) => t('导出失败：{v0}', { v0: e }),
 } as const
 
 /** adj1324：乐谱重排对话框文案（入口在顶栏「重排」/ 文件菜单） */
@@ -1822,9 +1802,9 @@ export const reflowCopy = {
   modeCombineHint: '三项可组合；同时勾选时取最严格的上限。只想按“固定占宽”排，请取消「每行最多小节数」。',
   apply: '应用重排',
   cancel: '取消',
-  preview: (lines: number, measures: number) => `重排后约 ${lines} 行 / ${measures} 小节`,
+  preview: (lines: number, measures: number) => t('重排后约 {v0} 行 / {v1} 小节', { v0: lines, v1: measures }),
   needFixErrors: '先修语法错误再重排',
-  applied: (n: number) => `已重排为 ${n} 行，可 Ctrl+Z 撤销`,
+  applied: (n: number) => t('已重排为 {v0} 行，可 Ctrl+Z 撤销', { v0: n }),
   ratioSuffix: '%',
   maxSuffix: '小节',
   linesSuffix: '行',

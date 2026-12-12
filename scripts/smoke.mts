@@ -469,6 +469,34 @@ function plainCopy(src: string): string {
     .replace(new RegExp(`\\btt?\\(\\s*(${str})\\s*\\)`, 'g'), '$1')
 }
 
+/**
+ * adj1333（用户实报）：切英文再切回中文后，底栏页签名 / 全局页的「Command Line」不回来。
+ * 根因是**模块顶层求值**：`dockCopy` / `cliPathCopy` 的 localized getter 在被读进
+ * 模块级 TABS 表的那一刻就求值定死，之后切语言不会重算。
+ * 口径：**模块级表只放中文原文（copyRaw），渲染处再 t()/tt() 惰性翻译**。
+ * 这两条断言钉住该口径，防止以后又有人图省事在顶层用 copy.ts。
+ */
+{
+  const dockPanelsSrc = String(readFileSync(join(root, 'src/ui/dock/dockPanels.tsx'), 'utf8'))
+  const toolDockSrc = String(readFileSync(join(root, 'src/ui/ToolDock.tsx'), 'utf8'))
+  const pcdSrc = String(readFileSync(join(root, 'src/dialogs/PageConfigDialog.tsx'), 'utf8'))
+  check(
+    'adj1333 底栏页签表只放中文原文（copyRaw），不在模块顶层求值翻译，且渲染处 tt(t.label)',
+    /import \{ dockCopy as dockCopyRaw \} from '\.\.\/\.\.\/brand\/copyRaw'/.test(dockPanelsSrc) &&
+      !/from '\.\.\/\.\.\/brand\/copy'/.test(dockPanelsSrc) &&
+      /label: dockCopyRaw\.tabWorkspace/.test(dockPanelsSrc) &&
+      /tt\(t\.label\)/.test(toolDockSrc)
+  )
+  check(
+    'adj1333 设置页签表的「命令行/水印/背景」同样只放中文原文，不再顶层求值',
+    /cliPathCopyRaw\.tabLabel/.test(pcdSrc) &&
+      /overlayCopyRaw\.layerWm/.test(pcdSrc) &&
+      /overlayCopyRaw\.layerBg/.test(pcdSrc) &&
+      !/label: cliPathCopy\.tabLabel/.test(pcdSrc) &&
+      /tt\(t\.label\)/.test(pcdSrc)
+  )
+}
+
 function check(name: string, cond: boolean, detail?: string) {
   if (cond) {
     console.log(`  ✓ ${name}`)
@@ -15489,8 +15517,8 @@ async function runAdj540WorkspaceTests() {
       // 不再要求第三项必须是 problems（否则每加一个页签都要改这条老断言）。
       /\{ key: 'workspace', render: WorkspacePanel \},\s*\{ key: 'import', render: ImportPanel \},/.test(dockSrc) &&
       // 顺序：TABS 的前两项同上（adj617：两页签各带 `kbd` 快捷键提示）
-      /\{ key: 'workspace', label: dockCopy\.tabWorkspace, icon: 'workspace', kbd: KBD\.workspace \},\s*[\s\S]{0,260}?\{ key: 'import', label: dockCopy\.tabImport, icon: 'import', kbd: KBD\.import \}/.test(dockSrc) &&
-      /\{ key: 'workspace', label: dockCopy\.tabWorkspace, icon: 'workspace', kbd: KBD\.workspace \}/.test(dockSrc) &&
+      /\{ key: 'workspace', label: dockCopyRaw\.tabWorkspace, icon: 'workspace', kbd: KBD\.workspace \},\s*[\s\S]{0,260}?\{ key: 'import', label: dockCopyRaw\.tabImport, icon: 'import', kbd: KBD\.import \}/.test(dockSrc) &&
+      /\{ key: 'workspace', label: dockCopyRaw\.tabWorkspace, icon: 'workspace', kbd: KBD\.workspace \}/.test(dockSrc) &&
       /workspace: '工作区'/.test(String(readFileSync('src/ui/toolIcons.ts', 'utf8'))) &&
       // adj587：三个同高页签由同一条分支给出（工作区 / 全局 / 导入）；adj603：再加「谱面」
       /if \(key === 'workspace' \|\| key === 'settings' \|\| key === 'score' \|\| key === 'import'\)/.test(dockSrc) &&
@@ -15789,7 +15817,7 @@ async function runAdj540WorkspaceTests() {
     // 面板接线：选完先 `dedupeWorkspaceRecord` 再落库；命中历史时用另一句提示
     /const picked = await pickWorkspaceDir\(\)[\s\S]{0,1400}?const rec = await dedupeWorkspaceRecord\(picked\)/.test(panelSrc) &&
       /rec\.id === picked\.id \? workspaceCopy\.picked\(rec\.name\) : workspaceCopy\.reused\(rec\.name\)/.test(panelSrc) &&
-      /reused: \(n: string\): string => `这个文件夹已经是工作区「\$\{n\}」了，已直接切过去`/.test(copySrc) &&
+      /reused: \(n: string\): string => t\('这个文件夹已经是工作区「\{v0\}」了，已直接切过去', \{ v0: n \}\)/.test(copySrc) &&
       // 判定本身：路径后端比"去末尾分隔符 + 小写"的路径；FSA 后端用规范的 isSameEntry（两侧都试）
       /export async function findSameWorkspace\(/.test(wsSrc) &&
       /function sameDirKey\(dir: string\): string \{[\s\S]{0,120}?trimTrailingSep\(dir\)\.toLowerCase\(\)/.test(wsSrc) &&
@@ -16012,7 +16040,7 @@ async function runAdj540WorkspaceTests() {
   // ① 文案："新建夹" → "新建目录"；notice 里"已新建文件夹" → "已新建目录"
   check('adj558 菜单按钮 / 输入框标题 文案改为"新建目录"（不再用"夹"/"文件夹"）',
     /actNewFolder: '新建目录'/.test(copySrc) &&
-      /dirCreated: \(n: string\): string => `已新建目录「\$\{n\}」`/.test(copySrc) &&
+      /dirCreated: \(n: string\): string => t\('已新建目录「\{v0\}」', \{ v0: n \}\)/.test(copySrc) &&
       // 整个项目不再出现"新建夹"/"新建文件夹"作为按钮文案（注释里讨论旧文案可以保留）
       !/actNewFolder:\s*'新建夹'/.test(copySrc) &&
       !/dirCreated:\s*\(n: string\): string => `已新建文件夹/.test(copySrc),
@@ -16222,13 +16250,13 @@ async function runAdj540WorkspaceTests() {
     '')
   check('adj590（用户要求）**索引操作有提示消息**：列表最上方转圈+进度，完成/失败都有 toast',
     /workspaceCopy\.indexing\(scanInfo\.scanned, scanInfo\.found\)/.test(panelSrc) &&
-      /indexing: \(scanned: number, found: number\): string => `正在建立索引：已扫描 \$\{scanned\} 项 \/ 找到 \$\{found\} 个谱`/.test(
+      /indexing: \(scanned: number, found: number\): string => t\('正在建立索引：已扫描 \{v0\} 项 \/ 找到 \{v1\} 个谱', \{ v0: scanned, v1: found \}\)/.test(
         copySrc,
       ) &&
       // 完成 / 失败都有 toast（用户要求"应该有提示消息"）
       /showNotice\(workspaceCopy\.indexReady\(r\.hits\.length, \(ms \/ 1000\)\.toFixed\(1\)\), 'ok'\)/.test(panelSrc) &&
       /showNotice\(workspaceCopy\.indexFailed, 'warn'\)/.test(panelSrc) &&
-      /indexReady: \(found: number, sec: string\): string => `索引完成：\$\{found\} 个谱（用时 \$\{sec\}s）`/.test(copySrc) &&
+      /indexReady: \(found: number, sec: string\): string => t\('索引完成：\{v0\} 个谱（用时 \{v1\}s）', \{ v0: found, v1: sec \}\)/.test(copySrc) &&
       // 旧的"夹在列表底部"的那行已撤掉（底部那行用户看不见）
       !/\{scanInfo && <div className="ws-none">/.test(panelSrc),
     '')
@@ -17560,11 +17588,12 @@ function runAdj617Tests() {
   check(
     'adj617 底栏：页签带 `kbd`（工作区/导入/试听/导出）、「收起底栏」带 Ctrl+D、档位带 Ctrl+H／Esc',
     /kbd\?: string \}\[\]/.test(dockSrc) &&
-      /key: 'workspace', label: dockCopy\.tabWorkspace, icon: 'workspace', kbd: KBD\.workspace/.test(dockSrc) &&
-      /key: 'import', label: dockCopy\.tabImport, icon: 'import', kbd: KBD\.import/.test(dockSrc) &&
-      /key: 'tryout', label: dockCopy\.tabTryout, icon: 'play', kbd: KBD\.tryout/.test(dockSrc) &&
-      /key: 'export', label: dockCopy\.tabExport, icon: 'export', kbd: KBD\.export/.test(dockSrc) &&
-      /title=\{t\.kbd \? withKbd\(t\.label, t\.kbd\) : t\.label\}/.test(dockSrc) &&
+      /key: 'workspace', label: dockCopyRaw\.tabWorkspace, icon: 'workspace', kbd: KBD\.workspace/.test(dockSrc) &&
+      /key: 'import', label: dockCopyRaw\.tabImport, icon: 'import', kbd: KBD\.import/.test(dockSrc) &&
+      /key: 'tryout', label: dockCopyRaw\.tabTryout, icon: 'play', kbd: KBD\.tryout/.test(dockSrc) &&
+      /key: 'export', label: dockCopyRaw\.tabExport, icon: 'export', kbd: KBD\.export/.test(dockSrc) &&
+      // adj1333：页签表放中文原文后，渲染处改成 `tt(t.label)` 惰性翻译（`t` 是 TABS 里的条目形参）
+      /title=\{t\.kbd \? withKbd\(tt\(t\.label\), t\.kbd\) : tt\(t\.label\)\}/.test(dockSrc) &&
       /withKbd\(dockCopy\.collapseTitle, KBD\.dock\)/.test(dockSrc) &&
       /withKbd\(dockCopy\.sizeTitle\([\s\S]{0,120}?\$\{KBD\.dockSize\}／\$\{KBD\.dockMin\}/.test(dockSrc),
     '',
@@ -18250,7 +18279,7 @@ function runAdj603Tests() {
   const storeSrc = String(readFileSync('src/store/uiStore.ts', 'utf8'))
   check(
     'adj603 底栏「全局」+「谱面」两个页签（页签表里 settings 之后紧跟 score，图标用 谱面设置）',
-    /\{ key: 'settings', label: dockCopy\.tabSettings, icon: 'settings' \},\s*\{ key: 'score', label: dockCopy\.tabScore, icon: 'scoreSettings' \}/.test(dockSrc) &&
+    /\{ key: 'settings', label: dockCopyRaw\.tabSettings, icon: 'settings' \},\s*\{ key: 'score', label: dockCopyRaw\.tabScore, icon: 'scoreSettings' \}/.test(dockSrc) &&
       /tabSettings: '全局'/.test(copySrc) &&
       /tabScore: '谱面'/.test(copySrc),
     '',
@@ -18821,7 +18850,7 @@ async function runAdj541DockToggleTests() {
       // 提示渲染 + 变淡 + 转圈
       /\{busyLabel && \([\s\S]{0,300}?className="ws-loading"[\s\S]{0,200}?className="ws-spin"/.test(wsPanelSrc) &&
       /className=\{`ws-list\$\{busyLabel \? ' is-busy' : ''\}`\}/.test(wsPanelSrc) &&
-      /enteringDir: \(name: string\): string => `正在进入「\$\{name\}」…`/.test(copySrc2) &&
+      /enteringDir: \(name: string\): string => t\('正在进入「\{v0\}」…', \{ v0: name \}\)/.test(copySrc2) &&
       /openingFile: \(name: string\): string/.test(copySrc2) &&
       /\.ws-spin \{[\s\S]{0,320}?animation: ws-spin/.test(cssSrc) &&
       /\.ws-list\.is-busy \.ws-row \{[\s\S]{0,80}?opacity/.test(cssSrc) &&
@@ -19143,7 +19172,7 @@ console.log('[112] dock tab icons & theme-mode buttons (adj486/adj484)')
   check('adj565/adj1290 告警页签已移除（独立成抽屉），关于页签仍用设计图标',
     // adj1290：告警不在页签集合里了，它的图标与文案改由抽屉自己用
     !/\{ key: 'problems'/.test(dockSrc) &&
-      /\{ key: 'about', label: dockCopy\.tabAbout, icon: 'about' \}/.test(dockSrc),
+      /\{ key: 'about', label: dockCopyRaw\.tabAbout, icon: 'about' \}/.test(dockSrc),
     '')
   // 结构性护栏：`glyph` 字段与 `t.icon ? … : t.glyph` 分支已删除，`icon` 在类型上**必填**
   // ⇒ 以后再加页签只能给设计图标，不会再"借个字符凑合"（与 adj458 删 `rotate` 同思路）
@@ -19211,7 +19240,7 @@ console.log('[112] dock tab icons & theme-mode buttons (adj486/adj484)')
   // ④ 「导入」页签：图标由字符兜底改成设计图标（TABS 里不再有 `glyph: '⤓'`）
   check('adj564 「导入」页签用 `<ToolIcon name="import" />`（TABS 里不再有 `glyph: \'⤓\'`）',
     // adj617：页签多了 `kbd`（提示带快捷键），故断言放宽到"键与图标都在"
-    /\{ key: 'import', label: dockCopy\.tabImport, icon: 'import', kbd: KBD\.import \}/.test(dockSrc) &&
+    /\{ key: 'import', label: dockCopyRaw\.tabImport, icon: 'import', kbd: KBD\.import \}/.test(dockSrc) &&
       !/glyph: '⤓'/.test(dockSrc),
     '')
   // ---- adj560（v0.28.2）：触屏拖动 tabstrip 时，**没有任何页签呈选中态**（用户报"非当前页签选中") ----
@@ -19483,7 +19512,7 @@ console.log('[116] settings 6 rows, About in dock, divider touch hit-area (adj49
     (["'settings'", "'score'", "'about'", "'find'"] as const).every((k) => new RegExp(`\\|\\s*${k}`).test(storeSrc)),
     '')
   check('adj492 dock 面板与页签均含 about（5 个）',
-    /\{ key: 'about', render: AboutPanel \}/.test(dockSrc) && /\{ key: 'about', label: dockCopy\.tabAbout/.test(dockSrc),
+    /\{ key: 'about', render: AboutPanel \}/.test(dockSrc) && /\{ key: 'about', label: dockCopyRaw\.tabAbout/.test(dockSrc),
     '')
   check('adj492 AboutDialog 支持 inline（不带遮罩/标题栏）',
     /export function AboutDialog\(\{ inline = false \}/.test(aboutSrc) && /<Modal title=\{uiCopy\.about\} inline=\{inline\}>/.test(aboutSrc),
@@ -27060,7 +27089,7 @@ console.log('[121] find & replace (adj641)')
     '')
   check('adj641 ToolDock：面板与页签都登记了 find，并走 AUTO_FIT（按内容自然高）',
     /\{ key: 'find', render: FindPanel \}/.test(dockSrc641) &&
-      /\{ key: 'find', label: dockCopy\.tabFind, icon: 'find', kbd: KBD\.find \}/.test(dockSrc641) &&
+      /\{ key: 'find', label: dockCopyRaw\.tabFind, icon: 'find', kbd: KBD\.find \}/.test(dockSrc641) &&
       /AUTO_FIT: readonly DockPanelKey\[\] = \[[^\]]*'find'/.test(dockSrc641),
     '')
   check('adj641 App：Ctrl+F 被接管（preventDefault 挡掉浏览器原生查找）并走 requestFind',
@@ -29116,7 +29145,7 @@ function runAdj1294Tests() {
     )
     check(
       'adj1321 速查表与文案：有「空格 = 播放/暂停」一条（`KBD.spacePlay`），且试听键的口径已改成"小播放条开关"',
-      /spacePlay: '空格'/.test(String(readFileSync('src/brand/shortcuts.ts', 'utf8'))) &&
+      /(spacePlay: '空格'|get spacePlay\(\): string \{[\s\S]{0,80}?t\('空格'\))/.test(String(readFileSync('src/brand/shortcuts.ts', 'utf8'))) &&
         String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8')).includes('KBD.spacePlay') &&
         /试听小播放条的开关/.test(String(readFileSync('src/brand/shortcuts.ts', 'utf8'))),
       '',

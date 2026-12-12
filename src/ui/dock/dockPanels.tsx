@@ -17,7 +17,13 @@
 import { lazy } from 'react'
 import type { ComponentType } from 'react'
 import type { DockPanelKey } from '../../store/uiStore'
-import { dockCopy } from '../../brand/copy'
+/**
+ * adj1333（用户实报：切英文再切回中文，**底栏页签名不回来**）：
+ * 页签表在**模块顶层**求值。`brand/copy.ts` 的 getter 会按"求值那一刻的语言"返回字符串，
+ * 于是英文启动（或在英文下首次加载本模块）时拿到的就是英文，之后**再也不会变**。
+ * ⇒ 这里必须直接用 `copyRaw` 的**中文原文**，由渲染处（`ToolDock`/`RightDock`）再 `t()` 惰性翻译。
+ */
+import { dockCopy as dockCopyRaw } from '../../brand/copyRaw'
 import { KBD } from '../../brand/shortcuts'
 import type { ToolIconName } from '../toolIcons'
 import { isHostEmbedded } from '../../store/hostBridge'
@@ -77,18 +83,18 @@ export const PANELS: readonly { key: DockPanelKey; render: ComponentType }[] = [
 export const TABS: { key: DockPanelKey; label: string; icon: ToolIconName; kbd?: string }[] = [
   // adj540：工作区排第一（手机端文件操作主入口，用户要求）；图标用 `public/icons/工作区.png`
   // adj617（用户要求）：页签的提示文本后面带上快捷键（键名来自 `brand/shortcuts.ts` 一处定义）
-  { key: 'workspace', label: dockCopy.tabWorkspace, icon: 'workspace', kbd: KBD.workspace },
+  { key: 'workspace', label: dockCopyRaw.tabWorkspace, icon: 'workspace', kbd: KBD.workspace },
   // adj562：导入紧跟工作区（用户要求）；adj564：图标用设计图 `public/icons/导入.png`
-  { key: 'import', label: dockCopy.tabImport, icon: 'import', kbd: KBD.import },
+  { key: 'import', label: dockCopyRaw.tabImport, icon: 'import', kbd: KBD.import },
   // adj641（用户要求）：查找替换紧跟导入（同属"改内容"的动作）；图标是本次新画的放大镜（`public/icons/查找.png`）
-  { key: 'find', label: dockCopy.tabFind, icon: 'find', kbd: KBD.find },
-  { key: 'tryout', label: dockCopy.tabTryout, icon: 'play', kbd: KBD.tryout },
-  { key: 'export', label: dockCopy.tabExport, icon: 'export', kbd: KBD.export },
+  { key: 'find', label: dockCopyRaw.tabFind, icon: 'find', kbd: KBD.find },
+  { key: 'tryout', label: dockCopyRaw.tabTryout, icon: 'play', kbd: KBD.tryout },
+  { key: 'export', label: dockCopyRaw.tabExport, icon: 'export', kbd: KBD.export },
   // adj603：原「设置」页签改名为「全局」（本机偏好），紧跟其后新增「谱面」（谱面设置）
-  { key: 'settings', label: dockCopy.tabSettings, icon: 'settings' },
-  { key: 'score', label: dockCopy.tabScore, icon: 'scoreSettings' },
+  { key: 'settings', label: dockCopyRaw.tabSettings, icon: 'settings' },
+  { key: 'score', label: dockCopyRaw.tabScore, icon: 'scoreSettings' },
   // adj565：关于图标由 `ⓘ` 字符换成设计图 `public/icons/关于.png`
-  { key: 'about', label: dockCopy.tabAbout, icon: 'about' },
+  { key: 'about', label: dockCopyRaw.tabAbout, icon: 'about' },
 ]
 
 /** 本端实际可见的页签（嵌入版过滤掉「工作区」；判据见 `TABS` 的说明） */

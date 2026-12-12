@@ -25,6 +25,10 @@ import { clampEditorFontSize, EDITOR_FONT_OPTIONS, EDITOR_FONT_SIZE_RANGE, local
 import { draftAfterReset } from './pageConfigReset'
 import { THEMES, type ThemeMode } from '../brand/themes'
 import { uiCopy, numCopy, cliPathCopy, dockRightCopy } from '../brand/copy'
+// adj1333（用户实报：切英文再切回中文，「命令行」页签名停在 "Command line"）：
+// 页签表在**模块顶层**求值，而 `copy.ts` 的 getter 按"求值那一刻的语言"返回字符串
+// ⇒ 表里只放 `copyRaw` 的**中文原文**，渲染处再 `tt(label)` 惰性翻译（与其它页签名一致）。
+import { cliPathCopy as cliPathCopyRaw, overlayCopy as overlayCopyRaw } from '../brand/copyRaw'
 // adj944：桌面版判定（网页版没有读写 PATH 的能力 ⇒ 界面如实禁用并说明）
 // adj954：环境判定统一走 brand/env.ts（原 brand/platform.ts 已合并删除）
 import { isCoarsePointerDevice, isDesktopShell } from '../brand/env'
@@ -75,7 +79,7 @@ const ALL_TABS: SettingsTab[] = [
   { id: 'soundbank', label: '音色库', icon: '♪', section: 'global' },
   // adj944（用户需求）：**注册 iJipu CLI** —— 把安装目录加进当前用户 PATH，
   // 之后新开的终端里就能直接 `ijipu cli …`。文案走 copy.ts（标签也走，别再硬编码 ✓）。
-  { id: 'cli', label: cliPathCopy.tabLabel, icon: '>_', section: 'global' },
+  { id: 'cli', label: cliPathCopyRaw.tabLabel, icon: '>_', section: 'global' },
   // adj1085（用户要求）：本机配置的落点 / 打开目录 / 导出导入（桌面落个人目录，网页走浏览器存储）
   { id: 'local', label: '本机', icon: '⌂', section: 'global' },
   // adj418：原「页面 / 音符布局 / 间距 / 连音线」四个标签合并为「布局」（都是"这份谱长什么样"）
@@ -83,8 +87,8 @@ const ALL_TABS: SettingsTab[] = [
   { id: 'font', label: '字体', icon: 'Aa', section: 'score' },
   // adj965（用户需求，方案 docs/OVERLAY-PLAN.md「OVL」）：水印层与背景层各占一个子页签。
   // 都是"这份谱长什么样" ⇒ L2、随谱走（与「布局/字体」同一半）。
-  { id: 'watermark', label: overlayCopy.layerWm, icon: '◈', section: 'score' },
-  { id: 'background', label: overlayCopy.layerBg, icon: '▧', section: 'score' },
+  { id: 'watermark', label: overlayCopyRaw.layerWm, icon: '◈', section: 'score' },
+  { id: 'background', label: overlayCopyRaw.layerBg, icon: '▧', section: 'score' },
 ]
 
 /** adj482：内容是「字段行」的子页签——dock 里套 `.pcfg-fields` 网格，按当页最长标签对齐；
@@ -607,7 +611,7 @@ export function PageConfigDialog({
             <Row label={tt('编辑器字体')}>
               <select value={editorFont} onChange={(e) => setEditorFont(e.target.value)}>
                 {EDITOR_FONT_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label}</option>
+                  <option key={o.value} value={o.value}>{tt(o.label)}</option>
                 ))}
               </select>
             </Row>
@@ -707,7 +711,7 @@ export function PageConfigDialog({
                  · 但主题在 store 仍是**单选**（`setTheme(id)`），所以行为不变。 */}
             <div className="theme-list">
               {THEMES.map((t) => (
-                <label key={t.id} className="theme-entry" title={t.desc}>
+                <label key={t.id} className="theme-entry" title={tt(t.desc)}>
                   <input
                     type="radio"
                     name="ijipu-theme"
@@ -721,9 +725,9 @@ export function PageConfigDialog({
                       borderColor: themeMode === 'light' ? t.accentLight : t.accent,
                     }}
                   />
-                  <span className="theme-name">{t.name}</span>
+                  <span className="theme-name">{tt(t.name)}</span>
                   <span className="theme-desc" style={{ color: themeMode === 'light' ? t.accentLight : t.accent }}>
-                    {t.desc}
+                    {tt(t.desc)}
                   </span>
                 </label>
               ))}
@@ -1325,7 +1329,7 @@ function FontSelect({ value, onChange }: { value: string; onChange: (v: string) 
     >
       {opts.map((o) => (
         <option key={o.value} value={o.value}>
-          {o.label}
+          {tt(o.label)}
         </option>
       ))}
     </select>
