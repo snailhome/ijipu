@@ -3029,6 +3029,43 @@ async function main() {
         JSON.stringify(navTools),
       )
 
+      /**
+       * adj1343（用户 2026-12-12 报「首页首行链接撑爆」）：顶栏**不许溢出、品牌名不许折行**。
+       * 判据用真实布局：内容宽 ≤ 容器宽，且品牌块高度只有一行（折行时会变成 2~3 行高）。
+       * 中英文、首页/工具页/文档页都要看 —— 英文标签比中文长，这条就是给英文准备的。
+       */
+      const headerFits = async (url, lang) => {
+        // 英文站不是 /en/ 路径：同一个地址 + 偏好 `ijipu.locale='en'`（与用户点语言按钮一致）
+        await c.send('Page.navigate', { url: `${origin}/` })
+        await sleep(350)
+        await evalJs(c, `localStorage.setItem('ijipu.locale', '${lang}')`)
+        await c.send('Page.navigate', { url: `${origin}${url}` })
+        await sleep(1600)
+        return evalJs(
+          c,
+          `(() => {
+            const box = document.querySelector('.topbar-inner, .doc-topbar-inner, .t-top')
+            const brand = document.querySelector('.brand')
+            if (!box) return null
+            const br = brand ? brand.getBoundingClientRect() : null
+            return {
+              overflow: Math.round(box.scrollWidth - box.clientWidth),
+              brandH: br ? Math.round(br.height) : 0,
+            }
+          })()`,
+        )
+      }
+      const fitList = [
+        ['/', 'zh'], ['/', 'en'],
+        ['/tools/', 'zh'], ['/tools/', 'en'],
+        ['/manual/', 'zh'], ['/manual/', 'en'],
+      ]
+      for (const [u, l] of fitList) {
+        const f = await headerFits(u, l)
+        check(`adj1343 ${u}（${l}）顶栏不溢出、品牌名只有一行`, !!f && f.overflow <= 1 && f.brandH <= 34, JSON.stringify(f))
+      }
+      await evalJs(c, `localStorage.removeItem('ijipu.locale')`)
+
       // ---------------- 负对照：确认"验证器真的在量东西 ----------------
       console.log('[verify-site] 负对照…')
       const missing = await fetch(`${origin}/definitely-not-a-page/`)
