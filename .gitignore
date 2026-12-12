@@ -73,3 +73,7 @@ scripts/_tmp_*
 # generaluser_gs.sf2）。写进这里当闸门：它是 smoke 里"文件在才跑"的可选夹具，
 # 万一被 `git add -A` 带进仓库，一次提交就是 141 MB、且再也删不干净。
 resources/soundfonts/FluidR3_GM.sf2
+
+# 英译中间件（翻译分片，产物是 docs/en/*.en.md）
+docs/en/_parts/
+docs/en/_chunks/

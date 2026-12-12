@@ -1348,12 +1348,13 @@ const app: Catalog = {
   'zip 中央目录损坏': 'zip central directory is corrupt',
   'zip：meta / README / jps / 背景水印': 'zip: meta / README / jps / background watermark',
 
-  // ======================= 关于页的「拼出来的整串」（adj1334） =======================
-  // copyRaw 里 title/body[0]/author/contact 是模块顶层用 brand 变量拼好的整串，
+  // ======================= 关于页的「拼出来的整串」（adj1334/adj1335） =======================
+  // copyRaw 里 title/body/author/contact 是模块顶层用 brand 变量拼好的整串，
   // localized 查的是整串本身，所以这几个键必须与拼出来的字面量逐字一致。
+  // ⚠ body 是**两段用 `\n` 拼起来的一个整串**：键里必须带那个换行（adj1335 修的就是这条）。
   '爱记谱（iJipu）': 'iJipu',
-  '爱记谱（英文名：iJipu）—— 优秀高效的代码式简谱制谱引擎。':
-    'iJipu (爱记谱) — a precise, efficient engine for code-style numbered-notation scores.',
+  '爱记谱（英文名：iJipu）—— 优秀高效的代码式简谱制谱引擎。\n我们致力于将编程语言的严谨逻辑，注入中国传统简谱的创作之中。通过一套极简的 .jps 标记语言，让音乐人像写代码一样编排音符，让程序员像调参一样调整音高。码即成，谱自现，让简谱创作从此进入“脚本时代”。':
+    'iJipu (爱记谱) — a precise, efficient engine for code-style numbered-notation scores.\nWe bring the rigor of programming languages into the craft of Chinese traditional numbered notation. With a minimal .jps markup language, musicians arrange notes as if writing code, and programmers fine-tune pitch as if adjusting parameters. Code becomes the score — numbered-notation composition enters the “scripting era”.',
   '作者：蜗牛🐌': 'Author: 蜗牛🐌',
   '联系：snail.zh@foxmail.com': 'Contact: snail.zh@foxmail.com',
 

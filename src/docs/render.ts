@@ -18,6 +18,12 @@
 import { extractToc, mdToHtml } from '../help/markdown'
 import { mountJpsBlocks } from '../help/jpsPreview'
 import { injectSiteColors, currentSiteMode, saveSiteMode, type SiteMode } from '../brand/siteVars'
+// adj1337（用户 2026-12-12 要求「官网首页与各帮助文档双语 + 右上角切换」）：
+// 文档页的正文按语言换成不同的 md；壳文案（目录/文档名/加载中…）由 docsShell 翻
+import { currentSiteLocale, syncHtmlLang, subscribeSiteLocale, type SiteLocale } from '../brand/siteLocale'
+import { mountSiteLangSwitch } from '../brand/siteLangSwitch'
+import { applyDocsShell, initDocsShell } from './docsShell'
+import { initLocale, setLocale } from '../i18n'
 // adj930（用户要求「先显示背景 + 一个转圈，等资源加载完再显示正文」）：文档页的正文是
 // **运行时注入**的 ⇒ 揭示前除了等外链样式表与字体，还要等这里注入完成（见 renderDoc 末尾）。
 import { revealSiteBoot } from '../brand/siteBoot'
@@ -30,17 +36,17 @@ export interface DocPage {
    * `plugin` / `cli` **只在官网有**，不进应用内帮助（`docs/PLUGIN-GUIDE.md` / `docs/CLI-手册.md`）。
    */
   kind: 'manual' | 'syntax' | 'plugin' | 'cli' | 'soundfonts'
-  /** 浏览器页签后缀（形如「操作手册 - 爱记谱 iJipu」） */
-  title: string
-  /** Markdown 原文 */
-  md: string
+  /** 浏览器页签：按语言取（adj1337） */
+  title: Record<SiteLocale, string>
+  /** Markdown 原文：`zh-CN` 是唯一口径（`docs/*.md`），`en` 是英译（`docs/en/*.en.md`） */
+  md: Record<SiteLocale, string>
 }
 
 /** 目录：一级标题作分组、二级标题作条目（正文第一个 h1 就是文档标题，跳过） */
-function renderToc(page: DocPage): void {
+function renderToc(page: DocPage, locale: SiteLocale = currentSiteLocale()): void {
   const toc = document.getElementById('doc-toc')
   if (!toc) return
-  const items = extractToc(page.md)
+  const items = extractToc(page.md[locale])
   // 跳过第一个 h1（它是文档标题本身，已经在页头显示过一次了）
   const firstH1 = items.findIndex((it) => it.level === 1)
   const list = firstH1 >= 0 ? items.slice(firstH1 + 1) : items
@@ -60,14 +66,17 @@ function renderToc(page: DocPage): void {
 }
 
 /** 目录滚动高亮：找"最后一个已经滚过顶部"的标题 */
+let spyBound = false
 function bindScrollSpy(): void {
   const toc = document.getElementById('doc-toc')
   if (!toc) return
-  const heads = Array.from(document.querySelectorAll<HTMLElement>('#doc-body h1[id], #doc-body h2[id]'))
-  if (heads.length === 0) return
+  // adj1337：切换语言会重渲染正文 ⇒ 标题元素全换了。这里每次 sync 现查 DOM，
+  // 而不是在外面抓一份 `heads`（否则切一次语言高亮就失效）。
   let ticking = false
   const sync = () => {
     ticking = false
+    const heads = Array.from(document.querySelectorAll<HTMLElement>('#doc-body h1[id], #doc-body h2[id]'))
+    if (heads.length === 0) return
     const line = window.scrollY + 140
     let current: HTMLElement | null = null
     for (const h of heads) {
@@ -81,6 +90,9 @@ function bindScrollSpy(): void {
     })
   }
   sync()
+  // 只绑一次：语言切换只重渲染正文，不重新挂滚动监听（否则监听器越叠越多）
+  if (spyBound) return
+  spyBound = true
   window.addEventListener(
     'scroll',
     () => {
@@ -163,18 +175,42 @@ export function renderDoc(page: DocPage): void {
   bindThemeToggle()
   // 页脚那几个外部链接（"提建议"等）：地址来自 brand/tokens.ts
   fillExternalLinks()
-  document.title = `${page.title} - 爱记谱 iJipu`
+  // adj1337：右上角「中 / EN」开关 + 文档页壳文案（目录/文档名/加载中…）
+  syncHtmlLang()
+  mountSiteLangSwitch()
+  initDocsShell()
   const body = document.getElementById('doc-body')
-  if (body) {
-    body.innerHTML = mdToHtml(page.md)
-    // adj882：正文里的每个 ```jps 块都变成「脚本 / 预览」小组件
-    //（引擎按需加载——不点「预览」就不会去下那 68KB，见 help/jpsPreview.ts）
-    mountJpsBlocks(body)
+
+  /** 按语言把正文与目录重画一遍（首次也走这里） */
+  const paint = (locale: SiteLocale): void => {
+    document.title = `${page.title[locale]} - iJipu`
+    document.documentElement.lang = locale
+    applyDocsShell(locale)
+    if (body) {
+      body.innerHTML = mdToHtml(page.md[locale])
+      // adj882：正文里的每个 ```jps 块都变成「脚本 / 预览」小组件
+      //（引擎按需加载——不点「预览」就不会去下那 68KB，见 help/jpsPreview.ts）
+      mountJpsBlocks(body)
+    }
+    renderToc(page, locale)
+    bindScrollSpy()
   }
+
+  // 切换语言 ⇒ 正文、目录、页签一起换（壳文案在 applyDocsShell 里换）
+  //
+  // adj1338：正文里的「预览 / 源码」「正在渲染…」这些**组件内文字**走应用 i18n 的 `t()`，
+  // 而 `t()` 取决于 i18n 的当前语言 —— 官网没有 React 入口，就在第一次画之前 `initLocale()`，
+  // 之后每次切换把站点语言同步进 i18n（不这么做，英文文档里仍会出现中文的「预览」）。
+  void (async () => {
+    await initLocale()
+    await setLocale(currentSiteLocale() === 'en' ? 'en' : 'zh-CN')
+    paint(currentSiteLocale())
+    subscribeSiteLocale((locale) => {
+      void setLocale(locale === 'en' ? 'en' : 'zh-CN').then(() => paint(locale))
+    })
+  })()
   // 当前是哪一份文档：给顶栏切换链接加高亮（`docs.css` 用 `body[data-doc=…]` 选择器消费）
   document.body.dataset.doc = page.kind
-  renderToc(page)
-  bindScrollSpy()
   bindTocToggle()
   // adj930：正文（含目录与滚动高亮）都装好了 ⇒ 兑现"正文注入完成"，启动层才会淡出
   markBodyDone()

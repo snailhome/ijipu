@@ -35,6 +35,7 @@ import {
 } from '../src/diff/textDiff'
 // adj927：提示文案（不再笼统说"外部变更"）
 import { externalChangeCopy, persistPermissionCopy, workspaceCopy } from '../src/brand/copy'
+import { detectSystemLocale } from '../src/i18n/index.ts'
 // adj876：官网文档页与应用内帮助共用同一个 Markdown 渲染器（纯函数，可在 Node 里直接断言）
 // adj882：` ```jps ` 块的显示参数解析（`m=` / `z=`，口径沿用 Obsidian 插件）
 // adj913：行内解析的**反引号转义**（`inlineMd` 也导出，好直接断言行为）
@@ -21425,6 +21426,7 @@ runAdj927ExternalChangeTests()
       // 乐谱中间表示（M0）：jps ↔ IR ↔ MusicXML 往返 + 负向（坏 XML / 不支持结构）
       .then(() => runScoreIrTests())
       // 视频/对拍/卡片/连续谱已迁到爱出片；本仓库不再跑相关冒烟
+      .then(() => runAdj1335LocaleTests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
         process.exit(failed === 0 ? 0 : 1)
@@ -30592,12 +30594,12 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
     /<a href="\/manual\/">文档<\/a>/.test(nav) &&
     // adj1316：顶栏加「音视频工具」（用户要求"挂在网站上、方便随时可用"）
     /<a href="\/tools\/">音视频工具<\/a>/.test(nav) &&
-    // adj1322：顶栏加「爱扒谱」（用户要求首页挂 bp 链接）
-    /<a data-l="bpUrl"[^>]*>爱扒谱<\/a>/.test(nav) &&
+    // adj1340：用户要求撤掉首页的 bp 链接（功能还不完善，先不挂）；这里反过来钉住"它不该回来"
+    !/爱扒谱|bpUrl/.test(nav) &&
     navHas(nav, '下载桌面端') &&
     /<a data-l="repoUrl"[^>]*>GitHub<\/a>/.test(nav) &&
     !/插件手册|命令行手册|音色库推荐|应用 Github|插件 Github/.test(nav)
-  check('adj1080/adj1191/adj1316/adj1322 首页顶栏 8 条：功能 / 乐谱库 / 文档 / 音视频工具 / 爱扒谱 / 下载桌面端 / GitHub / 打开应用',
+  check('adj1080/adj1191/adj1316/adj1340 首页顶栏 7 条：功能 / 乐谱库 / 文档 / 音视频工具 / 下载桌面端 / GitHub / 打开应用（爱扒谱已撤）',
     navMinimalOk(navPlain) && /topbar-cta" href="\/app\/">打开应用<\/a>/.test(homeHtml),
     navPlain.replace(/\s+/g, ' ').slice(0, 240))
   check('adj1080 负对照：把插件手册 / 命令行手册 / 音色库推荐任一条塞回顶栏 ⇒ 判据为假',
@@ -34686,8 +34688,8 @@ function runAdj948SiteCopyTests() {
    * 两排各配一次负对照（少一个 / 换一个都得判红）——判别力靠"逐字相等"，不靠"有没有 emoji"。
    */
   const FEATURE_ICONS = ['⌨️', '👁️', '🔊', '🖨️', '🎼', '🔁', '📱', '🔓']
-  // adj1316：新增「音视频工具」卡（🎬）；adj1322：新增「爱扒谱」卡（🎙️），都插在命令行卡与桌面下载卡之间
-  const LINK_ICONS = ['🚀', '📖', '📐', '⌨️', '🎬', '🎙️', '💾', '🧩', '☕']
+  // adj1316：新增「音视频工具」卡（🎬）；adj1340：用户要求撤掉「爱扒谱」卡（🎙️）
+  const LINK_ICONS = ['🚀', '📖', '📐', '⌨️', '🎬', '💾', '🧩', '☕']
   const iconsOf = (html: string, cardRe: RegExp, icoRe: RegExp): string[] =>
     (html.match(cardRe) ?? []).map((c) => icoRe.exec(c)?.[1] ?? '')
   const featureIcons = iconsOf(homeHtml, /<article class="card">[\s\S]*?<\/article>/g, /<p class="card-ico">([^<]*)<\/p>/)
@@ -34695,7 +34697,7 @@ function runAdj948SiteCopyTests() {
   const sameList = (a: string[], b: string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
   check('adj948 首页 8 张功能卡的 emoji 图标逐字保留（⌨️👁️🔊🖨️🎼🔁📱🔓）—— 用户要求图标不动',
     sameList(featureIcons, FEATURE_ICONS), JSON.stringify(featureIcons))
-  check('adj948/adj1316/adj1322 首页 9 张入口卡的 emoji 图标逐字在位（🚀📖📐⌨️🎬🎙️💾🧩☕ + 爱扒谱卡 🎙️）—— 用户要求图标不动',
+  check('adj948/adj1316/adj1340 首页 8 张入口卡的 emoji 图标逐字在位（🚀📖📐⌨️🎬💾🧩☕，爱扒谱卡已撤）—— 用户要求图标不动',
     sameList(linkIcons, LINK_ICONS), JSON.stringify(linkIcons))
   check('adj948 负对照④a：抹掉一张卡的图标（或把它换成别的符号）⇒ "逐字保留"判据判红',
     !sameList(featureIcons.map((x, i) => (i === 0 ? '' : x)), FEATURE_ICONS) &&
@@ -35483,4 +35485,32 @@ function runScoreIrTests(): void {
   check('adj1326 ballAnchorsOf 把页偏移叠加到 top（第 1 页 +200）',
     anchors.length === 1 && Math.abs(anchors[0].top - (100 - 1.6 * DUR_CFG.note_size + 200)) < 0.02,
     `top=${anchors[0]?.top} 期望=${100 - 1.6 * DUR_CFG.note_size + 200}`)
+}
+
+/**
+ * adj1335（用户 2026-12-12 定）：「首次安装插件 / 打开本体时，中文系统显示中文，
+ * 非中文系统显示自己的语言，没有对应目录就显示英文」。
+ *
+ * 判据分两层：
+ * - **行为**：`detectSystemLocale` 对各种系统语言标签给出的结果（含"没有目录就英文"、
+ *   "拿不到系统语言就英文"这两条兜底，防止英文用户首次启动看到中文）；
+ * - **接线**：`readStored()` 在**没存过**时真的会走探测（存过则以用户选的为准）。
+ */
+function runAdj1335LocaleTests(): void {
+  console.log('[136] 多语言：首次启动按系统语言定缺省（adj1335）')
+  check('adj1335 中文系统 → 中文', detectSystemLocale(['zh-CN', 'en-US']) === 'zh-CN')
+  check('adj1335 繁体/带地区的 zh 也算中文系统', detectSystemLocale(['zh-TW']) === 'zh-CN')
+  check('adj1335 英文系统 → 英文', detectSystemLocale(['en-GB']) === 'en')
+  check('adj1335 非中文系统且没有对应目录（fr/de）→ 英文', detectSystemLocale(['fr-FR', 'de-DE']) === 'en')
+  check('adj1335 拿不到系统语言（Node / 隐私模式）→ 英文', detectSystemLocale([]) === 'en')
+  check('adj1335 **负对照**：把 zh 判成非中文 ⇒ 上面的中文用例会判红',
+    detectSystemLocale(['zh-CN']) !== 'en')
+
+  const i18nSrc = String(readFileSync('src/i18n/index.ts', 'utf8'))
+  check('adj1335 存过就用存过的：`readStored` 先读 `ijipu.locale`，只在这之后才探测系统语言',
+    /window\.localStorage\.getItem\(LOCALE_KEY\)[\s\S]{0,320}?return detectSystemLocale\(\)/.test(i18nSrc))
+  check('adj1335 关于页正文是"两段拼一个整串" ⇒ 英文目录的键里必须带那个换行（否则整段回落中文）',
+    /'[^']*\\n我们致力于/.test(String(readFileSync('src/i18n/en/app.ts', 'utf8'))))
+  check('adj1336 提示条渲染时**再查一次目录**（启动早期弹出的中文提示也会跟着语言变）',
+    /t\(notice\.text\)/.test(String(readFileSync('src/ui/Toast.tsx', 'utf8'))))
 }

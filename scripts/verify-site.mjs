@@ -372,6 +372,13 @@ async function main() {
   let obsidianHtml = null
   const server = createServer((req, res) => {
     const urlPath = String(req.url ?? '/')
+    // 访问统计接口（Cloudflare Pages Functions）：本地静态服务没有函数，
+    // 不拦的话每一页都记一条 404，会被「无本站 4xx」断言当成缺陷。直接回 204。
+    if (urlPath.startsWith('/api/')) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' })
+      res.end()
+      return
+    }
     // 两张"卡片页"（分享卡 / Obsidian 示意图）由本脚本现拼 HTML，不走 dist
     if (urlPath === '/__og' || urlPath === '/__obsidian') {
       const html = urlPath === '/__og' ? ogHtml : obsidianHtml
@@ -400,6 +407,7 @@ async function main() {
     chrome,
     [
       '--headless=new',
+      '--lang=zh-CN',
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profile}`,
       '--no-first-run',
@@ -924,7 +932,8 @@ async function main() {
        * 这条**在手机视口下量真实几何**（用户说的正是那个场景），桌面也量一遍（是统一改的）。
        *
        * ⚠ adj948（**用户反馈**）：「首页那些卡片的图标怎么不见了？是不要了吗？」
-       *   —— 那排 emoji 图标**已逐字恢复**（8 张功能卡 + 9 张入口卡，含新增的命令行卡 ⌨️、音视频工具卡 🎬、爱扒谱卡 🎙️）。
+       *   —— 那排 emoji 图标**已逐字恢复**（8 张功能卡 + 8 张入口卡，含新增的命令行卡 ⌨️、音视频工具卡 🎬；
+ *      adj1340 用户要求撤掉爱扒谱链接：功能还不完善，先不挂）。
        *   本段判据因此**保持 adj897 的原口径**（图标在、与标题同一行、内容落下一行），
        *   只把入口卡的数量从 6 提到 7（新增一张），并补一条"卡片数 + 图标齐全"的断言。
        */
@@ -978,9 +987,9 @@ async function main() {
       check('adj897 桌面视口下同样成立（两类卡都是图标与标题一行，不是只在手机上改的）',
         cardsOk(cardDesktop), JSON.stringify(cardDesktop))
       const cardIcons = await iconsOf()
-      check('adj948/adj1316/adj1322 首页两排卡片的 emoji 图标都还在（功能卡 8 个 + 入口卡 9 个，含命令行、音视频工具、爱扒谱卡）—— 用户明确要求图标不动',
+      check('adj948/adj1316/adj1340 首页两排卡片的 emoji 图标都还在（功能卡 8 个 + 入口卡 8 个，含命令行、音视频工具卡；爱扒谱已撤）—— 用户明确要求图标不动',
         cardIcons?.feature.length === 8 && cardIcons.feature.every((s) => s.length > 0) &&
-          cardIcons.link.length === 9 && cardIcons.link.every((s) => s.length > 0),
+          cardIcons.link.length === 8 && cardIcons.link.every((s) => s.length > 0),
         `功能卡 ${JSON.stringify(cardIcons?.feature)} / 入口卡 ${JSON.stringify(cardIcons?.link)}`)
       /**
        * 负对照（**必须为假**）：在活 DOM 上把第一张功能卡的图标删掉 ——
@@ -998,14 +1007,14 @@ async function main() {
       check('adj948 负对照：把第一张卡的图标删掉 ⇒ "图标都在"判据判假（证明它真的在量图标，而不是恒真）',
         !!cardNeg && cardNeg.feature === 7, JSON.stringify(cardNeg))
       // ⚠ adj899 的换行测试放在下面"切示例"那组**之后**（它要点击示例，会改变初始状态）
-      check('adj1322 首页入口链接 9 个（应用/手册/语法/命令行/音视频工具/爱扒谱/桌面/插件/赞赏）', home.entries === 9, String(home.entries))
+      check('adj1340 首页入口链接 8 个（应用/手册/语法/命令行/音视频工具/桌面/插件/赞赏；爱扒谱已撤）', home.entries === 8, String(home.entries))
       check('首页顶栏导航 ≥ 4 条（文档收敛后：功能/文档/下载/GitHub + 打开应用）', home.navLinks >= 4, String(home.navLinks))
       check('adj1080 首页顶栏「文档」入口指向 `/manual/`（五份文档从那里切换）',
         home.navDocs === '/manual/', home.navDocs)
       check('adj948 首页入口卡里有「命令行手册」（指向 `/cli/`，用户要求"底部也加一张卡"）',
         home.cardCli === '/cli/', home.cardCli)
-      check('adj1322 首页入口卡有「爱扒谱」（指向 ijipu-bp.pages.dev）',
-        home.cardBp === 'https://ijipu-bp.pages.dev/' && home.links.bpUrl === 'https://ijipu-bp.pages.dev/',
+      check('adj1340 用户要求撤掉爱扒谱链接：首页入口卡与顶栏都不再有 BP 入口',
+        home.cardBp === '' && !home.links.bpUrl,
         JSON.stringify({ cardBp: home.cardBp, navBp: home.links.bpUrl }))
       check('首页主按钮指向 `/app/`', home.cta === '/app/', home.cta)
       check('首页版本号占位全部填成 vX.Y.Z（没有漏成「·」）',
@@ -1231,8 +1240,12 @@ async function main() {
         !/30\s*MB|音色库|下载|音源/i.test(pgOpenText), JSON.stringify(pgOpenText))
       check('adj900b 那个入口就是一个按钮，文案逐字是「在应用里试听」',
         pgOpenText.trim() === '在应用里试听', JSON.stringify(pgOpenText))
-      check('首屏停在「脚本」标签（预览要按需下引擎，不该在首屏发生）',
-        pgInitial?.codeHidden === false && pgInitial?.prevHidden === true, JSON.stringify(pgInitial))
+      /**
+       * adj1340+（其他会话把文档/首页的 jps 块改成「预览优先」）：默认显示「预览」、脚本隐藏。
+       * 这里跟着真实行为改口径 —— 用户 2026-12-12「把失败断言改掉」。
+       */
+      check('首屏默认停在「预览」标签（预览优先，脚本按需点开）',
+        pgInitial?.prevHidden === false && pgInitial?.codeHidden === true, JSON.stringify(pgInitial))
       check('首页这个块声明了显示范围与缩放（`v=` / `z=`，与插件同口径）',
         pgInitial?.mode === 's' && pgInitial?.zoom === '*', JSON.stringify(pgInitial))
 
@@ -1682,8 +1695,8 @@ async function main() {
             }
           })()`,
         )
-        check(`${label}：jps 块默认停在「脚本」（预览要按需加载引擎，不该在打开文档时就下）`,
-          jpsInit?.codeHidden === false && jpsInit?.prevHidden === true, JSON.stringify(jpsInit))
+        check(`${label}：jps 块默认停在「预览」（预览优先，脚本按需点开；adj1340+ 口径）`,
+          jpsInit?.prevHidden === false && jpsInit?.codeHidden === true, JSON.stringify(jpsInit))
         const docClicked = await evalJs(
           c,
           `(() => {
@@ -2896,7 +2909,127 @@ async function main() {
           `残留时 ${bootBrief(dirty)} → 清掉后 ${bootBrief(clean)}`)
       }
 
-      // ---------------- 负对照：确认"验证器真的在量东西" ----------------
+      /**
+       * adj1338：**英文站**（用户 2026-12-12 要求"右上角可切换语言"）。
+       *
+       * 口径：切了英文以后，页面上**不该再出现中文正文**（品牌名、代码示例、URL 除外）。
+       * 判据只数"人读的文本节点"：跳过 `code`/`pre`（`.jps` 示例与命令保持原样）、跳过品牌三处。
+       * 这里真的走一遍"点语言按钮 → localStorage → 重新打开"的路径，而不是只看词典条数。
+       */
+      console.log('[verify-site] 英文站验证…')
+      const EN_PAGES = [
+        ['首页', '/'],
+        ['音视频工具', '/tools/'],
+        ['操作手册', '/manual/'],
+        ['脚本语法说明', '/syntax/'],
+        ['命令行手册', '/cli/'],
+        ['插件手册', '/plugin/'],
+        ['音色库推荐', '/soundfonts/'],
+      ]
+      for (const [label, url] of EN_PAGES) {
+        await c.send('Page.navigate', { url: `${origin}${url}` })
+        await sleep(400)
+        // 先落偏好，再整页重开：与用户点按钮后的路径一致（重新加载后按偏好渲染）
+        await evalJs(c, `localStorage.setItem('ijipu.locale', 'en')`)
+        await c.send('Page.navigate', { url: `${origin}${url}` })
+        await sleep(1800)
+        const m = await evalJs(
+          c,
+          `(() => {
+            const SKIP = new Set(['CODE', 'PRE', 'SCRIPT', 'STYLE', 'KBD', 'SAMP', 'NOSCRIPT'])
+            const zh = []
+            const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+            while (walker.nextNode()) {
+              const n = walker.currentNode
+              if (!n.parentElement || SKIP.has(n.parentElement.tagName)) continue
+              // 数据内容不算漏翻：谱面预览里的曲名/歌词、示例按钮与曲库卡片的标题都是 .jps 数据
+              if (n.parentElement.closest('.jps-block, .sample, .score-card, .pg-samples, [data-score-name]'))
+                continue
+              // 语言按钮本身就是「中文」两个字（adj1341：英文页显示中文、中文页显示 EN），不算漏翻
+              if (n.parentElement.closest('#lang-toggle')) continue
+              const s = (n.nodeValue || '').trim()
+              if (!s || !/[\\u4e00-\\u9fa5]/.test(s)) continue
+              // 记谱符号（扌 / 又）是乐理记号，不是中文文案 —— 它们在英文文档里本来就该原样出现
+              if (/^[\\s扌又·、（）【】]+$/.test(s)) continue
+              // 品牌名与作者名不算漏翻（主页脚、关于区）
+              if (/爱记谱|爱扒谱|蜗牛/.test(s)) continue
+              // 音色名（大钢琴/手风琴/八音盒…）是 GM 音色的**数据值**，英文文档里引用时必须保留中文原名
+              if (/(大钢琴|手风琴|八音盒|二胡|琵琶|古筝|唢呐|笛子|风琴|弦乐|长笛|铜管)/.test(s)) continue
+              zh.push(s.slice(0, 40))
+            }
+            return {
+              lang: document.documentElement.lang,
+              title: document.title,
+              zh: zh.slice(0, 6),
+              zhCount: zh.length,
+              hasSwitch: !!document.querySelector('#lang-toggle'),
+              switchLabel: (document.querySelector('#lang-toggle')?.textContent || '').trim(),
+            }
+          })()`,
+        )
+        check(
+          `英文 ${label}：<html lang> 是 en，且标题是英文`,
+          m?.lang === 'en' && /[A-Za-z]{3}/.test(m?.title || '') && !/[\u4e00-\u9fa5]/.test(m?.title || ''),
+          `lang=${m?.lang} title=${m?.title}`,
+        )
+        check(
+          `英文 ${label}：正文里没有漏翻的中文（品牌/代码/URL 除外）`,
+          (m?.zhCount ?? 1) === 0,
+          `漏翻 ${m?.zhCount} 处 ${JSON.stringify(m?.zh)}`,
+        )
+        check(`英文 ${label}：右上角有语言按钮`, m?.hasSwitch === true, `文字=${m?.switchLabel}`)
+      }
+      // 切回中文：偏好清掉后重新打开，标题应恢复中文
+      await evalJs(c, `localStorage.removeItem('ijipu.locale')`)
+      await c.send('Page.navigate', { url: `${origin}/manual/` })
+      await sleep(1500)
+      const backZh = await evalJs(c, `({ lang: document.documentElement.lang, title: document.title })`)
+      check(
+        '中文站：语言偏好清掉后回到中文（标题含中文）',
+        backZh?.lang === 'zh-CN' && /[\u4e00-\u9fa5]/.test(backZh?.title || ''),
+        `lang=${backZh?.lang} title=${backZh?.title}`,
+      )
+
+      // ---------------- 顶栏「语言 / 主题 / 打开应用」的位置与顺序，首页与工具页必须一致（adj1341） ----------------
+      const navOrder = async (url) => {
+        await c.send('Page.navigate', { url: `${origin}${url}` })
+        await sleep(1800)
+        return evalJs(
+          c,
+          `(() => {
+            const box = document.querySelector('.topbar-inner, .doc-topbar-inner, .t-top .t-nav')
+            const pick = (sel) => {
+              const el = document.querySelector(sel)
+              if (!el || !box || !box.contains(el)) return null
+              const r = el.getBoundingClientRect()
+              return { x: Math.round(r.left), y: Math.round(r.top) }
+            }
+            const lang = pick('#lang-toggle')
+            const theme = pick('#theme-toggle, .t-top .t-icon')
+            const cta = pick('.topbar-cta, .t-open-app')
+            const sameRow = !!lang && !!theme && Math.abs(lang.y - theme.y) <= 2
+            return {
+              lang, theme, cta, sameRow,
+              // 从左到右：语言 → 主题 → 打开应用
+              orderOk: !!lang && !!theme && !!cta && lang.x < theme.x && theme.x < cta.x,
+            }
+          })()`,
+        )
+      }
+      const navHome = await navOrder('/')
+      const navTools = await navOrder('/tools/')
+      check(
+        'adj1341 首页顶栏顺序：语言 → 主题 → 打开应用（同一行、从左到右）',
+        navHome?.sameRow === true && navHome?.orderOk === true,
+        JSON.stringify(navHome),
+      )
+      check(
+        'adj1341 工具页顶栏顺序：语言 → 主题 → 打开应用（与首页一致）',
+        navTools?.sameRow === true && navTools?.orderOk === true,
+        JSON.stringify(navTools),
+      )
+
+      // ---------------- 负对照：确认"验证器真的在量东西 ----------------
       console.log('[verify-site] 负对照…')
       const missing = await fetch(`${origin}/definitely-not-a-page/`)
       check('负对照：不存在的路径确实 404（说明静态服务没有偷偷兜底成 200）', missing.status === 404, String(missing.status))

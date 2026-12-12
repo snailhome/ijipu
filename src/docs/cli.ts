@@ -1,5 +1,5 @@
 /**
- * docs/cli.ts — `/cli/`（命令行手册）入口（adj948，用户要求）
+ * docs/cli.ts — `/cli/`（命令行手册）入口（adj948 / adj1337）
  *
  * 与 `/manual/`、`/syntax/`、`/plugin/` **同一套骨架与渲染器**；只 import 命令行手册那一份 md
  * （`docs/CLI-手册.md`）——四份文档各自 import 各自的 md，避免互相白下几十 KB。
@@ -11,14 +11,11 @@
  * ⚠ 与 `plugin.ts` 同类：这一份**只在官网有**，不进应用内帮助 ⇒ 加这一页**不会让应用包变大**。
  */
 import cliMd from '../../docs/CLI-手册.md?raw'
+import cliMdEn from '../../docs/en/CLI-手册.en.md?raw'
 import { renderDoc } from './render'
-import { initLocale, t } from '../i18n'
 
-// 文档页是独立入口：先初始化语言（会异步装载英文目录），再渲染，否则标题/正文目录会停在中文
-void initLocale().then(() => {
-  renderDoc({
-    kind: 'cli',
-    title: t('命令行手册'),
-    md: cliMd,
-  })
+renderDoc({
+  kind: 'cli',
+  title: { 'zh-CN': '命令行手册', en: 'CLI manual' },
+  md: { 'zh-CN': cliMd, en: cliMdEn },
 })

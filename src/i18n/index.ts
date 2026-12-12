@@ -47,7 +47,7 @@ export const LOCALES: readonly { id: Locale; label: string }[] = [
 /** 语言偏好的存储键（`ijipu.` 前缀，三端同一键空间） */
 export const LOCALE_KEY = 'ijipu.locale'
 
-/** 缺省语言（没存过 / 值不认识时用它） */
+/** 缺省语言（用户显式选过、值不认识时的兜底；首次启动见 `detectSystemLocale`） */
 export const DEFAULT_LOCALE: Locale = 'zh-CN'
 
 let current: Locale | null = null
@@ -57,9 +57,36 @@ const listeners = new Set<() => void>()
 /** 英文目录里缺失的键（开发期排错用；生产不警告刷屏） */
 const missing = new Set<string>()
 
-/** 把存储里的字符串归一到支持的语言 */
+/** 把存储里的字符串归一到支持的语言（空值/不认识交给调用方决定） */
 export function normalizeLocale(value: string | null | undefined): Locale {
   return value === 'en' ? 'en' : DEFAULT_LOCALE
+}
+
+/**
+ * 首次启动的缺省语言：按**系统语言**定（用户 2026-12-12 定）。
+ *
+ * - 系统是中文（`zh` / `zh-CN` / `zh-Hans` …）⇒ 中文；
+ * - 系统是其它语言 ⇒ 有对应目录就用它，**没有就英文**（现在只有中文/英文两套目录，
+ *   所以非中文系统一律落到英文）；
+ * - 拿不到系统语言（Node、隐私模式）⇒ 按非中文处理，用英文，避免英文用户看到中文。
+ *
+ * `languages` 只在测试里显式传，真实调用读 `navigator.languages`（按偏好顺序逐个看）。
+ */
+export function detectSystemLocale(languages?: readonly string[]): Locale {
+  const list =
+    languages ??
+    (typeof navigator === 'undefined'
+      ? []
+      : (navigator.languages ?? []).concat(navigator.language ? [navigator.language] : []))
+  for (const raw of list) {
+    const tag = String(raw ?? '').toLowerCase()
+    if (tag === '') continue
+    if (tag.startsWith('zh')) return 'zh-CN'
+    const base = tag.split(/[-_]/)[0]
+    const hit = LOCALES.find((l) => l.id === base)
+    if (hit) return hit.id
+  }
+  return 'en'
 }
 
 /** 当前语言（首次调用时才读存储：必须在 prefs/embedStorage 接管 `localStorage` 之后） */
@@ -68,11 +95,15 @@ export function getLocale(): Locale {
   return current
 }
 
+/** 读用户选过的语言；**没选过**（首次启动）就按系统语言定 */
 function readStored(): Locale {
   try {
-    return normalizeLocale(window.localStorage.getItem(LOCALE_KEY))
+    const saved = window.localStorage.getItem(LOCALE_KEY)
+    if (saved === 'en') return 'en'
+    if (saved !== null && saved.toLowerCase().startsWith('zh')) return 'zh-CN'
+    return detectSystemLocale()
   } catch {
-    return DEFAULT_LOCALE
+    return detectSystemLocale()
   }
 }
 

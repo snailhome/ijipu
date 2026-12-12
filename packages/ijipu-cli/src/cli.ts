@@ -24,6 +24,10 @@ import {
   PATH_MAX_CHARS,
   type PathHostIo,
 } from './envPath'
+// adj1339：命令行文案随系统语言二选一（`tr('中文', 'English')`）
+import { tr, isEn } from './cliI18n'
+// adj1339：`--help` 的英文正文（与下面 `HELP` 逐行对应）
+import { HELP_EN } from './helpEn'
 
 /** 退出码：**对外承诺**，只增不改（脚本/CI 依赖它） */
 export const EXIT = {
@@ -536,10 +540,13 @@ async function readInput(spec: string | undefined, io: CliIo): Promise<{ text: s
 function batchEncodingHint(spec: string | undefined): string {
   if (spec === undefined) return ''
   if (!spec.includes('?') && !spec.includes('\uFFFD')) return ''
-  return (
+  return tr(
     '\n提示：这像是 .bat 批处理文件编码问题（中文被按 OEM 代码页解析）。' +
-    '请把 .bat 存为 ANSI/GBK，或在第一行加 chcp 65001 后存 UTF-8（无 BOM）；' +
-    '也可以改用 for %%f in (*.jps) do ... 让 cmd 从目录取真实文件名。'
+      '请把 .bat 存为 ANSI/GBK，或在第一行加 chcp 65001 后存 UTF-8（无 BOM）；' +
+      '也可以改用 for %%f in (*.jps) do ... 让 cmd 从目录取真实文件名。',
+    '\nHint: this looks like a .bat encoding problem (Chinese parsed with the OEM code page). ' +
+      'Save the .bat as ANSI/GBK, or add chcp 65001 on the first line and save it as UTF-8 (no BOM); ' +
+      'or use for %%f in (*.jps) do ... so cmd takes the real file names from the directory.',
   )
 }
 
@@ -709,7 +716,7 @@ function parseOverrides(sets: readonly string[]): { overrides: Record<string, un
   const overrides: Record<string, unknown> = {}
   for (const kv of sets) {
     const i = kv.indexOf('=')
-    if (i <= 0) return { overrides, error: `-s 需要 k=v 形式（收到 “${kv}”）` }
+    if (i <= 0) return { overrides, error: tr(`-s 需要 k=v 形式（收到 “${kv}”）`, `-s requires k=v (got “${kv}”)`) }
     const key = kv.slice(0, i)
     const raw = kv.slice(i + 1)
     overrides[key] =
@@ -752,7 +759,7 @@ function issueLine(
 ): string {
   const ln = issue.line ?? 0
   const msg = String(issue.message ?? issue.text ?? '').trim()
-  return gh ? `::error file=${file},line=${ln}::${msg}` : `${file} 第 ${ln} 行：${msg}`
+  return gh ? `::error file=${file},line=${ln}::${msg}` : tr(`${file} 第 ${ln} 行：${msg}`, `${file} line ${ln}: ${msg}`)
 }
 
 /** 输入的文件名（stdin 用 `(stdin)`）——**逐项输出**统一用它做归属 */
@@ -810,10 +817,14 @@ function cropSvgs(
     if (!r.ok) {
       return {
         svgs,
-        error:
+        error: tr(
           `--crop score 量不到可信的墨迹盒（第 ${i + 1} 页）：${r.reason ?? '未知原因'}\n` +
-          `  · 有 DOM 的宿主可把实测盒喂进来：--ink x,y,w,h（如 --ink 50,80,495,600）；\n` +
-          `  · 或改用 --crop page（整页，与不加 --crop 一致）。`,
+            `  · 有 DOM 的宿主可把实测盒喂进来：--ink x,y,w,h（如 --ink 50,80,495,600）；\n` +
+            `  · 或改用 --crop page（整页，与不加 --crop 一致）。`,
+          `--crop score could not measure a trustworthy ink box (page ${i + 1}): ${r.reason ?? 'unknown reason'}\n` +
+            `  · Hosts with a DOM can pass a measured box: --ink x,y,w,h (e.g. --ink 50,80,495,600);\n` +
+            `  · or use --crop page (whole page, same as no --crop).`,
+        ),
       }
     }
     out.push(applyRangeToSvg(svgs[i], r.box))
@@ -840,7 +851,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
   const CONFIG_KEYS: string[] = [...Object.keys(defaultPageConfig), ...OPTIONAL_CONFIG_FIELDS]
 
   if (p.help) {
-    line(io, HELP)
+    line(io, isEn() ? HELP_EN : HELP)
     return { code: EXIT.ok }
   }
   if (p.version) {
@@ -848,15 +859,15 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     return { code: EXIT.ok }
   }
   if (p.unknown.length > 0) {
-    io.err(`未知选项：${p.unknown.join(' ')}（用 --help 看用法）`)
+    io.err(tr(`未知选项：${p.unknown.join(' ')}（用 --help 看用法）`, `Unknown option: ${p.unknown.join(' ')} (see --help)`))
     return { code: EXIT.usage }
   }
   if (p.command === '') {
-    io.err('缺少命令（用 --help 看用法）')
+    io.err(tr('缺少命令（用 --help 看用法）', 'Missing command (see --help)'))
     return { code: EXIT.usage }
   }
   if (p.configPath !== null) {
-    io.err('--config 属 P4，尚未实现（当前只支持命令行 -s）')
+    io.err(tr('--config 属 P4，尚未实现（当前只支持命令行 -s）', '--config is P4 and not implemented yet (only command-line -s is supported)'))
     return { code: EXIT.config }
   }
   /**
@@ -868,8 +879,12 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
    */
   if (p.sets.length > 0 && !['settings', 'config', 'render', 'play', 'batch'].includes(p.command)) {
     io.err(
-      '-s 只对 settings / config / render / play / batch 有意义（临时生效，不落盘）。\n' +
-        '  要把设置写进谱面（跟着文件走）用：ijipu cli set -i <谱> k=v --in-place',
+      tr(
+        '-s 只对 settings / config / render / play / batch 有意义（临时生效，不落盘）。\n' +
+          '  要把设置写进谱面（跟着文件走）用：ijipu cli set -i <谱> k=v --in-place',
+        '-s only applies to settings / config / render / play / batch (temporary, not written to disk).\n' +
+          '  To write settings into a score (persisted with the file): ijipu cli set -i <score> k=v --in-place',
+      ),
     )
     return { code: EXIT.config }
   }
@@ -889,8 +904,12 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
   const badKeys = Object.keys(overrides).filter((k) => !CONFIG_KEYS.includes(k))
   if (badKeys.length > 0) {
     io.err(
-      `-s 里有未知设置项：${badKeys.join('、')}\n` +
-        `  可用键 ${CONFIG_KEYS.length} 个（config -i <谱> -t effective 可全量列出；可选字段：${OPTIONAL_CONFIG_FIELDS.join('、')}）`,
+      tr(
+        `-s 里有未知设置项：${badKeys.join('、')}\n` +
+          `  可用键 ${CONFIG_KEYS.length} 个（config -i <谱> -t effective 可全量列出；可选字段：${OPTIONAL_CONFIG_FIELDS.join('、')}）`,
+        `-s has unknown settings: ${badKeys.join(', ')}\n` +
+          `  ${CONFIG_KEYS.length} keys available (config -i <score> -t effective lists all; optional fields: ${OPTIONAL_CONFIG_FIELDS.join(', ')})`,
+      ),
     )
     return { code: EXIT.config }
   }
@@ -903,7 +922,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
    */
   const known = new Set(['format', 'lint', 'info', 'render', 'play', 'batch', 'settings', 'set', 'config', 'doctor', 'completions', 'register', 'unregister', 'status'])
   if (!known.has(p.command)) {
-    io.err(`命令 “${p.command}” 尚未实现（用 --help 看已实现命令）`)
+    io.err(tr(`命令 “${p.command}” 尚未实现（用 --help 看已实现命令）`, `Command "${p.command}" is not implemented yet (see --help for available commands)`))
     return { code: EXIT.usage }
   }
 
@@ -920,13 +939,22 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
      * 已在报告里列出待用户裁定，本轮不动 ✗（改了会让 Node 包那边的补全反过来坏掉）。
      */
     const scripts: Record<string, string> = {
-      bash: `# iJipu bash 补全（桌面端）：source <(ijipu cli completions bash)\n_ijipu() {\n  local cur="\${COMP_WORDS[COMP_CWORD]}"\n  if [ "\$COMP_CWORD" -eq 1 ]; then COMPREPLY=( \$(compgen -W "${COMMANDS}" -- "\$cur") ); return; fi\n  COMPREPLY=( \$(compgen -f -- "\$cur") )\n}\ncomplete -F _ijipu ijipu\n`,
-      zsh: `# iJipu zsh 补全（桌面端）：ijipu cli completions zsh > "\${fpath[1]}/_ijipu"\n#compdef ijipu\n_ijipu() { _arguments '1:command:(${COMMANDS})' '*:file:_files' }\n_ijipu "\$@"\n`,
-      powershell: `# iJipu PowerShell 补全（桌面端）：ijipu cli completions powershell | Out-String | Invoke-Expression\nRegister-ArgumentCompleter -Native -CommandName ijipu -ScriptBlock {\n  param(\$wordToComplete, \$commandAst, \$cursorPosition)\n  @('${COMMANDS.split(' ').join("','")}') | Where-Object { \$_ -like "\$wordToComplete*" } | ForEach-Object {\n    [System.Management.Automation.CompletionResult]::new(\$_, \$_, 'ParameterValue', \$_)\n  }\n}\n`,
+      bash: tr(
+        `# iJipu bash 补全（桌面端）：source <(ijipu cli completions bash)\n_ijipu() {\n  local cur="\${COMP_WORDS[COMP_CWORD]}"\n  if [ "\$COMP_CWORD" -eq 1 ]; then COMPREPLY=( \$(compgen -W "${COMMANDS}" -- "\$cur") ); return; fi\n  COMPREPLY=( \$(compgen -f -- "\$cur") )\n}\ncomplete -F _ijipu ijipu\n`,
+        `# iJipu bash completion (desktop): source <(ijipu cli completions bash)\n_ijipu() {\n  local cur="\${COMP_WORDS[COMP_CWORD]}"\n  if [ "\$COMP_CWORD" -eq 1 ]; then COMPREPLY=( \$(compgen -W "${COMMANDS}" -- "\$cur") ); return; fi\n  COMPREPLY=( \$(compgen -f -- "\$cur") )\n}\ncomplete -F _ijipu ijipu\n`,
+      ),
+      zsh: tr(
+        `# iJipu zsh 补全（桌面端）：ijipu cli completions zsh > "\${fpath[1]}/_ijipu"\n#compdef ijipu\n_ijipu() { _arguments '1:command:(${COMMANDS})' '*:file:_files' }\n_ijipu "\$@"\n`,
+        `# iJipu zsh completion (desktop): ijipu cli completions zsh > "\${fpath[1]}/_ijipu"\n#compdef ijipu\n_ijipu() { _arguments '1:command:(${COMMANDS})' '*:file:_files' }\n_ijipu "\$@"\n`,
+      ),
+      powershell: tr(
+        `# iJipu PowerShell 补全（桌面端）：ijipu cli completions powershell | Out-String | Invoke-Expression\nRegister-ArgumentCompleter -Native -CommandName ijipu -ScriptBlock {\n  param(\$wordToComplete, \$commandAst, \$cursorPosition)\n  @('${COMMANDS.split(' ').join("','")}') | Where-Object { \$_ -like "\$wordToComplete*" } | ForEach-Object {\n    [System.Management.Automation.CompletionResult]::new(\$_, \$_, 'ParameterValue', \$_)\n  }\n}\n`,
+        `# iJipu PowerShell completion (desktop): ijipu cli completions powershell | Out-String | Invoke-Expression\nRegister-ArgumentCompleter -Native -CommandName ijipu -ScriptBlock {\n  param(\$wordToComplete, \$commandAst, \$cursorPosition)\n  @('${COMMANDS.split(' ').join("','")}') | Where-Object { \$_ -like "\$wordToComplete*" } | ForEach-Object {\n    [System.Management.Automation.CompletionResult]::new(\$_, \$_, 'ParameterValue', \$_)\n  }\n}\n`,
+      ),
     }
     const text = scripts[shell]
     if (text === undefined) {
-      io.err(`completions 支持 bash | zsh | powershell（收到 “${shell}”）`)
+      io.err(tr(`completions 支持 bash | zsh | powershell（收到 “${shell}”）`, `completions supports bash | zsh | powershell (got “${shell}”)`))
       return { code: EXIT.usage }
     }
     line(io, text)
@@ -956,9 +984,9 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     if (wantJson) line(io, JSON.stringify(report, null, 2))
     else {
       line(io, `iJipu CLI doctor`)
-      line(io, `  可设置项：${report.configKeys} 个（含可选字段 ${OPTIONAL_CONFIG_FIELDS.length} 个）`)
-      line(io, `  能力：svg ✓｜midi ✓｜musicxml ✓｜位图(png/jpg/pdf) ${caps.raster ? '✓（桌面端通道已就绪）' : '✗（需桌面端隐藏窗口渲染）'}｜音频(wav) ${caps.audio ? '✓' : '✗（需音色库合成）'}｜视频(mp4) ${caps.video ? '✓（桌面端隐藏窗口）' : '✗（需桌面端隐藏窗口）'}`)
-      line(io, `  提示：位图/音频在桌面端 exe 内可用；独立 Node 环境可用 svg/midi/musicxml ✓`)
+      line(io, tr(`  可设置项：${report.configKeys} 个（含可选字段 ${OPTIONAL_CONFIG_FIELDS.length} 个）`, `  Configurable keys: ${report.configKeys} (including ${OPTIONAL_CONFIG_FIELDS.length} optional fields)`))
+      line(io, tr(`  能力：svg ✓｜midi ✓｜musicxml ✓｜位图(png/jpg/pdf) ${caps.raster ? '✓（桌面端通道已就绪）' : '✗（需桌面端隐藏窗口渲染）'}｜音频(wav) ${caps.audio ? '✓' : '✗（需音色库合成）'}｜视频(mp4) ${caps.video ? '✓（桌面端隐藏窗口）' : '✗（需桌面端隐藏窗口）'}`, `  Capabilities: svg ✓ | midi ✓ | musicxml ✓ | raster (png/jpg/pdf) ${caps.raster ? '✓ (desktop channel ready)' : '✗ (needs desktop hidden-window rendering)'} | audio (wav) ${caps.audio ? '✓' : '✗ (needs soundfont synthesis)'} | video (mp4) ${caps.video ? '✓ (desktop hidden window)' : '✗ (needs desktop hidden window)'}`))
+      line(io, tr(`  提示：位图/音频在桌面端 exe 内可用；独立 Node 环境可用 svg/midi/musicxml ✓`, `  Note: raster/audio are available inside the desktop exe; a standalone Node environment can use svg/midi/musicxml ✓`))
     }
     return { code: EXIT.ok, json: report }
   }
@@ -976,8 +1004,12 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     const host = io.pathHost
     if (host === undefined) {
       io.err(
-        `“${p.command}”需要读写当前用户的 PATH 或注册表，这个能力由桌面端注入（内嵌 CLI）。\n` +
-          `  请改用：ijipu.exe cli ${p.command}（独立 Node 环境没有该能力 ⇒ 退出码 6）`,
+        tr(
+          `“${p.command}”需要读写当前用户的 PATH 或注册表，这个能力由桌面端注入（内嵌 CLI）。\n` +
+            `  请改用：ijipu.exe cli ${p.command}（独立 Node 环境没有该能力 ⇒ 退出码 6）`,
+          `"${p.command}" needs to read and write the current user's PATH or registry; only the desktop app injects that capability (embedded CLI).\n` +
+            `  Use: ijipu.exe cli ${p.command} (a standalone Node environment lacks it ⇒ exit code 6)`,
+        ),
       )
       return { code: EXIT.env }
     }
@@ -996,20 +1028,24 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       }
       if (wantJson) line(io, JSON.stringify(payload, null, 2))
       else {
-        line(io, `iJipu CLI 注册状态：${st.registered ? '已注册 ✓（终端里可以直接敲 ijipu）' : '未注册 ✗（终端里还敲不了 ijipu）'}`)
-        line(io, `  安装目录：${st.installDir}`)
-        line(io, `  命令行入口目录（写进 PATH 的就是它）：${st.binDir}`)
+        line(io, tr(`iJipu CLI 注册状态：${st.registered ? '已注册 ✓（终端里可以直接敲 ijipu）' : '未注册 ✗（终端里还敲不了 ijipu）'}`, `iJipu CLI registration: ${st.registered ? 'registered ✓ (you can run ijipu in a terminal)' : 'not registered ✗ (ijipu is not available in a terminal yet)'}`))
+        line(io, tr(`  安装目录：${st.installDir}`, `  Install dir: ${st.installDir}`))
+        line(io, tr(`  命令行入口目录（写进 PATH 的就是它）：${st.binDir}`, `  CLI entry dir (this is what goes into PATH): ${st.binDir}`))
         if (st.legacy) {
           line(
             io,
-            '  注意：PATH 里还有旧的注册形态（安装目录本身）—— 它会与命令行入口抢 ijipu，' +
-              '跑一次 `ijipu cli register` 会自动把它换成命令行入口目录 ✓',
+            tr(
+              '  注意：PATH 里还有旧的注册形态（安装目录本身）—— 它会与命令行入口抢 ijipu，' +
+                '跑一次 `ijipu cli register` 会自动把它换成命令行入口目录 ✓',
+              '  Note: PATH still contains the old registration entry (the install dir itself) — it competes with the CLI entry for ijipu; ' +
+                'running `ijipu cli register` replaces it with the CLI entry dir ✓',
+            ),
           )
         }
-        line(io, `  当前用户 PATH：${st.pathLength} / ${PATH_MAX_CHARS} 字符`)
-        line(io, `  App Paths：${st.appPaths ?? '（未注册）'}`)
+        line(io, tr(`  当前用户 PATH：${st.pathLength} / ${PATH_MAX_CHARS} 字符`, `  Current user PATH: ${st.pathLength} / ${PATH_MAX_CHARS} characters`))
+        line(io, tr(`  App Paths：${st.appPaths ?? '（未注册）'}`, `  App Paths: ${st.appPaths ?? '(not registered)'}`))
         if (!st.registered) {
-          line(io, '  注册：ijipu cli register（注册后要新开一个终端才生效；只对当前用户生效、不需要管理员）')
+          line(io, tr('  注册：ijipu cli register（注册后要新开一个终端才生效；只对当前用户生效、不需要管理员）', '  Register: ijipu cli register (open a new terminal afterwards; current user only, no admin required)'))
         }
       }
       return { code: EXIT.ok, json: payload }
@@ -1018,16 +1054,27 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     if (!action.ok) {
       if (action.error.kind === 'too-long') {
         io.err(
-          `注册后当前用户 PATH 会有 ${action.error.length} 字符，超过上限 ${action.error.limit} ⇒ 未写入（PATH 一个字都没改）。\n` +
-            '  建议：① 先在「系统属性 → 环境变量」里删掉 PATH 中已经不存在的目录（反复装卸的软件常留一堆）；\n' +
-            '        ② 或把 iJipu 装到更短的路径（例如 C:\\iJipu）后再注册；\n' +
-            '        ③ 也可以不动 PATH，直接用完整路径调用：<安装目录>\\bin\\ijipu.cmd cli lint 我的谱.jps\n' +
-            '           （或 <安装目录>\\ijipu.exe cli lint 我的谱.jps —— 后者的输出顺序与退出码不如上面那种可靠）',
+          tr(
+            `注册后当前用户 PATH 会有 ${action.error.length} 字符，超过上限 ${action.error.limit} ⇒ 未写入（PATH 一个字都没改）。\n` +
+              '  建议：① 先在「系统属性 → 环境变量」里删掉 PATH 中已经不存在的目录（反复装卸的软件常留一堆）；\n' +
+              '        ② 或把 iJipu 装到更短的路径（例如 C:\\iJipu）后再注册；\n' +
+              '        ③ 也可以不动 PATH，直接用完整路径调用：<安装目录>\\bin\\ijipu.cmd cli lint 我的谱.jps\n' +
+              '           （或 <安装目录>\\ijipu.exe cli lint 我的谱.jps —— 后者的输出顺序与退出码不如上面那种可靠）',
+            `Registering would make the current user PATH ${action.error.length} characters, over the ${action.error.limit} limit ⇒ nothing was written (PATH is untouched).\n` +
+              '  Suggestions: (1) remove PATH entries for directories that no longer exist (System Properties → Environment Variables);\n' +
+              '        (2) or install iJipu under a shorter path (e.g. C:\\iJipu) and register again;\n' +
+              '        (3) or leave PATH alone and call the full path: <install dir>\\bin\\ijipu.cmd cli lint my-score.jps\n' +
+              '           (or <install dir>\\ijipu.exe cli lint my-score.jps — the output order and exit code are less reliable than the .cmd)',
+          ),
         )
       } else {
         io.err(
-          `“${p.command}”失败：${action.error.detail}\n` +
-            '  可能原因：注册表写入被安全软件拦截，或当前用户无权写 HKCU\\Environment。',
+          tr(
+            `“${p.command}”失败：${action.error.detail}\n` +
+              '  可能原因：注册表写入被安全软件拦截，或当前用户无权写 HKCU\\Environment。',
+            `"${p.command}" failed: ${action.error.detail}\n` +
+              '  Possible causes: the registry write was blocked by security software, or the current user cannot write HKCU\\Environment.',
+          ),
         )
       }
       return { code: EXIT.env }
@@ -1048,18 +1095,24 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     else if (p.command === 'register') {
       line(
         io,
-        `${action.changed ? '已注册 ✓ 命令行入口目录已加入当前用户 PATH' : '已是注册状态 ✓（PATH 里本来就有这一条，未重复写入）'}：${st.binDir}`,
+        tr(
+          `${action.changed ? '已注册 ✓ 命令行入口目录已加入当前用户 PATH' : '已是注册状态 ✓（PATH 里本来就有这一条，未重复写入）'}：${st.binDir}`,
+          `${action.changed ? 'Registered ✓ CLI entry dir added to the current user PATH' : 'Already registered ✓ (the entry was already in PATH; nothing written)'}: ${st.binDir}`,
+        ),
       )
-      line(io, '  · 请新开一个终端，之后就能直接敲：ijipu cli lint 我的谱.jps')
-      line(io, '  · 只对当前用户生效，不需要管理员权限')
+      line(io, tr('  · 请新开一个终端，之后就能直接敲：ijipu cli lint 我的谱.jps', '  · Open a new terminal; after that you can run: ijipu cli lint my-score.jps'))
+      line(io, tr('  · 只对当前用户生效，不需要管理员权限', '  · Current user only; no administrator rights needed'))
     } else {
       line(
         io,
-        `${action.changed ? '已解除 ✓ 已从当前用户 PATH 里摘掉' : '本就未注册 ✓（PATH 里没有这一条，未改动 PATH）'}：${st.binDir}`,
+        tr(
+          `${action.changed ? '已解除 ✓ 已从当前用户 PATH 里摘掉' : '本就未注册 ✓（PATH 里没有这一条，未改动 PATH）'}：${st.binDir}`,
+          `${action.changed ? 'Unregistered ✓ removed from the current user PATH' : 'Already unregistered ✓ (the entry was not in PATH; PATH untouched)'}: ${st.binDir}`,
+        ),
       )
-      line(io, '  · 其余 PATH 条目逐字未动；新开的终端里就不再能直接敲 ijipu 了')
+      line(io, tr('  · 其余 PATH 条目逐字未动；新开的终端里就不再能直接敲 ijipu 了', '  · All other PATH entries are unchanged byte for byte; new terminals can no longer run ijipu directly'))
       if (st.legacy) {
-        line(io, `  · 旧形态（安装目录本身）也一并摘掉了：${st.installDir}`)
+        line(io, tr(`  · 旧形态（安装目录本身）也一并摘掉了：${st.installDir}`, `  · The old entry (the install dir itself) was removed as well: ${st.installDir}`))
       }
     }
     return { code: EXIT.ok, json: payload }
@@ -1071,13 +1124,13 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     try {
       src = (await readInput(p.inputs[0], io)).text
     } catch (e) {
-      io.err(`读输入失败：${String(e)}`)
+      io.err(tr(`读输入失败：${String(e)}`, `Failed to read input: ${String(e)}`))
       return { code: EXIT.noInput }
     }
     const type = (p.type ?? (p.output?.toLowerCase().endsWith('.wav') ? 'wav' : 'midi')).toLowerCase()
     const { errors } = splitParseIssues(parseJps(src))
     if (errors.length > 0) {
-      io.err(`源码有 ${errors.length} 个错误，先修好再导出（用 lint 看细节）`)
+      io.err(tr(`源码有 ${errors.length} 个错误，先修好再导出（用 lint 看细节）`, `Source has ${errors.length} errors; fix them before exporting (use lint for details)`))
       return { code: EXIT.syntax }
     }
     const parsed = parseJps(src)
@@ -1090,11 +1143,11 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     })
     if (type === 'midi') {
       if (p.output === null || p.output === '-') {
-        io.err('MIDI 是二进制，必须用 -o 指定文件（不能用 stdout）')
+        io.err(tr('MIDI 是二进制，必须用 -o 指定文件（不能用 stdout）', 'MIDI is binary; use -o to name a file (stdout is not supported)'))
         return { code: EXIT.usage }
       }
       await io.writeFile(p.output, bytes)
-      if (!p.quiet) line(io, `已写入 ${p.output}（MIDI，${bytes.length} 字节）`)
+      if (!p.quiet) line(io, tr(`已写入 ${p.output}（MIDI，${bytes.length} 字节）`, `Wrote ${p.output} (MIDI, ${bytes.length} bytes)`))
       return { code: EXIT.ok, json: { schema: 1, type: 'midi', output: p.output, bytes: bytes.length } }
     }
     if (type === 'wav') {
@@ -1104,21 +1157,25 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
        */
       if (io.synthesize === undefined) {
         io.err(
-          'WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能力。\n' +
-            '  可用：-t midi（任意环境）｜或改用桌面端：ijipu cli play -i <谱> -t wav -o <输出.wav>',
+          tr(
+            'WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能力。\n' +
+              '  可用：-t midi（任意环境）｜或改用桌面端：ijipu cli play -i <谱> -t wav -o <输出.wav>',
+            'WAV needs sample synthesis (soundfont + AudioContext), which this environment does not provide.\n' +
+              '  Available: -t midi (any environment) | or use the desktop app: ijipu cli play -i <score> -t wav -o <output.wav>',
+          ),
         )
         return { code: EXIT.render }
       }
       if (p.output === null || p.output === '-') {
-        io.err('WAV 是二进制，必须用 -o 指定文件（不能用 stdout）')
+        io.err(tr('WAV 是二进制，必须用 -o 指定文件（不能用 stdout）', 'WAV is binary; use -o to name a file (stdout is not supported)'))
         return { code: EXIT.usage }
       }
       const wav = await io.synthesize(bytes)
       await io.writeFile(p.output, wav)
-      if (!p.quiet) line(io, `已写入 ${p.output}（WAV，${wav.length} 字节）`)
+      if (!p.quiet) line(io, tr(`已写入 ${p.output}（WAV，${wav.length} 字节）`, `Wrote ${p.output} (WAV, ${wav.length} bytes)`))
       return { code: EXIT.ok, json: { schema: 1, type: 'wav', output: p.output, bytes: wav.length } }
     }
-    io.err(`play 的 -t 支持 midi | wav（收到 “${type}”）`)
+    io.err(tr(`play 的 -t 支持 midi | wav（收到 “${type}”）`, `play -t supports midi | wav (got “${type}”)`))
     return { code: EXIT.usage }
   }
 
@@ -1129,7 +1186,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       try {
         src = await io.readFile(p.inputs[0])
       } catch (e) {
-        io.err(`读输入失败：${String(e)}`)
+        io.err(tr(`读输入失败：${String(e)}`, `Failed to read input: ${String(e)}`))
         return { code: EXIT.noInput }
       }
     }
@@ -1142,16 +1199,23 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       if (k in srcCfg) return '源内 # jps-config'
       return '代码默认'
     }
+    /** 显示用的来源名（`--json` 里的 `source` 仍保留原值，供脚本比对） */
+    const sourceLabel = (s: string): string =>
+      s === '命令行 -s'
+        ? tr('命令行 -s', 'command line -s')
+        : s === '源内 # jps-config'
+          ? tr('源内 # jps-config', '# jps-config in source')
+          : tr('代码默认', 'code default')
     const valueOf = (k: string): unknown => (k in overrides ? overrides[k] : merged[k])
     const wantList = p.command === 'config' || p.inPlace /* --print-effective 走 -t effective 亦可 */
     if (p.type === 'effective' || wantList) {
       const rows = keys.map((k) => ({ key: k, value: valueOf(k), source: where(k) }))
       if (wantJson) line(io, JSON.stringify({ schema: 1, rows }, null, 2))
       else {
-        line(io, `生效设置（来源：命令行 > 源内 # jps-config > 代码默认）`)
+        line(io, tr(`生效设置（来源：命令行 > 源内 # jps-config > 代码默认）`, `Effective settings (source: command line > # jps-config in source > code default)`))
         for (const r of rows) {
           if (r.source === '代码默认' && p.quiet) continue
-          line(io, `  ${r.key} = ${JSON.stringify(r.value)}   [${r.source}]`)
+          line(io, `  ${r.key} = ${JSON.stringify(r.value)}   [${sourceLabel(r.source)}]`)
         }
       }
       return { code: EXIT.ok, json: { schema: 1, rows } }
@@ -1159,15 +1223,20 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     const key = p.inputs[1] ?? p.inputs[0]
     if (key === undefined || !keys.includes(key)) {
       io.err(
-        `settings 需要键名（位置参数），例如：settings -i <谱> margin_right\n` +
-          `  可用键 ${keys.length} 个：settings -i <谱> -t effective 可全量列出；` +
-          `可选字段：${OPTIONAL_CONFIG_FIELDS.join('、')}`,
+        tr(
+          `settings 需要键名（位置参数），例如：settings -i <谱> margin_right\n` +
+            `  可用键 ${keys.length} 个：settings -i <谱> -t effective 可全量列出；` +
+            `可选字段：${OPTIONAL_CONFIG_FIELDS.join('、')}`,
+          `settings needs a key (positional argument), e.g. settings -i <score> margin_right\n` +
+            `  ${keys.length} keys available: settings -i <score> -t effective lists all; ` +
+            `optional fields: ${OPTIONAL_CONFIG_FIELDS.join(', ')}`,
+        ),
       )
       return { code: EXIT.usage }
     }
     const payload = { schema: 1, key, value: valueOf(key), source: where(key) }
     if (wantJson) line(io, JSON.stringify(payload, null, 2))
-    else line(io, `${key} = ${JSON.stringify(payload.value)}   [来自：${payload.source}]`)
+    else line(io, tr(`${key} = ${JSON.stringify(payload.value)}   [来自：${sourceLabel(payload.source)}]`, `${key} = ${JSON.stringify(payload.value)}   [from: ${sourceLabel(payload.source)}]`))
     return { code: EXIT.ok, json: payload }
   }
 
@@ -1201,16 +1270,22 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     const pairArgs = p.inputs.filter(looksLikePair)
     const restArgs = p.inputs.filter((s) => !looksLikePair(s))
     if (restArgs.length > 1) {
-      io.err(`set 只接受一个输入路径（多给了 ${restArgs.length - 1} 个）；要写多个设置项就写多组 k=v`)
+      io.err(tr(`set 只接受一个输入路径（多给了 ${restArgs.length - 1} 个）；要写多个设置项就写多组 k=v`, `set accepts only one input path (${restArgs.length - 1} extra given); to write several settings, repeat k=v`))
       return { code: EXIT.usage }
     }
     const setTarget = restArgs[0]
     if (pairArgs.length === 0) {
       io.err(
-        'set 需要至少一组 k=v（要写进谱面的设置），例如：\n' +
-          '  · ijipu cli set -i 我的谱.jps margin_right=33\n' +
-          '  · ijipu cli set -i 乐谱 -r --in-place margin_right=33 page=A4\n' +
-          '  · 只想"处理时按这个值来"、不写进文件：用 -s（如 render … -s margin_right=33）',
+        tr(
+          'set 需要至少一组 k=v（要写进谱面的设置），例如：\n' +
+            '  · ijipu cli set -i 我的谱.jps margin_right=33\n' +
+            '  · ijipu cli set -i 乐谱 -r --in-place margin_right=33 page=A4\n' +
+            '  · 只想"处理时按这个值来"、不写进文件：用 -s（如 render … -s margin_right=33）',
+          'set needs at least one k=v (settings to write into the score), e.g.\n' +
+            '  · ijipu cli set -i my-score.jps margin_right=33\n' +
+            '  · ijipu cli set -i scores -r --in-place margin_right=33 page=A4\n' +
+            '  · To apply a value only while processing without writing it: use -s (e.g. render … -s margin_right=33)',
+        ),
       )
       return { code: EXIT.usage }
     }
@@ -1223,15 +1298,19 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     const badSetKeys = Object.keys(setEdits).filter((k) => !CONFIG_KEYS.includes(k))
     if (badSetKeys.length > 0) {
       io.err(
-        `set 里有未知设置项：${badSetKeys.join('、')}\n` +
-          `  可用键 ${CONFIG_KEYS.length} 个（config -i <谱> -t effective 可全量列出；可选字段：${OPTIONAL_CONFIG_FIELDS.join('、')}）`,
+        tr(
+          `set 里有未知设置项：${badSetKeys.join('、')}\n` +
+            `  可用键 ${CONFIG_KEYS.length} 个（config -i <谱> -t effective 可全量列出；可选字段：${OPTIONAL_CONFIG_FIELDS.join('、')}）`,
+          `set has unknown settings: ${badSetKeys.join(', ')}\n` +
+            `  ${CONFIG_KEYS.length} keys available (config -i <score> -t effective lists all; optional fields: ${OPTIONAL_CONFIG_FIELDS.join(', ')})`,
+        ),
       )
       return { code: EXIT.config }
     }
 
     const setFromStdin = setTarget === undefined || setTarget === '-'
     if (p.inPlace && setFromStdin) {
-      io.err('--in-place 需要文件输入（不能对 stdin 原地写）；要看结果就省略落点、打到 stdout')
+      io.err(tr('--in-place 需要文件输入（不能对 stdin 原地写）；要看结果就省略落点、打到 stdout', '--in-place needs a file input (cannot write stdin in place); to see the result, omit the destination and write to stdout'))
       return { code: EXIT.usage }
     }
     const setOutDir = p.output !== null && p.output !== '-' ? p.output : null
@@ -1242,7 +1321,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       try {
         expandedSet = await expandInputs(String(setTarget), io, p.recursive, p.filter)
       } catch (e) {
-        io.err(`读目录失败：${String(e)}`)
+        io.err(tr(`读目录失败：${String(e)}`, `Failed to read directory: ${String(e)}`))
         return { code: EXIT.noInput }
       }
       setTargetIsDir = expandedSet.isDir
@@ -1250,11 +1329,11 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     }
     if (setTargetIsDir) {
       if (setOutDir === null && !p.inPlace) {
-        io.err('目录输入必须给 --in-place（写回原文件）或 -o <目录>（另存一份）：多份源码不能都打到 stdout')
+        io.err(tr('目录输入必须给 --in-place（写回原文件）或 -o <目录>（另存一份）：多份源码不能都打到 stdout', 'Directory input needs --in-place (write back) or -o <dir> (save a copy): multiple sources cannot all go to stdout'))
         return { code: EXIT.usage }
       }
       if (setFiles.length === 0) {
-        io.err(`目录里没有 .jps：${String(setTarget)}${p.recursive ? '' : '（子目录里的谱要加 -r 才会被扫到）'}`)
+        io.err(tr(`目录里没有 .jps：${String(setTarget)}${p.recursive ? '' : '（子目录里的谱要加 -r 才会被扫到）'}`, `No .jps files in directory: ${String(setTarget)}${p.recursive ? '' : ' (add -r to include scores in subdirectories)'}`))
         return { code: EXIT.noInput }
       }
     }
@@ -1276,7 +1355,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       try {
         src = setFromStdin ? await io.readStdin() : await io.readFile(String(setTarget))
       } catch (e) {
-        io.err(`读输入失败：${String(e)}`)
+        io.err(tr(`读输入失败：${String(e)}`, `Failed to read input: ${String(e)}`))
         return { code: EXIT.noInput }
       }
       const { next, changed } = applySet(src)
@@ -1304,7 +1383,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       try {
         src = await io.readFile(file)
       } catch (e) {
-        setFailed.push(`${file}（读失败：${String(e)}）`)
+        setFailed.push(tr(`${file}（读失败：${String(e)}）`, `${file} (read failed: ${String(e)})`))
         continue
       }
       const { next, changed } = applySet(src)
@@ -1315,7 +1394,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       try {
         await io.writeFile(outPath, next)
       } catch (e) {
-        setFailed.push(`${file}（写失败：${String(e)}）`)
+        setFailed.push(tr(`${file}（写失败：${String(e)}）`, `${file} (write failed: ${String(e)})`))
         continue
       }
       if (changed) changedCount += 1
@@ -1326,8 +1405,8 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         line(
           io,
           p.inPlace
-            ? `${file} ${changed ? '已写回' : '未改动（设置值已与现状一致）'}`
-            : `${outPath} 已写入（来自 ${file}${changed ? '' : '，内容未变'}）`,
+            ? tr(`${file} ${changed ? '已写回' : '未改动（设置值已与现状一致）'}`, `${file} ${changed ? 'written back' : 'unchanged (settings already match the current state)'}`)
+            : tr(`${outPath} 已写入（来自 ${file}${changed ? '' : '，内容未变'}）`, `${outPath} written (from ${file}${changed ? '' : ', content unchanged'})`),
         )
       }
     }
@@ -1347,7 +1426,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     if (wantJson) line(io, JSON.stringify(setPayload, null, 2))
     else if (setTargetIsDir && !p.quiet) {
       // 汇总行是**共同信息** ⇒ 不带文件名（adj960 的另一半）
-      line(io, `已处理 ${targets.length} 个文件：${changedCount} 个有改动、${unchangedCount} 个未改动`)
+      line(io, tr(`已处理 ${targets.length} 个文件：${changedCount} 个有改动、${unchangedCount} 个未改动`, `Processed ${targets.length} files: ${changedCount} changed, ${unchangedCount} unchanged`))
     }
     if (!wantJson) for (const f of setFailed) line(io, `  ✗ ${f}`)
     return { code: setFailed.length === 0 ? EXIT.ok : EXIT.noInput, json: setPayload }
@@ -1358,13 +1437,13 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     try {
       src = (await readInput(p.inputs[0], io)).text
     } catch (e) {
-      io.err(`读输入失败：${String(e)}${batchEncodingHint(p.inputs[0])}`)
+      io.err(tr(`读输入失败：${String(e)}`, `Failed to read input: ${String(e)}`) + batchEncodingHint(p.inputs[0]))
       return { code: EXIT.noInput }
     }
     const type = inferType(p)
     const { errors } = splitParseIssues(parseJps(src))
     if (errors.length > 0) {
-      io.err(`源码有 ${errors.length} 个错误，先修好再渲染（用 lint 看细节）`)
+      io.err(tr(`源码有 ${errors.length} 个错误，先修好再渲染（用 lint 看细节）`, `Source has ${errors.length} errors; fix them before rendering (use lint for details)`))
       return { code: EXIT.syntax }
     }
     const cfg: PageConfig = effectiveConfig(src, overrides)
@@ -1375,21 +1454,21 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
      */
     const crop = normalizeCrop(p.crop)
     if (crop === null) {
-      io.err(`--crop 支持 page | score（收到 “${String(p.crop)}”）`)
+      io.err(tr(`--crop 支持 page | score（收到 “${String(p.crop)}”）`, `--crop supports page | score (got “${String(p.crop)}”)`))
       return { code: EXIT.usage }
     }
     let pad: number | undefined
     if (p.pad !== null) {
       const n = Number(p.pad)
       if (!Number.isFinite(n)) {
-        io.err(`--pad 需要数字（每边留白 px，0–64；收到 “${p.pad}”）`)
+        io.err(tr(`--pad 需要数字（每边留白 px，0–64；收到 “${p.pad}”）`, `--pad needs a number (padding per side in px, 0–64; got “${p.pad}”)`))
         return { code: EXIT.usage }
       }
       pad = normalizeRangePad(n)
     }
     const inkArg = parseInkArg(p.ink)
     if (p.ink !== null && inkArg === null) {
-      io.err(`--ink 需要 x,y,w,h 四个正数（如 --ink 50,80,495,600；收到 “${p.ink}”）`)
+      io.err(tr(`--ink 需要 x,y,w,h 四个正数（如 --ink 50,80,495,600；收到 “${p.ink}”）`, `--ink needs four positive numbers x,y,w,h (e.g. --ink 50,80,495,600; got “${p.ink}”)`))
       return { code: EXIT.usage }
     }
     /**
@@ -1414,47 +1493,50 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         p.synthGain !== null)
     ) {
       io.err(
-        '--from / --to / --pass / --aspect / --card / --nosound / --mark / --sync / --sound / --accomp / --accomp-gain / --synth-gain 只用于 -t mp4（其它类型没有"第几拍""画布比例""片头卡片""音轨"这些概念）',
+        tr(
+          '--from / --to / --pass / --aspect / --card / --nosound / --mark / --sync / --sound / --accomp / --accomp-gain / --synth-gain 只用于 -t mp4（其它类型没有"第几拍""画布比例""片头卡片""音轨"这些概念）',
+          '--from / --to / --pass / --aspect / --card / --nosound / --mark / --sync / --sound / --accomp / --accomp-gain / --synth-gain only apply to -t mp4 (other types have no notion of beats, canvas aspect, cards, or audio tracks)',
+        ),
       )
       return { code: EXIT.usage }
     }
     if (type === 'mp4') {
       const target = p.output
       if (target === null || target === '-') {
-        io.err('MP4 是二进制，必须用 -o 指定文件（不能用 stdout）')
+        io.err(tr('MP4 是二进制，必须用 -o 指定文件（不能用 stdout）', 'MP4 is binary; use -o to name a file (stdout is not supported)'))
         return { code: EXIT.usage }
       }
       if ((p.from === null) !== (p.to === null)) {
-        io.err('--from 与 --to 要一起给（两个都不给 = 整曲）')
+        io.err(tr('--from 与 --to 要一起给（两个都不给 = 整曲）', '--from and --to must be given together (omit both = whole score)'))
         return { code: EXIT.usage }
       }
       // adj1166：名字段与位置段是两套入口，不能同时给（否则不知道听谁的）
       if (p.mark !== null && (p.from !== null || p.to !== null)) {
-        io.err('--mark 与 --from/--to 不能同时给：名字段请用 --mark；精确位置请用 --from/--to')
+        io.err(tr('--mark 与 --from/--to 不能同时给：名字段请用 --mark；精确位置请用 --from/--to', '--mark cannot be combined with --from/--to: use --mark for a named range and --from/--to for exact positions'))
         return { code: EXIT.usage }
       }
       if (p.mark !== null && p.pass !== null) {
-        io.err('--mark 已带标记段自己的遍次，不能再给 --pass；要换遍次请改用 --from/--to --pass')
+        io.err(tr('--mark 已带标记段自己的遍次，不能再给 --pass；要换遍次请改用 --from/--to --pass', '--mark already carries the range’s own pass and cannot be combined with --pass; to change the pass, use --from/--to --pass'))
         return { code: EXIT.usage }
       }
       const soundArg = (p.sound ?? 'synth').toLowerCase()
       if (soundArg !== 'synth' && soundArg !== 'file' && soundArg !== 'mix') {
-        io.err(`--sound 支持 synth（合成音）| file（伴奏）| mix（伴奏+合成）；收到 “${String(p.sound)}”，不写则为 synth`)
+        io.err(tr(`--sound 支持 synth（合成音）| file（伴奏）| mix（伴奏+合成）；收到 “${String(p.sound)}”，不写则为 synth`, `--sound supports synth (synthesized) | file (accompaniment) | mix (accompaniment + synth); got “${String(p.sound)}”; omit for synth`))
         return { code: EXIT.usage }
       }
       if (p.nosound && (p.sound !== null || p.accomp !== null || p.accompGain !== null || p.synthGain !== null)) {
-        io.err('--nosound 与 --sound / --accomp / --accomp-gain / --synth-gain 不能同时给')
+        io.err(tr('--nosound 与 --sound / --accomp / --accomp-gain / --synth-gain 不能同时给', '--nosound cannot be combined with --sound / --accomp / --accomp-gain / --synth-gain'))
         return { code: EXIT.usage }
       }
       if (p.accomp !== null && soundArg === 'synth') {
-        io.err('--accomp 只用于 --sound file|mix（--sound synth 不使用伴奏）')
+        io.err(tr('--accomp 只用于 --sound file|mix（--sound synth 不使用伴奏）', '--accomp only applies to --sound file|mix (--sound synth does not use an accompaniment)'))
         return { code: EXIT.usage }
       }
       const gainOf = (raw: string | null, name: string, fallback: number): number | null => {
         if (raw === null) return fallback
         const n = Number(raw)
         if (!Number.isFinite(n) || n < 0 || n > 2) {
-          io.err(`${name} 需要 0–2 的数字（缺省 ${fallback}）；收到 “${raw}”`)
+          io.err(tr(`${name} 需要 0–2 的数字（缺省 ${fallback}）；收到 “${raw}”`, `${name} needs a number from 0 to 2 (default ${fallback}); got “${raw}”`))
           return null
         }
         return n
@@ -1471,8 +1553,12 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         to = parseBarBeat(p.to)
         if (from === null || to === null) {
           io.err(
-            `段落写法是 <小节>:<拍>，小节与拍都从 1 起、拍可带小数（如 27:3、50:1.5）。\n` +
-              `  收到：--from ${p.from} --to ${p.to}`,
+            tr(
+              `段落写法是 <小节>:<拍>，小节与拍都从 1 起、拍可带小数（如 27:3、50:1.5）。\n` +
+                `  收到：--from ${p.from} --to ${p.to}`,
+              `Range syntax is <bar>:<beat>; bar and beat start at 1 and the beat may be fractional (e.g. 27:3, 50:1.5).\n` +
+                `  Got: --from ${p.from} --to ${p.to}`,
+            ),
           )
           return { code: EXIT.usage }
         }
@@ -1480,11 +1566,11 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       let pass: number | null = null
       if (p.pass !== null) {
         if (!/^\d+$/.test(p.pass) || Number(p.pass) < 1) {
-          io.err(`--pass 从 1 起（第 1 遍写 1，第 2 遍写 2）；收到 “${p.pass}”`)
+          io.err(tr(`--pass 从 1 起（第 1 遍写 1，第 2 遍写 2）；收到 “${p.pass}”`, `--pass starts at 1 (first pass = 1, second = 2); got “${p.pass}”`))
           return { code: EXIT.usage }
         }
         if (from === null) {
-          io.err('--pass 只用于段落导出：要同时给 --from 与 --to')
+          io.err(tr('--pass 只用于段落导出：要同时给 --from 与 --to', '--pass only applies to range export: give --from and --to as well'))
           return { code: EXIT.usage }
         }
         // CLI 对外 1 起；内部候选遍次 0 起（与界面下拉一致）
@@ -1507,7 +1593,10 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       const aspectArg = (p.aspect ?? '9:16').trim()
       if (!(aspectArg in ASPECT_IDS)) {
         io.err(
-          `--aspect 支持 9:16（竖屏）| 1:1（方形）| 16:9（横屏）；收到 “${String(p.aspect)}”，不写则为 9:16`,
+          tr(
+            `--aspect 支持 9:16（竖屏）| 1:1（方形）| 16:9（横屏）；收到 “${String(p.aspect)}”，不写则为 9:16`,
+            `--aspect supports 9:16 (portrait) | 1:1 (square) | 16:9 (landscape); got “${String(p.aspect)}”; omit for 9:16`,
+          ),
         )
         return { code: EXIT.usage }
       }
@@ -1521,19 +1610,24 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
        * 同一条命令在别人机器上会出不同的片，那不该是命令行的语义。
        */
       const CARD_NAMES: Record<'brand' | 'paper' | 'ink' | 'minimal', string> = {
-        brand: '深空蓝',
-        paper: '纸面',
-        ink: '水墨',
-        minimal: '极简',
+        brand: tr('深空蓝', 'Deep Blue'),
+        paper: tr('纸面', 'Paper'),
+        ink: tr('水墨', 'Ink'),
+        minimal: tr('极简', 'Minimal'),
       }
       let cardStyleId: 'brand' | 'paper' | 'ink' | 'minimal' | null = null
       if (p.card !== null) {
         const cardRaw = (p.card === '' ? 'minimal' : p.card).toLowerCase()
         if (!(cardRaw in CARD_NAMES)) {
           io.err(
-            `--card 的模板支持 brand（深空蓝）| paper（纸面）| ink（水墨）| minimal（极简）；收到 “${p.card}”。\n` +
-              '  不写 --card = 不带片头片尾；只写 --card（后面不跟模板）= 极简。\n' +
-              '  自定义卡片是本机偏好，只在界面里用；命令行不接受 custom（换台机器会出不一样的片）。',
+            tr(
+              `--card 的模板支持 brand（深空蓝）| paper（纸面）| ink（水墨）| minimal（极简）；收到 “${p.card}”。\n` +
+                '  不写 --card = 不带片头片尾；只写 --card（后面不跟模板）= 极简。\n' +
+                '  自定义卡片是本机偏好，只在界面里用；命令行不接受 custom（换台机器会出不一样的片）。',
+              `--card templates: brand (Deep Blue) | paper (Paper) | ink (Ink) | minimal (Minimal); got “${p.card}”.\n` +
+                '  Omit --card for no title/end cards; bare --card (no template) means Minimal.\n' +
+                '  Custom cards are local preferences available only in the app; the CLI does not accept custom (results would differ on another machine).',
+            ),
           )
           return { code: EXIT.usage }
         }
@@ -1541,9 +1635,14 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       }
       if (io.encodeVideo === undefined) {
         io.err(
-          'MP4 需要"桌面端隐藏窗口"通道（WebCodecs 编码）；当前环境没有该能力。\n' +
-            '  请在桌面端运行：ijipu cli render -i <谱> -t mp4 -o <输出> [--from 27:3 --to 50:1 --pass 2]\n' +
-            '  或改用 -t svg（任意环境）｜-t midi（任意环境）。',
+          tr(
+            'MP4 需要"桌面端隐藏窗口"通道（WebCodecs 编码）；当前环境没有该能力。\n' +
+              '  请在桌面端运行：ijipu cli render -i <谱> -t mp4 -o <输出> [--from 27:3 --to 50:1 --pass 2]\n' +
+              '  或改用 -t svg（任意环境）｜-t midi（任意环境）。',
+            'MP4 needs the desktop hidden-window channel (WebCodecs encoding); this environment does not provide it.\n' +
+              '  Run it in the desktop app: ijipu cli render -i <score> -t mp4 -o <output> [--from 27:3 --to 50:1 --pass 2]\n' +
+              '  or use -t svg (any environment) | -t midi (any environment).',
+          ),
         )
         return { code: EXIT.render }
       }
@@ -1563,15 +1662,19 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       let syncObj: Record<string, unknown> | null = null
       if (needSidecar) {
         if (syncPath === null) {
-          io.err('--mark / --sound file|mix 需要具体 `.jps` 输入（不能从 stdin）')
+          io.err(tr('--mark / --sound file|mix 需要具体 `.jps` 输入（不能从 stdin）', '--mark / --sound file|mix need a concrete `.jps` input (not stdin)'))
           return { code: EXIT.usage }
         }
         try {
           syncText = await io.readFile(syncPath)
         } catch {
           io.err(
-            `找不到对拍文件：${syncPath}\n` +
-              '  --mark / --sound file|mix 需要 xxx.jps.sync.json；可用 --sync 指定路径。',
+            tr(
+              `找不到对拍文件：${syncPath}\n` +
+                '  --mark / --sound file|mix 需要 xxx.jps.sync.json；可用 --sync 指定路径。',
+              `Sync file not found: ${syncPath}\n` +
+                '  --mark / --sound file|mix need xxx.jps.sync.json; use --sync to point at it.',
+            ),
           )
           return { code: EXIT.noInput }
         }
@@ -1580,7 +1683,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
           if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('not object')
           syncObj = raw as Record<string, unknown>
         } catch {
-          io.err(`对拍文件不是合法 JSON：${syncPath}`)
+          io.err(tr(`对拍文件不是合法 JSON：${syncPath}`, `Sync file is not valid JSON: ${syncPath}`))
           return { code: EXIT.render }
         }
       }
@@ -1604,12 +1707,15 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
             .map((m) => (m !== null && typeof m === 'object' ? (m as { name?: unknown }).name : ''))
             .filter((n): n is string => typeof n === 'string' && n !== '')
           io.err(
-            `标记段里没有「${p.mark}」。${names.length > 0 ? `\n  现有：${names.join(' / ')}` : '\n  这份 sidecar 里没有 marks（先在试听里建标记段并保存）。'}`,
+            tr(
+              `标记段里没有「${p.mark}」。${names.length > 0 ? `\n  现有：${names.join(' / ')}` : '\n  这份 sidecar 里没有 marks（先在试听里建标记段并保存）。'}`,
+              `No mark named “${p.mark}”. ${names.length > 0 ? `\n  Available: ${names.join(' / ')}` : '\n  This sidecar has no marks (create and save a mark in playback first).'}`,
+            ),
           )
           return { code: EXIT.usage }
         }
         if (hits.length > 1) {
-          io.err(`标记段名「${p.mark}」不唯一（${hits.length} 条），请先改名；名字必须能唯一定位一段。`)
+          io.err(tr(`标记段名「${p.mark}」不唯一（${hits.length} 条），请先改名；名字必须能唯一定位一段。`, `Mark name “${p.mark}” is not unique (${hits.length} entries); rename it so the name identifies exactly one range.`))
           return { code: EXIT.usage }
         }
         const m = hits[0]
@@ -1622,15 +1728,19 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       let audioPath: string | null = null
       if (soundArg !== 'synth') {
         if (p.accomp !== null && !needSidecar) {
-          io.err('--accomp 只用于 --sound file|mix')
+          io.err(tr('--accomp 只用于 --sound file|mix', '--accomp only applies to --sound file|mix'))
           return { code: EXIT.usage }
         }
         const sidecarAudio = typeof syncObj?.audio === 'string' ? syncObj.audio.trim() : ''
         const audioRef = p.accomp ?? sidecarAudio
         if (audioRef === '') {
           io.err(
-            `--sound ${soundArg} 需要伴奏：sidecar 里没有 audio，也没有给 --accomp。\n` +
-              '  先用对拍台/相机位选一次伴奏（会写进 xxx.jps.sync.json），或显式 --accomp <音频文件>。',
+            tr(
+              `--sound ${soundArg} 需要伴奏：sidecar 里没有 audio，也没有给 --accomp。\n` +
+                '  先用对拍台/相机位选一次伴奏（会写进 xxx.jps.sync.json），或显式 --accomp <音频文件>。',
+              `--sound ${soundArg} needs an accompaniment: the sidecar has no audio and no --accomp was given.\n` +
+                '  Pick an accompaniment once in the sync desk or camera panel (it is written to xxx.jps.sync.json), or pass --accomp <audio file>.',
+            ),
           )
           return { code: EXIT.usage }
         }
@@ -1638,7 +1748,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       }
       let startId: string | null = null
       let endId: string | null = null
-      let rangeText = '整曲'
+      let rangeText = tr('整曲', 'whole score')
       if (markStartId !== null && markEndId !== null) {
         startId = markStartId
         endId = markEndId
@@ -1668,29 +1778,34 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
           const n = cand.candidates.length
           if (n <= pass) {
             io.err(
-              n === 0
-                ? '这一段找不到可放映的遍次（起止之间没有音符）'
-                : `这一段只有 ${n} 遍（没有第 ${pass + 1} 遍）；--pass 只能是 1${n > 1 ? `..${n}` : ''}`,
+              tr(
+                n === 0
+                  ? '这一段找不到可放映的遍次（起止之间没有音符）'
+                  : `这一段只有 ${n} 遍（没有第 ${pass + 1} 遍）；--pass 只能是 1${n > 1 ? `..${n}` : ''}`,
+                n === 0
+                  ? 'This range has no playable pass (no notes between start and end)'
+                  : `This range has only ${n} ${n === 1 ? 'pass' : 'passes'} (there is no pass ${pass + 1}); --pass accepts 1${n > 1 ? `..${n}` : ''}`,
+              ),
             )
             return { code: EXIT.usage }
           }
         }
       }
-      const passText = pass === null ? '' : `，第 ${pass + 1} 遍`
+      const passText = pass === null ? '' : tr(`，第 ${pass + 1} 遍`, `, pass ${pass + 1}`)
       /** adj1114：片头片尾与声音都在这一行说清 —— 用户得能从终端确认"到底出的是什么片" */
       const cardText =
-        cardStyleId === null ? '不带片头片尾' : `片头片尾：${CARD_NAMES[cardStyleId]}`
+        cardStyleId === null ? tr('不带片头片尾', 'no title/end cards') : tr(`片头片尾：${CARD_NAMES[cardStyleId]}`, `title/end cards: ${CARD_NAMES[cardStyleId]}`)
       const soundText = p.nosound
-        ? '，无声'
+        ? tr('，无声', ', silent')
         : soundArg === 'synth'
-          ? '，合成音'
+          ? tr('，合成音', ', synth')
           : soundArg === 'file'
-            ? '，伴奏'
-            : '，伴奏+合成'
+            ? tr('，伴奏', ', accompaniment')
+            : tr('，伴奏+合成', ', accompaniment + synth')
       if (!p.quiet) {
         line(
           io,
-          `正在导出视频：${rangeText}${passText}（${aspectArg}，全片长，${cardText}${soundText}）`,
+          tr(`正在导出视频：${rangeText}${passText}（${aspectArg}，全片长，${cardText}${soundText}）`, `Exporting video: ${rangeText}${passText} (${aspectArg}, full length, ${cardText}${soundText})`),
         )
       }
       try {
@@ -1716,7 +1831,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         })
         if (!p.quiet) {
           const mb = (out.bytes / (1024 * 1024)).toFixed(1)
-          line(io, `已写入 ${target}（MP4，${mb} MB${out.audio ? '，含音轨' : '，无声'}）`)
+          line(io, tr(`已写入 ${target}（MP4，${mb} MB${out.audio ? '，含音轨' : '，无声'}）`, `Wrote ${target} (MP4, ${mb} MB${out.audio ? ', with audio' : ', silent'})`))
         }
         return {
           code: EXIT.ok,
@@ -1735,7 +1850,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
           },
         }
       } catch (e) {
-        io.err(`视频导出失败：${e instanceof Error ? e.message : String(e)}`)
+        io.err(tr(`视频导出失败：${e instanceof Error ? e.message : String(e)}`, `Video export failed: ${e instanceof Error ? e.message : String(e)}`))
         return { code: EXIT.render }
       }
     }
@@ -1745,11 +1860,11 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       const bytes = eventsToMidi(seq.events, { bpm: 60, title: 'iJipu' })
       const target = p.output
       if (target === null || target === '-') {
-        io.err('MIDI 是二进制，必须用 -o 指定文件（不能用 stdout）')
+        io.err(tr('MIDI 是二进制，必须用 -o 指定文件（不能用 stdout）', 'MIDI is binary; use -o to name a file (stdout is not supported)'))
         return { code: EXIT.usage }
       }
       await io.writeFile(target, bytes)
-      if (!p.quiet) line(io, `已写入 ${target}（MIDI，${bytes.length} 字节）`)
+      if (!p.quiet) line(io, tr(`已写入 ${target}（MIDI，${bytes.length} 字节）`, `Wrote ${target} (MIDI, ${bytes.length} bytes)`))
       return { code: EXIT.ok, json: { schema: 1, type: 'midi', output: target, bytes: bytes.length } }
     }
     if (type === 'musicxml') {
@@ -1771,8 +1886,8 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       }
       await io.writeFile(target, out.xml)
       if (!p.quiet) {
-        const tail = out.issues.length > 0 ? `，${out.issues.length} 处未写入` : ''
-        line(io, `已写入 ${target}（MusicXML，${out.xml.length} 字节${tail}）`)
+        const tail = out.issues.length > 0 ? tr(`，${out.issues.length} 处未写入`, `, ${out.issues.length} items not written`) : ''
+        line(io, tr(`已写入 ${target}（MusicXML，${out.xml.length} 字节${tail}）`, `Wrote ${target} (MusicXML, ${out.xml.length} bytes${tail})`))
       }
       return {
         code: EXIT.ok,
@@ -1780,7 +1895,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       }
     }
     if (type !== 'svg' && type !== 'text' && type !== 'png' && type !== 'jpg' && type !== 'pdf' && type !== 'mp4') {
-      io.err(`render 的 -t 支持 svg | midi | musicxml | png | jpg | pdf | mp4（收到 “${type}”；wav 请用 play -t wav）`)
+      io.err(tr(`render 的 -t 支持 svg | midi | musicxml | png | jpg | pdf | mp4（收到 “${type}”；wav 请用 play -t wav）`, `render -t supports svg | midi | musicxml | png | jpg | pdf | mp4 (got “${type}”; for wav use play -t wav)`))
       return { code: EXIT.usage }
     }
     if (type === 'png' || type === 'jpg' || type === 'pdf') {
@@ -1791,8 +1906,12 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
        */
       if (io.rasterize === undefined) {
         io.err(
-          `-t ${type} 需要"隐藏窗口渲染"通道（桌面端 exe 内置）；当前环境没有该能力。\n` +
-            `  可用：-t svg（矢量，任意环境）｜-t musicxml（乐谱交换，任意环境）｜或改用桌面端：ijipu cli render -i <谱> -t ${type} -o <输出>`,
+          tr(
+            `-t ${type} 需要"隐藏窗口渲染"通道（桌面端 exe 内置）；当前环境没有该能力。\n` +
+              `  可用：-t svg（矢量，任意环境）｜-t musicxml（乐谱交换，任意环境）｜或改用桌面端：ijipu cli render -i <谱> -t ${type} -o <输出>`,
+            `-t ${type} needs the hidden-window rendering channel (built into the desktop exe); this environment does not provide it.\n` +
+              `  Available: -t svg (vector, any environment) | -t musicxml (score interchange, any environment) | or use the desktop app: ijipu cli render -i <score> -t ${type} -o <output>`,
+          ),
         )
         return { code: EXIT.render }
       }
@@ -1812,7 +1931,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         title: typeof title === 'string' ? title : 'iJipu',
       })
       if (p.output === null || p.output === '-') {
-        io.err(`${type.toUpperCase()} 是二进制，必须用 -o 指定文件（不能用 stdout）`)
+        io.err(tr(`${type.toUpperCase()} 是二进制，必须用 -o 指定文件（不能用 stdout）`, `${type.toUpperCase()} is binary; use -o to name a file (stdout is not supported)`))
         return { code: EXIT.usage }
       }
       const base = p.output.replace(new RegExp(`\\.${type}$`, 'i'), '')
@@ -1822,7 +1941,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         await io.writeFile(path, files[i])
         made.push(path)
       }
-      if (!p.quiet) line(io, `已写入 ${made.join('、')}`)
+      if (!p.quiet) line(io, tr(`已写入 ${made.join('、')}`, `Wrote ${made.join(', ')}`))
       return { code: EXIT.ok, json: { schema: 1, type, pages: files.length, outputs: made } }
     }
     const layout = layoutScore(parsed, cfg)
@@ -1844,7 +1963,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       await io.writeFile(path, svgs[i])
       made.push(path)
     }
-    if (!p.quiet) line(io, `已写入 ${made.join('、')}`)
+    if (!p.quiet) line(io, tr(`已写入 ${made.join('、')}`, `Wrote ${made.join(', ')}`))
     return { code: EXIT.ok, json: { schema: 1, type: 'svg', pages: svgs.length, outputs: made, crop } }
   }
 
@@ -1862,7 +1981,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
   if (p.command === 'batch') {
     const inDir = p.inputs[0]
     if (inDir === undefined || inDir === '-') {
-      io.err('batch 需要 --in <目录>（stdin 不适用）')
+      io.err(tr('batch 需要 --in <目录>（stdin 不适用）', 'batch needs --in <dir> (stdin is not supported)'))
       return { code: EXIT.usage }
     }
     /** 任务名归一：同义词都收进来，免得用户为"fmt 还是 format"试两次 */
@@ -1883,7 +2002,10 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     const badTasks = tasks.filter((t) => normTask(t) === null)
     if (tasks.length === 0 || badTasks.length > 0) {
       io.err(
-        `batch 的 -t 支持 lint | svg | midi | musicxml | fmt（可逗号组合，如 -t lint,fmt,svg）；收到 “${badTasks.join(' ') || String(p.type ?? '')}”`,
+        tr(
+          `batch 的 -t 支持 lint | svg | midi | musicxml | fmt（可逗号组合，如 -t lint,fmt,svg）；收到 “${badTasks.join(' ') || String(p.type ?? '')}”`,
+          `batch -t supports lint | svg | midi | musicxml | fmt (comma-separated, e.g. -t lint,fmt,svg); got “${badTasks.join(' ') || String(p.type ?? '')}”`,
+        ),
       )
       return { code: EXIT.usage }
     }
@@ -1904,16 +2026,22 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
      * `-o` 与 `--in-place` 同时给是**歧义**（一个说另存、一个说就地）⇒ 报用法错误，不猜。
      */
     if (hasOutDir && p.inPlace) {
-      io.err('-o 与 --in-place 不能同时给：-o 是"另存到那个目录"，--in-place 是"原地覆盖源文件"')
+      io.err(tr('-o 与 --in-place 不能同时给：-o 是"另存到那个目录"，--in-place 是"原地覆盖源文件"', '-o and --in-place cannot be combined: -o saves to that directory, --in-place overwrites the source files'))
       return { code: EXIT.usage }
     }
     const inPlaceOut = !hasOutDir
     if (writesFiles && inPlaceOut && kinds.includes('fmt') && !p.inPlace) {
       io.err(
-        'batch 不写 -o 时产物就地输出；而 `-t fmt` 就地就是原地覆盖源文件 ⇒ 要显式确认：\n' +
-          '  · 确实要覆盖源文件：ijipu cli batch --in <目录> -t fmt --in-place\n' +
-          '  · 想另存一份：      ijipu cli batch --in <目录> -t fmt -o <输出目录>\n' +
-          '  · 只想先看看：      ijipu cli batch --in <目录> -t lint',
+        tr(
+          'batch 不写 -o 时产物就地输出；而 `-t fmt` 就地就是原地覆盖源文件 ⇒ 要显式确认：\n' +
+            '  · 确实要覆盖源文件：ijipu cli batch --in <目录> -t fmt --in-place\n' +
+            '  · 想另存一份：      ijipu cli batch --in <目录> -t fmt -o <输出目录>\n' +
+            '  · 只想先看看：      ijipu cli batch --in <目录> -t lint',
+          'Without -o, batch writes outputs next to the source files; `-t fmt` in place would overwrite them ⇒ confirm explicitly:\n' +
+            '  · overwrite the source files: ijipu cli batch --in <dir> -t fmt --in-place\n' +
+            '  · save a copy instead:        ijipu cli batch --in <dir> -t fmt -o <output dir>\n' +
+            '  · just check first:           ijipu cli batch --in <dir> -t lint',
+        ),
       )
       return { code: EXIT.usage }
     }
@@ -1921,11 +2049,11 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     try {
       expanded = await expandInputs(inDir, io, p.recursive, p.filter)
     } catch (e) {
-      io.err(`读目录失败：${String(e)}`)
+      io.err(tr(`读目录失败：${String(e)}`, `Failed to read directory: ${String(e)}`))
       return { code: EXIT.noInput }
     }
     if (!expanded.isDir) {
-      io.err(`batch 需要 --in <目录>（“${inDir}” 不是目录；单文件请用 lint / format / render）`)
+      io.err(tr(`batch 需要 --in <目录>（“${inDir}” 不是目录；单文件请用 lint / format / render）`, `batch needs --in <dir> (“${inDir}” is not a directory; for a single file use lint / format / render)`))
       return { code: EXIT.usage }
     }
     const files = expanded.files
@@ -1955,7 +2083,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         const src = await io.readFile(file)
         const { errors } = splitParseIssues(parseJps(src))
         if (errors.length > 0) {
-          failed.push(`${file}（${errors.length} 个语法错误）`)
+          failed.push(tr(`${file}（${errors.length} 个语法错误）`, `${file} (${errors.length} syntax errors)`))
           if (kinds.includes('lint')) {
             lintRows.push({
               input: file,
@@ -1994,7 +2122,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         }
         okCount += 1
       } catch (e) {
-        failed.push(`${file}（${String(e)}）`)
+        failed.push(tr(`${file}（${String(e)}）`, `${file} (${String(e)})`))
       }
     }
     const lintErrors = lintRows.reduce((n, r) => n + r.errors.length, 0)
@@ -2024,14 +2152,18 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       const whereText = !writesFiles
         ? ''
         : hasOutDir
-          ? `，输出到 ${outDir}`
+          ? tr(`，输出到 ${outDir}`, `, output to ${outDir}`)
           : fmtInPlace
-            ? '，fmt 任务原地覆盖源文件'
-            : '，输出与源文件同目录'
+            ? tr('，fmt 任务原地覆盖源文件', ', fmt overwrites the source files in place')
+            : tr('，输出与源文件同目录', ', output next to the source files')
       line(
         io,
-        `批处理完成：成功 ${okCount} 个、失败 ${failed.length} 个（任务 ${kinds.join(',')}；` +
-          `输入 ${files.length} 个文件${whereText}）`,
+        tr(
+          `批处理完成：成功 ${okCount} 个、失败 ${failed.length} 个（任务 ${kinds.join(',')}；` +
+            `输入 ${files.length} 个文件${whereText}）`,
+          `Batch complete: ${okCount} succeeded, ${failed.length} failed (tasks ${kinds.join(',')}; ` +
+            `${files.length} input files${whereText})`,
+        ),
       )
       if (kinds.includes('lint') && !gh && !p.quiet) {
         for (const r of lintRows) {
@@ -2060,17 +2192,20 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     try {
       expanded = await expandInputs(p.inputs[0], io, p.recursive, p.filter)
     } catch (e) {
-      io.err(`读目录失败：${String(e)}`)
+      io.err(tr(`读目录失败：${String(e)}`, `Failed to read directory: ${String(e)}`))
       return { code: EXIT.noInput }
     }
     if (expanded.isDir) {
       if (p.watch) {
-        io.err('--watch 只支持单个文件（要对整个目录做即时检查，请用脚本循环逐文件调用）')
+        io.err(tr('--watch 只支持单个文件（要对整个目录做即时检查，请用脚本循环逐文件调用）', '--watch only supports a single file (for live checks over a whole directory, loop over files in a script)'))
         return { code: EXIT.usage }
       }
       if (expanded.files.length === 0) {
         io.err(
-          `目录里没有 .jps：${p.inputs[0]}${p.recursive ? '' : '（子目录里的谱要加 -r 才会被扫到）'}`,
+          tr(
+            `目录里没有 .jps：${p.inputs[0]}${p.recursive ? '' : '（子目录里的谱要加 -r 才会被扫到）'}`,
+            `No .jps files in directory: ${p.inputs[0]}${p.recursive ? '' : ' (add -r to include scores in subdirectories)'}`,
+          ),
         )
         return { code: EXIT.noInput }
       }
@@ -2089,7 +2224,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         try {
           src = await io.readFile(file)
         } catch (e) {
-          io.err(`读文件失败：${file}：${String(e)}`)
+          io.err(tr(`读文件失败：${file}：${String(e)}`, `Failed to read file: ${file}: ${String(e)}`))
           return { code: EXIT.noInput }
         }
         const { errors, warnings } = splitParseIssues(parseJps(src))
@@ -2119,8 +2254,12 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         const badCount = rows.filter((r) => !r.ok).length
         line(
           io,
-          `检查 ${rows.length} 个文件：${rows.length - badCount} 个通过、${badCount} 个有错` +
-            `（错误 ${errCount} 个、告警 ${warnCount} 个）`,
+          tr(
+            `检查 ${rows.length} 个文件：${rows.length - badCount} 个通过、${badCount} 个有错` +
+              `（错误 ${errCount} 个、告警 ${warnCount} 个）`,
+            `Checked ${rows.length} files: ${rows.length - badCount} passed, ${badCount} with errors ` +
+              `(${errCount} errors, ${warnCount} warnings)`,
+          ),
         )
       }
       return { code: errCount === 0 ? EXIT.ok : EXIT.syntax, json: payload }
@@ -2135,7 +2274,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     source = r.text
     fromStdin = r.fromStdin
   } catch (e) {
-    io.err(`读输入失败：${String(e)}`)
+    io.err(tr(`读输入失败：${String(e)}`, `Failed to read input: ${String(e)}`))
     return { code: EXIT.noInput }
   }
   /** 输入是否是"真的给了"（用于 format 的默认行为判断） */
@@ -2164,11 +2303,11 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       return { code: EXIT.ok, json: info }
     }
     if (!p.quiet) {
-      line(io, `文件：${info.input}`)
-      if (info.title !== null) line(io, `标题：${info.title}`)
-      if (info.key !== null) line(io, `调号：${info.key}`)
-      line(io, `源码行：${info.lines}｜曲词分组：${info.groups}｜字符：${info.bytes}`)
-      line(io, `问题：错误 ${info.errors} 个、告警 ${info.warnings} 个`)
+      line(io, tr(`文件：${info.input}`, `File: ${info.input}`))
+      if (info.title !== null) line(io, tr(`标题：${info.title}`, `Title: ${info.title}`))
+      if (info.key !== null) line(io, tr(`调号：${info.key}`, `Key: ${info.key}`))
+      line(io, tr(`源码行：${info.lines}｜曲词分组：${info.groups}｜字符：${info.bytes}`, `Source lines: ${info.lines} | groups: ${info.groups} | characters: ${info.bytes}`))
+      line(io, tr(`问题：错误 ${info.errors} 个、告警 ${info.warnings} 个`, `Issues: ${info.errors} errors, ${info.warnings} warnings`))
     }
     return { code: EXIT.ok, json: info }
   }
@@ -2187,18 +2326,18 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
        * 能力由宿主注入；没有该能力就明确报错 ✓。**永不静默不监视** ✗。
        */
       if (io.watchFile === undefined) {
-        io.err('--watch 需要宿主的文件监视能力（node 入口提供；独立环境不可用）')
+        io.err(tr('--watch 需要宿主的文件监视能力（node 入口提供；独立环境不可用）', '--watch needs the host file-watching capability (provided by the Node entry; unavailable in standalone environments)'))
         return { code: EXIT.usage }
       }
       if (fromStdin) {
-        io.err('--watch 不能用于 stdin（要监视具体文件）')
+        io.err(tr('--watch 不能用于 stdin（要监视具体文件）', '--watch cannot be used with stdin (it must watch a real file)'))
         return { code: EXIT.usage }
       }
       const target = String(p.inputs[0])
       let first = true
       const pass = (): void => {
         const r = runOnce()
-        line(io, `${first ? '首次' : '变更后'}检查：错误 ${r.errors.length} 个、告警 ${r.warnings.length} 个${r.ok ? ' ✓' : ''}`)
+        line(io, tr(`${first ? '首次' : '变更后'}检查：错误 ${r.errors.length} 个、告警 ${r.warnings.length} 个${r.ok ? ' ✓' : ''}`, `${first ? 'First' : 'After change'} check: ${r.errors.length} errors, ${r.warnings.length} warnings${r.ok ? ' ✓' : ''}`))
         for (const e of r.errors.slice(0, 5)) line(io, issueLine(e as { line?: number; message?: string; text?: string }, false, target))
         first = false
       }
@@ -2212,7 +2351,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
               source = t
               pass()
             })
-            .catch((e) => io.err(`读文件失败：${String(e)}`))
+            .catch((e) => io.err(tr(`读文件失败：${String(e)}`, `Failed to read file: ${String(e)}`)))
         })
         // 宿主没给 stop（异常情况）⇒ 立刻结束，不留悬挂 Promise ✓
         if (stop === undefined) resolve()
@@ -2237,7 +2376,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       //   stdin 时 `file` 就是 `(stdin)`（见上面 `fileLabelOf`）
       for (const e of errors) line(io, issueLine(e as { line?: number; message?: string; text?: string }, gh, file))
       for (const w of warnings) line(io, issueLine(w as { line?: number; message?: string; text?: string }, gh, file))
-      if (errors.length === 0 && warnings.length === 0) line(io, '没有发现问题 ✓')
+      if (errors.length === 0 && warnings.length === 0) line(io, tr('没有发现问题 ✓', 'No problems found ✓'))
     }
     return { code: errors.length === 0 ? EXIT.ok : EXIT.syntax, json: payload }
   }
@@ -2250,7 +2389,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
    * 现在三处**同一口径**：一个说"另存"、一个说"就地"，说不清就报用法错误，不猜。
    */
   if (p.inPlace && p.output !== null && p.output !== '-') {
-    io.err('-o 与 --in-place 不能同时给：-o 是"另存到那个文件"，--in-place 是"原地覆盖源文件"')
+    io.err(tr('-o 与 --in-place 不能同时给：-o 是"另存到那个文件"，--in-place 是"原地覆盖源文件"', '-o and --in-place cannot be combined: -o saves to that file, --in-place overwrites the source file'))
     return { code: EXIT.usage }
   }
   const fixed = formatJps(source)
@@ -2260,7 +2399,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
      * ⚠ `--check` 是**只读保证**：即使同时给了 `--in-place` 也**一个字节都不写**
      * （用户要"先看合不合规"，那就不能顺手改文件）。这条有闸门钉着（`cli-assert` `adj964`）。
      */
-    if (!p.quiet) line(io, changed ? '需要格式化 ✗' : '已符合规范 ✓')
+    if (!p.quiet) line(io, changed ? tr('需要格式化 ✗', 'Needs formatting ✗') : tr('已符合规范 ✓', 'Already compliant ✓'))
     return { code: changed ? EXIT.syntax : EXIT.ok, json: { schema: 1, changed } }
   }
   if (p.diff) {
@@ -2278,14 +2417,14 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
   }
   if (p.inPlace) {
     if (fromStdin || !inputGiven || p.inputs[0] === '-') {
-      io.err('--in-place 需要文件输入（不能对 stdin 原地写）')
+      io.err(tr('--in-place 需要文件输入（不能对 stdin 原地写）', '--in-place needs a file input (cannot write stdin in place)'))
       return { code: EXIT.usage }
     }
     if (changed) await io.writeFile(String(p.inputs[0]), fixed)
-    if (!p.quiet) line(io, changed ? `已原地格式化：${p.inputs[0]}` : '已符合规范，未改动 ✓')
+    if (!p.quiet) line(io, changed ? tr(`已原地格式化：${p.inputs[0]}`, `Formatted in place: ${p.inputs[0]}`) : tr('已符合规范，未改动 ✓', 'Already compliant; nothing changed ✓'))
     return { code: EXIT.ok, json: { schema: 1, changed } }
   }
   const target = await writeOutput(p.output, fixed, io)
-  if (!p.quiet && target !== '(stdout)') line(io, `已写入 ${target}${changed ? '' : '（内容未变）'}`)
+  if (!p.quiet && target !== '(stdout)') line(io, tr(`已写入 ${target}${changed ? '' : '（内容未变）'}`, `Wrote ${target}${changed ? '' : ' (content unchanged)'}`))
   return { code: EXIT.ok, json: { schema: 1, changed, output: target } }
 }

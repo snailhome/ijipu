@@ -324,3 +324,15 @@ export function refreshJpsBlock(block: HTMLElement): void {
 export function previewJpsBlock(block: HTMLElement): void {
   showTab(block, 'preview')
 }
+
+/**
+ * adj1338：只重写页签文字（`预览` / `源码`）。
+ *
+ * 官网首页与文档页的块是**先挂上、后装 i18n 目录**的（目录是异步 import，不能挡住按钮出现），
+ * 所以语言就绪后再刷一遍页签文字；文案与 `help/markdown.ts` 生成时用的是同一对键。
+ */
+export function relabelJpsTabs(root: ParentNode = document): void {
+  root.querySelectorAll<HTMLElement>('[data-jps-tab]').forEach((b) => {
+    b.textContent = b.dataset.jpsTab === 'code' ? tt('源码') : tt('预览')
+  })
+}

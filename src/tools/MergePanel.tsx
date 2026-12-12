@@ -14,12 +14,14 @@ import { FileRow, Notice, ProgressBar } from './ui'
 const M = toolsCopy.merge
 
 /** 码率下拉：`'source'` = 跟随源文件（整包搬时它不起作用，因为压根不重编） */
-const BITRATES: { value: string; label: string }[] = [
-  { value: 'source', label: M.bitrateSource },
-  { value: '96000', label: '96 kbps' },
-  { value: '128000', label: '128 kbps' },
-  { value: '192000', label: '192 kbps' },
-]
+function bitrateOptions(): { value: string; label: string }[] {
+  return [
+    { value: 'source', label: M.bitrateSource },
+    { value: '96000', label: '96 kbps' },
+    { value: '128000', label: '128 kbps' },
+    { value: '192000', label: '192 kbps' },
+  ]
+}
 
 export function MergePanel() {
   const cap = probeCapability()
@@ -76,7 +78,7 @@ export function MergePanel() {
       <div className="t-row">
         <span className="t-row-label">{M.bitrate}</span>
         <select className="t-select" value={bitrate} disabled={busy} onChange={(e) => setBitrate(e.target.value)}>
-          {BITRATES.map((b) => (
+          {bitrateOptions().map((b) => (
             <option key={b.value} value={b.value}>
               {b.label}
             </option>

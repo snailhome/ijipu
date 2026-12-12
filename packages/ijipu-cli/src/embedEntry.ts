@@ -19,6 +19,8 @@
  *   `src-tauri/src/cli_embed.rs` 用 `include_bytes!` 把它编进 `ijipu.exe`。
  */
 import { runCli, type CliIo, type CliResult } from './cli'
+// adj1339：这里几条异常会原样打到用户面前（宿主按"内部错误"打印），同样随语言二选一
+import { tr } from './cliI18n'
 
 /**
  * 宿主（Rust）注入的能力。**全部同步**：本进程就是一个短命 CLI，没有并发可图 ✓。
@@ -208,7 +210,7 @@ function ioOf(host: EmbedHost): CliIo {
             async writePath(value) {
               const r = cliPath.writePath(value)
               // 宿主用 `{ok:false,error}` 回失败原因 ⇒ 在这里变成异常，由 `envPath.ts` 统一收成 `{kind:'io'}`
-              if (!r.ok) throw new Error(r.error ?? '写注册表失败（宿主没有给出原因）')
+              if (!r.ok) throw new Error(r.error ?? tr('写注册表失败（宿主没有给出原因）', 'Failed to write the registry (host gave no reason)'))
             },
             async readAppPaths() {
               return cliPath.readAppPaths()
@@ -239,9 +241,9 @@ function ioOf(host: EmbedHost): CliIo {
             try {
               parsed = JSON.parse(video.export(JSON.stringify(req))) as typeof parsed
             } catch {
-              throw new Error('视频宿主返回的不是合法 JSON（接线异常）')
+              throw new Error(tr('视频宿主返回的不是合法 JSON（接线异常）', 'The video host returned invalid JSON (wiring error)'))
             }
-            if (parsed.ok !== true) throw new Error(parsed.error ?? '视频导出失败（宿主没有给出原因）')
+            if (parsed.ok !== true) throw new Error(parsed.error ?? tr('视频导出失败（宿主没有给出原因）', 'Video export failed (host gave no reason)'))
             return {
               bytes: typeof parsed.bytes === 'number' ? parsed.bytes : 0,
               audio: parsed.audio === true,
@@ -273,7 +275,7 @@ function main(): void {
   const state: EmbedState = { done: false, code: 70, error: null }
   g.__ijipuCliState = state
   if (host === undefined) {
-    state.error = '宿主没有注入 __ijipuHost（内嵌 CLI 接线缺失）'
+    state.error = tr('宿主没有注入 __ijipuHost（内嵌 CLI 接线缺失）', 'The host did not inject __ijipuHost (embedded CLI wiring missing)')
     state.done = true
     return
   }

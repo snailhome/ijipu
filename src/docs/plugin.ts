@@ -1,5 +1,5 @@
 /**
- * docs/plugin.ts — `/plugin/`（插件手册）入口（adj905x，用户要求）
+ * docs/plugin.ts — `/plugin/`（插件手册）入口（adj905x / adj1337）
  *
  * 与 `/manual/`、`/syntax/` **同一套骨架与渲染器**；只 import 插件手册那一份 md
  * （`docs/PLUGIN-GUIDE.md`）——三份文档各自 import 各自的 md，避免互相白下几十 KB。
@@ -10,14 +10,11 @@
  * 两者若冲突，以插件仓库为准（本页开头已写明这一点）。
  */
 import pluginMd from '../../docs/PLUGIN-GUIDE.md?raw'
+import pluginMdEn from '../../docs/en/PLUGIN-GUIDE.en.md?raw'
 import { renderDoc } from './render'
-import { initLocale, t } from '../i18n'
 
-// 文档页是独立入口：先初始化语言（会异步装载英文目录），再渲染，否则标题/正文目录会停在中文
-void initLocale().then(() => {
-  renderDoc({
-    kind: 'plugin',
-    title: t('插件手册'),
-    md: pluginMd,
-  })
+renderDoc({
+  kind: 'plugin',
+  title: { 'zh-CN': '插件手册', en: 'Obsidian plugin guide' },
+  md: { 'zh-CN': pluginMd, en: pluginMdEn },
 })

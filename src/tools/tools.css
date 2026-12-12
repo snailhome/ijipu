@@ -101,12 +101,50 @@ body {
   color: var(--t-fg);
 }
 
+/* adj1338/adj1341：工具页语言与主题按钮，与官网顶栏同一套"胶囊"外观 */
+.t-lang,
+.t-icon {
+  padding: 3px 10px;
+  border: 1px solid var(--t-line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--t-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.t-icon {
+  padding: 3px 8px;
+  line-height: 1.2;
+}
+
+.t-lang:hover,
+.t-icon:hover {
+  border-color: var(--t-accent);
+  color: var(--t-fg);
+}
+
 .t-badge {
   padding: 2px 8px;
   border: 1px solid var(--t-line);
   border-radius: 999px;
   color: var(--t-muted);
   font-size: 12px;
+}
+
+/* adj1341：顶栏最右的「打开应用」，与官网首页的 `.btn-primary` 同一位置、同一观感 */
+.t-open-app {
+  padding: 5px 14px;
+  border-radius: 8px;
+  background: var(--t-accent);
+  color: var(--t-bg);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.t-open-app:hover {
+  filter: brightness(1.06);
 }
 
 .t-intro {

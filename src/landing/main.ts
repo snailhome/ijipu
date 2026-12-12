@@ -13,8 +13,14 @@
  *     ⑥ adj930：等 CSS / 字体就绪后揭示**首屏启动层**（消灭"先出没格式的文字再闪一下"）。
  *   首页**没有**引入 React 或引擎，JS 体积保持在一个很小的量级。
  */
-import { injectSiteColors, currentSiteMode, saveSiteMode, type SiteMode } from '../brand/siteVars'
+import { SITE_THEME_KEY, injectSiteColors, currentSiteMode, saveSiteMode, type SiteMode } from '../brand/siteVars'
 import { fillExternalLinks } from '../brand/siteLinks'
+// adj1337（用户 2026-12-12 要求）：「官网首页与各帮助文档也做双语，右上角切换」
+// 首页正文是静态中文（SEO/首屏），英文靠字典替换 ⇒ `LANDING_EN` + `applyLandingLocale`
+import { applyLandingLocale } from './landingI18n'
+import { initLocale, setLocale } from '../i18n'
+import { mountSiteLangSwitch } from '../brand/siteLangSwitch'
+import { SITE_LOCALE_KEY, currentSiteLocale, subscribeSiteLocale, type SiteLocale } from '../brand/siteLocale'
 // adj930（用户要求「先显示背景 + 一个转圈，等资源加载完再显示正文」）：
 // 接管的时机与兜底见该文件头说明 —— 它等外链样式表 + 字体就绪后**只淡出透明度**再移除。
 import { revealSiteBoot } from '../brand/siteBoot'
@@ -23,6 +29,7 @@ import { LATEST_ADJ } from '../brand/adj'
 import './landing.css'
 // adj877：首页「自己改一段试试」区块（引擎按需加载，见该文件头说明）
 import { mountPlayground } from './playground'
+import { relabelJpsTabs } from '../help/jpsPreview'
 
 /**
  * 首页自己的存储键前缀。
@@ -152,6 +159,25 @@ function applyShots(mode: SiteMode): void {
  * 这里只做"点一下切过去 + 记住"。
  * 初始模式由 `<head>` 里那段内联脚本定好（防闪烁），这里读它并注入完整配色。
  */
+/**
+ * adj1341（用户 2026-12-12 要求「首页下挂的工具的颜色主题和中英文应同步」）：
+ * 在**另一个标签页**（音视频工具页 / 另一个首页）改了主题或语言时，这一页跟着变。
+ *
+ * 主题：同一份 `ijipu.site.theme` ⇒ 收到 storage 事件就地重刷配色与插图（不重载，滚动位置不丢）。
+ * 语言：目录、页签、正文都要换一套，就地改容易漏 ⇒ 直接重载（与点语言按钮后的路径一致）。
+ */
+function bindExternalSync(): void {
+  window.addEventListener('storage', (e: StorageEvent) => {
+    if (e.key === SITE_THEME_KEY) {
+      const next: SiteMode = e.newValue === 'light' ? 'light' : 'dark'
+      injectSiteColors(next)
+      applyShots(next)
+    } else if (e.key === SITE_LOCALE_KEY) {
+      location.reload()
+    }
+  })
+}
+
 function bindThemeToggle(): void {
   const btn = document.getElementById('theme-toggle')
   if (!btn) return
@@ -231,7 +257,20 @@ revealSiteBoot()
 injectSiteColors(currentSiteMode())
 // adj881：插图也要与主题一致（首屏就得对，不能等用户点一下才换）
 applyShots(currentSiteMode())
+// adj1337：语言开关 + 按当前语言把正文/属性换成英文（中文时是空操作）
+mountSiteLangSwitch()
+const paintLang = (locale: SiteLocale) => applyLandingLocale(locale)
+paintLang(currentSiteLocale())
+subscribeSiteLocale(paintLang)
+// adj1338：示例谱块（`jps-block`）的「预览 / 源码」等组件文字走应用 i18n 的 `t()`，
+// 首页没有 React 入口 ⇒ 先同步挂 playground（按钮必须立刻可用），再把 i18n 的语言对齐站点语言，
+// 然后只重写页签文字（异步装载目录不能挡住示例按钮的出现）
+mountPlayground()
+void initLocale()
+  .then(() => setLocale(currentSiteLocale() === 'en' ? 'en' : 'zh-CN'))
+  .then(() => relabelJpsTabs())
 bindThemeToggle()
+bindExternalSync()
 fillExternalLinks()
 fillVersion()
 fillAdj()
@@ -239,5 +278,4 @@ bindTopbar()
 bindBurger()
 bindDonate()
 bindReturningTip()
-mountPlayground()
 void fillVisitPV()

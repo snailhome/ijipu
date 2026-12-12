@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 /**
  * tools/copy.ts — `/tools/` 音视频工具的全部用户文案（adj1316）
  *
@@ -13,6 +14,8 @@ export const toolsCopy = {
   docs: '文档',
   intro: '三个页签各管一件事，都在你自己的浏览器里算：文件不经过任何服务器，关掉页面就没了。',
   localBadge: '全部本机处理 · 不上传',
+  themeToLight: '切换到浅色主题',
+  themeToDark: '切换到深色主题',
 
   tabs: {
     merge: '音视频合并',
@@ -49,7 +52,7 @@ export const toolsCopy = {
     run: '生成带音频的视频',
     running: '生成中…',
     needVideo: '先选一个视频文件',
-    done: (name: string) => `已保存：${name}`,
+    done: (name: string) => t('已保存：{name}', { name }),
     suffixReplace: '-替换音频',
     suffixMix: '-混音',
   },
@@ -70,7 +73,7 @@ export const toolsCopy = {
     noAudioTrack: '这个文件里没有音频轨',
     suffixVideo: '-无声',
     suffixAudio: '-音频',
-    done: (name: string) => `已保存：${name}`,
+    done: (name: string) => t('已保存：{name}', { name }),
   },
 
   clip: {
@@ -82,7 +85,7 @@ export const toolsCopy = {
     pick: '选择音频…（也可以选视频，取它的声音）',
     needFile: '先选一个音频文件',
     loading: '正在读取音频…',
-    loaded: (dur: string, rate: string) => `已载入：${dur}，${rate}`,
+    loaded: (dur: string, rate: string) => t('已载入：{dur}，{rate}', { dur, rate }),
     play: '播放',
     pause: '暂停',
     playSel: '播放选区',
@@ -91,7 +94,7 @@ export const toolsCopy = {
     /** 直接用当前选区导出时，文件名里带上这个称呼 */
     selLabel: '选区',
     noSelection: '还没有选区：在波形上按住拖一下',
-    selRange: (a: string, b: string, d: string) => `${a} → ${b}（${d}）`,
+    selRange: (a: string, b: string, d: string) => t('{a} → {b}（{d}）', { a, b, d }),
     nudgeStart: '起点',
     nudgeEnd: '终点',
     /** adj1317：起止点可以各自独立落在播放头上，不必先拖选区 */
@@ -105,7 +108,7 @@ export const toolsCopy = {
     noMarks: '还没有标记段。定好起点和终点后，点「把选区加成一段」。',
     markName: '段名',
     /** 新加的标记段默认名（用户只改名字，不用每次手打） */
-    defaultMark: (n: number) => `段 ${n}`,
+    defaultMark: (n: number) => t('段 {n}', { n }),
     loop: '循环选区',
     /** adj1318：整套播放/试听口径从爱出片对拍台搬过来，复听是它自带的那一个 */
     audition: '复听（前 3 秒 / 后 5 秒）',
@@ -130,15 +133,15 @@ export const toolsCopy = {
     formatWav: 'WAV（无损，体积大）',
     formatMp3: 'MP3（128 kbps，体积小）',
     encoding: '正在编码…',
-    saved: (name: string) => `已保存：${name}`,
-    packed: (n: number, name: string) => `已保存 ${n} 段：${name}`,
+    saved: (name: string) => t('已保存：{name}', { name }),
+    packed: (n: number, name: string) => t('已保存 {n} 段：{name}', { n, name }),
     emptyMarks: '还没有标记段可导',
     noSel: '先把起点和终点定下来：拖一下波形，或用上面两个「＝播放头」按钮各点一次',
     tooShort: '选区太短了（至少 10 毫秒）',
   },
 
   common: {
-    failed: (msg: string) => `失败：${msg}`,
+    failed: (msg: string) => t('失败：{msg}', { msg }),
     cancel: '取消',
     saving: '正在保存…',
     privacy: '文件只在这台设备的浏览器里读写，不会上传。',

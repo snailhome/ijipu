@@ -15,6 +15,7 @@ import gm from './gm'
 import pad from './pad'
 import settings from './settings'
 import toasts from './toasts'
+import tools from './tools'
 
 const en: Catalog = {
   ...common,
@@ -26,6 +27,7 @@ const en: Catalog = {
   ...fonts,
   ...engineText,
   ...toasts,
+  ...tools,
 }
 
 export default en

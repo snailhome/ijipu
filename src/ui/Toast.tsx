@@ -15,6 +15,7 @@
  */
 import { useEffect } from 'react'
 import { useUiStore } from '../store/uiStore'
+import { t } from '../i18n'
 
 export function Toast() {
   const notice = useUiStore((s) => s.notice)
@@ -40,7 +41,9 @@ export function Toast() {
         : []
   return (
     <div className={`toast toast-${notice.kind}${actions.length > 0 ? ' toast-has-action' : ''}`}>
-      <span className="toast-text">{notice.text}</span>
+      {/* adj1336：提示文案在这里**再查一次目录**——启动早期（英文目录还没装载完）弹的提示
+          会把中文原句存进 store；渲染时 t() 一次，已是英文/已带变量的句子原样返回，不受影响。 */}
+      <span className="toast-text">{t(notice.text)}</span>
       {actions.map((action) => (
         <button
           key={action.label}
