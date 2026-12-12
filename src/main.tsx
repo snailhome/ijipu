@@ -36,6 +36,7 @@ import { installAppHeight } from './pwa/appHeight'
 // adj954：运行环境判定收敛到 `brand/env.ts` 唯一出处 —— 本文件原先自己写了两份
 //（`isTauriDesktop` / `isEmbeddedFrame`），与 brand、playback、preview 里那几份是同一个判据。
 import { isHostFrame, isTauriShell } from './brand/env'
+import { applyIncomingHandoff } from './brand/siteHandoff'
 import { t as tt } from './i18n'
 
 // adj404：应用高度跟随可视视口——软键盘弹出时（浏览器/PWA/自建外壳）编辑区自动让位，
@@ -171,7 +172,18 @@ void (async () => {
    * 必须在 prefs / 嵌入版存储接管 `localStorage` **之后**、App 之前：
    * 这样才能读到 `ijipu.locale`（桌面在 settings.json、嵌入版在插件 data.json），
    * 英文时在这里就把语言包装好，首屏不闪中文后变英文。
+   *
+   * adj1344：网页版从乐谱库（`ijipu-sl.pages.dev`）经 `/app/` 跳进来时，地址上带着
+   * `?lang=&theme=`（两个站是不同的源，localStorage 不互通）——先落地再初始化语言。
    */
+  // 从乐谱库带进来的深浅色也落到**应用自己**的主题上（站点键与应用主题键是两套）
+  {
+    const handoff = applyIncomingHandoff()
+    if (handoff.mode) {
+      const { useUiStore } = await import('./store/uiStore')
+      useUiStore.getState().setThemeMode(handoff.mode === 'light' ? 'light' : 'dark')
+    }
+  }
   {
     const { initLocale } = await import('./i18n')
     await initLocale()

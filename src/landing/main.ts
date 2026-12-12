@@ -15,6 +15,7 @@
  */
 import { SITE_THEME_KEY, injectSiteColors, currentSiteMode, saveSiteMode, type SiteMode } from '../brand/siteVars'
 import { fillExternalLinks } from '../brand/siteLinks'
+import { applyIncomingHandoff } from '../brand/siteHandoff'
 // adj1337（用户 2026-12-12 要求）：「官网首页与各帮助文档也做双语，右上角切换」
 // 首页正文是静态中文（SEO/首屏），英文靠字典替换 ⇒ `LANDING_EN` + `applyLandingLocale`
 import { applyLandingLocale } from './landingI18n'
@@ -253,6 +254,8 @@ async function fillVisitPV(): Promise<void> {
  *   文档页要额外等正文（见 `docs/render.ts`）。
  */
 revealSiteBoot()
+// adj1344：从乐谱库带过来的 `?lang=&theme=` 先落地（写回存储），后面的配色/语言都按它画
+applyIncomingHandoff()
 // 主题：`<head>` 的内联脚本已经把模式定在 `<html>` 上（防闪烁），这里注入完整配色并接上开关
 injectSiteColors(currentSiteMode())
 // adj881：插图也要与主题一致（首屏就得对，不能等用户点一下才换）

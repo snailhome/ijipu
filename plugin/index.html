@@ -24,7 +24,11 @@
     <script>
       (function () {
         var m
+        var p = null
+        /* adj1344：从乐谱库跳回来时地址上带 `?theme=`（跨源 localStorage 不通），先认它 */
+        try { p = new URLSearchParams(location.search).get('theme') } catch (e) {}
         try { m = localStorage.getItem('ijipu.site.theme') } catch (e) {}
+        if (p === 'light' || p === 'dark') m = p
         if (m !== 'light' && m !== 'dark') {
           try { m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark' } catch (e) { m = 'dark' }
         }

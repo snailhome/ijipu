@@ -9,6 +9,7 @@
  * 它们是本站结构的一部分，改了就是改站点，本来就要一起改。
  */
 import { brand } from './tokens'
+import { installOutboundHandoff } from './siteHandoff'
 
 /** `data-l` 的键 → 实际地址（值全部来自品牌 token） */
 const LINKS: Record<string, string> = {
@@ -33,4 +34,6 @@ export function fillExternalLinks(): void {
     const url = LINKS[a.dataset.l ?? '']
     if (url) a.href = url
   })
+  // adj1344：点向乐谱库/出片这类**另一个源**时，把当前语言与深浅主题编进链接
+  installOutboundHandoff()
 }

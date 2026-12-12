@@ -1,3 +1,28 @@
+## [0.87.2] — 2026-12-12（**语言与深浅主题跨站跟随**；`adj1344`。**本版为 PATCH**）
+
+> 用户报回：从首页点进乐谱库（`ijipu-sl.pages.dev`），**颜色主题和中英切换都没跟过去**。
+
+### 修复
+
+- **跨站交接**（`adj1344`）：官网与乐谱库是**两个源**，`localStorage` 按源隔离，原本带不过去。
+  现在点向另一站的链接会补 `?lang=&theme=`（在点击那一刻取当前偏好），落地页读出后写回自己的存储、
+  从地址栏抹掉参数；反向（乐谱库 → 打开应用 / 文末回首页）同样带上。
+- **应用页**：`/app/` 收到 `?theme=` 时，除了站点配色，还会调用 `useUiStore.setThemeMode()` 把**应用自身**
+  的深浅模式一起切过去（应用主题与站点主题是两套键）。
+- **乐谱库**：英文列表页地址是 `/en/`（不是 `/en/scores/`），交接跳转按这个映射走；成对的中↔英地址都对齐。
+- 验证：headless Chrome 实测 ①`/scores/?lang=en&theme=dark` → `/en/` 且 `data-site-mode=dark`；
+  ②首页 `/` 带参数 → `lang=en`、浅色且写回存储；③点「乐谱库」链出 `…/scores/?lang=en&theme=light`；
+  ④`/app/?lang=en&theme=dark` → 英文 + `data-mode=dark`。`npm run smoke`、`verify:site` 276/0 全绿。
+
+### English
+
+- **Language and light/dark theme now follow you across the two sites** (`adj1344`). They live on
+  different origins, so `localStorage` cannot be shared; outbound links now carry `?lang=&theme=`,
+  the landing page applies and persists them, and the parameters are stripped from the address bar.
+  The same works in reverse (score library → open app / back home).
+- On `/app/` the incoming `?theme=` also switches the app's own theme via `useUiStore.setThemeMode()`.
+- Verified with headless Chrome in both directions; `npm run smoke` and `verify:site` (276 passed) are green.
+
 ## [0.87.1] — 2026-12-12（**官网顶栏不撑爆**；`adj1343`。**本版为 PATCH**）
 
 > 修补 0.87.0 发布后用户截图报回的问题：英文首页顶栏被挤爆、品牌名「爱记谱 iJipu」被压成三行。

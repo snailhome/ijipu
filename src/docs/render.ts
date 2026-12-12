@@ -28,6 +28,7 @@ import { initLocale, setLocale } from '../i18n'
 // **运行时注入**的 ⇒ 揭示前除了等外链样式表与字体，还要等这里注入完成（见 renderDoc 末尾）。
 import { revealSiteBoot } from '../brand/siteBoot'
 import { fillExternalLinks } from '../brand/siteLinks'
+import { applyIncomingHandoff } from '../brand/siteHandoff'
 import './docs.css'
 
 export interface DocPage {
@@ -156,6 +157,8 @@ function bindThemeToggle(): void {
  * 页头不再另放一个标题——否则同一个名字会出现两遍，而且目录也要跟着特判。
  */
 export function renderDoc(page: DocPage): void {
+  // adj1344：从乐谱库/其它站带过来的 `?lang=&theme=` 先落地（写回存储），再走首屏绘制
+  applyIncomingHandoff()
   /**
    * adj930：先接管首屏启动层（`<head>` 内联的那层背景 + 转圈）。
    *
