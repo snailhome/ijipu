@@ -1,3 +1,21 @@
+## [0.87.1] — 2026-12-12（**官网顶栏不撑爆**；`adj1343`。**本版为 PATCH**）
+
+> 修补 0.87.0 发布后用户截图报回的问题：英文首页顶栏被挤爆、品牌名「爱记谱 iJipu」被压成三行。
+
+### 修复
+
+- **首页顶栏被挤爆**（`adj1343`）：品牌块现在 `flex: 0 0 auto; white-space: nowrap`，**不换行、不被压窄**；
+  英文导航的间距与字号按视口 `clamp()` 收窄，空间不够时缩的是链接之间的空隙，不再牺牲品牌名。
+- **验证**：`npm run verify:site` 新增 6 条断言（中/英 × 首页/工具页/文档页）量「顶栏不溢出 + 品牌名只有一行」，
+  本轮 **276 通过 / 0 失败**；`npm run smoke` ✓、`npm run build` ✓。
+
+### English
+
+- **Landing header overflow fixed** (`adj1343`): the brand block no longer shrinks or wraps, and the English
+  nav scales its gap and font with `clamp()`, so the header stays on one line at every breakpoint above the
+  burger menu. `verify:site` gained six assertions (zh/en × home/tools/docs) measuring header overflow and
+  brand height: 276 passed / 0 failed.
+
 ## [0.87.0] — 2026-12-12（**官网/文档/命令行/工具页/乐谱库双语 + 主题语言同步**；`adj1337`~`adj1342`。**本版为 MINOR**）
 
 > 用户 2026-12-12 拍板：本轮一起提交、发布；插件仓库一并提交（0.53.1），乐谱库仓库一并提交。

@@ -12893,6 +12893,20 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **解决**：用 node 把两文件 `\r\n`→`\n` 后逐文件核对行尾；`node scripts/check-encoding.mjs` → **626 个文件通过**。
 - **预防**：含中文的源文件继续只用编辑工具；确需脚本批量处理时**只做字符级替换并显式 `writeFileSync(..., "utf8")` 后补一遍 `replace(/\r\n/g,"\n")`**，并在跑冒烟前先跑 `check:encoding`。
 
+## E-2026-624 英文首页顶栏被挤爆、品牌名压成三行（用户 2026-12-12 截图报回，adj1343）
+
+- **现象**：英文首页首行宽度超出容器，顶栏品牌「爱记谱 iJipu」被压成「爱记 / 谱 / iJipu」三行，
+  右端「Open app」与汉堡被挤出可视区。
+- **根因**：`adj1339` 只给导航项加了 `white-space: nowrap`、给容器设了 `flex: 0 0 auto`，但**品牌块本身可收缩**
+  （`.brand` 没有 `flex: 0 0 auto`，`<span>` 里的中文允许逐字断行）。英文标签（Score library / Audio-video tools）
+  比中文长 ~450px，总宽超过 `--site-max: 1120px` 时，flex 先压品牌块 ⇒ 它被挤成多行、整行看起来"撑爆"。
+- **解决**：`.brand { flex: 0 0 auto; white-space: nowrap }`；英文导航的 `gap` 与 `font-size` 改用
+  `clamp()` 随视口收窄（`gap: clamp(4px,0.6vw,12px)`、`font-size: clamp(12px,0.9vw,13.5px)`），
+  并同步 `@media (max-width:1280px)` 的英文覆盖值。
+- **预防**：`verify:site` 新增 6 条断言（中/英 × 首页/工具页/文档页）量 `scrollWidth-clientWidth<=1`
+  与品牌块高度 `<=34px`；以后再加顶栏元素，先跑这条，别靠肉眼。
+
+
 ## E-2026-623 英文首页的版本号"消失"（用户 2026-12-12 截图报回，adj1340）
 
 - **现象**：切到英文后，顶栏品牌名后面没有版本号；中文页正常。
