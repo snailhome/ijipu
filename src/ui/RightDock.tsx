@@ -51,6 +51,7 @@ import { dockWidthPx } from '../store/fileHost'
 import type { DockTabsPos, DockWidth } from '../store/fileHost'
 // adj974 口径：只看"是不是真手机/触屏"，不含窗口宽度
 import { isCoarsePointerDevice } from '../brand/env'
+import { t } from '../i18n'
 
 /**
  * adj1298（用户第四轮拍板"右栏顶部三个按钮换成图标"）：顶部工具条三枚按钮的图标。
@@ -353,25 +354,25 @@ export function RightDock() {
         aria-orientation={vertical ? 'vertical' : 'horizontal'}
         ref={stripRef}
       >
-        {visibleTabs.map((t) => (
+        {visibleTabs.map((tab) => (
           <button
-            key={t.key}
+            key={tab.key}
             type="button"
             role="tab"
-            aria-selected={panel === t.key}
-            className={`tool-dock-tab right-dock-tab${panel === t.key ? ' is-active' : ''}`}
-            data-key={t.key}
-            title={t.kbd ? withKbd(t.label, t.kbd) : t.label}
+            aria-selected={panel === tab.key}
+            className={`tool-dock-tab right-dock-tab${panel === tab.key ? ' is-active' : ''}`}
+            data-key={tab.key}
+            title={tab.kbd ? withKbd(t(tab.label), tab.kbd) : t(tab.label)}
             onClick={() => {
-              setDockPanel(t.key)
+              setDockPanel(tab.key)
               // 点的是**已激活**的页签时 `panel` 不变、effect 不跑 ⇒ 这里也补一次对齐
               alignActive()
             }}
           >
             <span className="tool-dock-tab-icon" aria-hidden="true">
-              <ToolIcon name={t.icon} />
+              <ToolIcon name={tab.icon} />
             </span>
-            <span className="tool-dock-tab-label">{t.label}</span>
+            <span className="tool-dock-tab-label">{t(tab.label)}</span>
           </button>
         ))}
       </div>
@@ -453,7 +454,7 @@ export function RightDock() {
             const Pane = p.render
             return (
               <div key={p.key} className={`tool-dock-pane pane-${p.key}`} hidden={panel !== p.key} role="tabpanel">
-                <Suspense fallback={<div className="dock-empty">加载中…</div>}>
+                <Suspense fallback={<div className="dock-empty">{t('加载中…')}</div>}>
                   <Pane />
                 </Suspense>
               </div>

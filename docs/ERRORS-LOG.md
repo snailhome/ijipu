@@ -12833,6 +12833,26 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：签发/发布这类"必须成功"的步骤**不许 `continue-on-error`**；构建产物**不得依赖 `.git`**
   （源码包是审核方与用户的共同输入）；验证"可复现"要拿发布产物哈希与本地重建哈希对，而不是看构建成功。
 
+## E-2026-619 多语言（adj1333）：`tt` 别名、冒烟"源码文本"断言、版本连带链（用户 2026-12-12 要求，adj1333）
+
+- **现象**：中文文案全量包 `t()` 后，`npm run smoke` 先红 20+ 条（`text: '应用打开'` 这类"源码里必须出现这串中文"的断言），
+  再红 3 条 CLI 断言（嵌出产物版本不是 `APP_VERSION`），最后红 7 条"界面文案带字面 `**`"。
+- **根因**：① 冒烟有大量**按源码原文匹配**的断言（`scripts/smoke.mts`、`obsidian-ijipu/scripts/smoke-frontmatter.mts`），
+  包了 `t()` 后原文形态变了，断言用 `includes('…')` 就匹配不到（**不是产品回归**）；
+  ② 设置页 `.addToggle((t) => {` 的回调参数**遮蔽**了 i18n 的 `t` ⇒ 包裹时必须改用别名 `tt`；
+  ③ 版本号不止应用三处：`packages/ijipu-cli/package.json` 管着内嵌产物宏 `__IJIPU_CLI_VERSION__`，
+  `docs/CLI*.md` 示例输出里也印版本 ⇒ 升版后不重建 `dist/ijipu.cjs`/`ijipu-embed.js`，adj942 三条必红；
+  ④ `adj965` 只扫**单引号字符串**，JSX 文本与模板串里的 `**` 一直没被覆盖，包进 `t('…')` 后才第一次进视野。
+- **解决**：① 冒烟断言改为"去掉 `t()/tt()` 包裹后仍要求原中文出现"（`plainCopy()`），copy 类断言改读
+  `copy.ts`+`copyRaw.ts` 两份，`adj965` 只排除 `src/i18n/<语言>/` 语言目录；② `t` 被遮蔽处一律 `tt`；
+  ③ 升版清单补 `packages/ijipu-cli/package.json` + 重出 `cli:build`/`cli:embed` + 改文档示例；
+  ④ 7 处 `**` 直接去星号（说明性长句），中文源与 `src/i18n/en/app.ts` 的键、值同步改。
+- **验证**：应用 `npm run smoke` **ALL PASSED**、`verify:app-ui` **179 项全过**、`npm run build` ✓；
+  插件 `npm run smoke` **848 passed / 0 failed**、`npm run build` ✓；`node scripts/i18n-check.mjs` 键 1361 / 目录 1371 / 缺 0。
+- **预防**：新增/改文案后**跑冒烟**，别只跑 `tsc`——"源码文本断言"是这套仓库的主要防回退手段；
+  升版按「应用三处 + CLI 包 + 文档示例 + 嵌出产物」整条链走；含 `**` 的字面文案一律扫出来（本次已变成闸门覆盖）。
+
+
 
 
 

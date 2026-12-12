@@ -85,6 +85,7 @@ import { clampMetaPos, metaAnchorOf, metaAnchorPt } from '@ijipu/engine/layout/m
 import { firstEnabledInstrumentRef, enabledInstrumentRefs } from '../playback/spessaSynthBackend'
 import { measureFontMeta } from './fontMeta'
 import { brand, ui as uiColors } from '../brand/tokens'
+import { t as tt } from '../i18n'
 // adj1033：动态谱取景框（固定框 + 框内相机画面）
 
 /**
@@ -231,7 +232,7 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
     const musicLines = parseResult.groups.length
     const notes = parseResult.groups.reduce((n, g) => n + g.music.tokens.length, 0)
     const sum = {
-      title: parseResult.header.titles[0] ?? '未命名',
+      title: parseResult.header.titles[0] ?? tt('未命名'),
       authors: parseResult.header.authors.join('；'),
       key: parseResult.header.key,
       meter: parseResult.header.meter,
@@ -828,7 +829,8 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
             <div style={{ color: 'var(--jp-text-secondary)' }}>{summary.authors}</div>
           )}
           <div style={{ color: 'var(--jp-text-muted)', fontSize: 12 }}>
-            调式 {summary.key ?? '—'} · 拍号 {summary.meter ?? '—'} · 节拍 {summary.tempo ?? '—'}
+            
+            {tt('调式')} {summary.key ?? '—'}  {tt('· 拍号')} {summary.meter ?? '—'}  {tt('· 节拍')} {summary.tempo ?? '—'}
           </div>
           <div
             style={{
@@ -844,7 +846,7 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
           >
             {/* adj208：预览不再提示语法错误（避免正常预览与错误提示闪动）——
                 错误行已在解析阶段跳过，预览始终渲染可解析部分 */}
-            <>解析完成：{summary.musicLines} 个曲行 · {summary.notes} 个乐符 · {summary.errors} 个问题</>
+            <>{tt('解析完成：')}{summary.musicLines}  {tt('个曲行 ·')} {summary.notes}  {tt('个乐符 ·')} {summary.errors}  {tt('个问题')}</>
           </div>
           <div style={{ color: 'var(--jp-text-muted)', fontSize: 12, marginTop: 10 }}>
             {brand.taglineMain}
@@ -971,25 +973,25 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
                       className="guide-line guide-h"
                       style={{ top: pctY(pageConfig.margin_top), left: 0, right: 0, cursor: 'ns-resize', pointerEvents: 'auto' }}
                       onPointerDown={(e) => startDrag({ key: 'margin_top', dir: 'v' }, e, pageConfig.margin_top)}
-                      title="上边距（拖动调整）"
+                      title={tt('上边距（拖动调整）')}
                     />
                     <div
                       className="guide-line guide-h"
                       style={{ top: pctY(page.height - pageConfig.margin_bottom), left: 0, right: 0, cursor: 'ns-resize', pointerEvents: 'auto' }}
                       onPointerDown={(e) => startDrag({ key: 'margin_bottom', dir: 'v', invert: true }, e, pageConfig.margin_bottom)}
-                      title="下边距（拖动调整）"
+                      title={tt('下边距（拖动调整）')}
                     />
                     <div
                       className="guide-line guide-v"
                       style={{ left: pct(pageConfig.margin_left), top: 0, bottom: 0, cursor: 'ew-resize', pointerEvents: 'auto' }}
                       onPointerDown={(e) => startDrag({ key: 'margin_left', dir: 'h' }, e, pageConfig.margin_left)}
-                      title="左边距（拖动调整）"
+                      title={tt('左边距（拖动调整）')}
                     />
                     <div
                       className="guide-line guide-v"
                       style={{ left: pct(page.width - pageConfig.margin_right), top: 0, bottom: 0, cursor: 'ew-resize', pointerEvents: 'auto' }}
                       onPointerDown={(e) => startDrag({ key: 'margin_right', dir: 'h', invert: true }, e, pageConfig.margin_right)}
-                      title="右边距（拖动调整）"
+                      title={tt('右边距（拖动调整）')}
                     />
                     {/*
                       adj1004（**用户 2026-10-19 要求**）：「排版模式下，第二页开始，页面上部不要显示描述头区那个虚框，
@@ -1010,7 +1012,7 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
                             pointerEvents: 'auto',
                           }}
                           onPointerDown={(e) => startDrag({ key: 'descAreaH', dir: 'v' }, e, pageConfig.descAreaH)}
-                          title="描述头高度（拖动调整）"
+                          title={tt('描述头高度（拖动调整）')}
                         />
                         {/* adj304：描述头区域水平中线——浅灰竖向虚线（纯标注，居中参考，不可拖拽） */}
                         <div
@@ -1020,7 +1022,7 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
                             top: pctY(pageConfig.margin_top),
                             bottom: pctY(page.height - (metaAreaH(pageConfig) - pageConfig.body_margin_top)),
                           }}
-                          title="描述头区域中线（标注）"
+                          title={tt('描述头区域中线（标注）')}
                         />
                       </>
                     )}
@@ -1080,15 +1082,18 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
                               title={
                                 isSeg
                                   ? rg.segType === 'tp'
-                                    ? '替谱段（第 k 段歌词 = 第 k 遍）与所属歌词行的间距（拖动调整）'
-                                    : `${rg.segType === 'bz' ? '临时伴奏' : '临时多声部'}${isUpper ? '上层' : '下层'}间距（拖动调整）`
+                                    ? tt('替谱段（第 k 段歌词 = 第 k 遍）与所属歌词行的间距（拖动调整）')
+                                    : tt('{layer}{part}间距（拖动调整）', {
+                                        layer: rg.segType === 'bz' ? tt('临时伴奏') : tt('临时多声部'),
+                                        part: isUpper ? tt('上层') : tt('下层'),
+                                      })
                                   : ri === 0
-                                    ? '曲部上间距（与描述头间距，拖动调整）'
+                                    ? tt('曲部上间距（与描述头间距，拖动调整）')
                                     : rg.voiceIdx > 0
-                                      ? '声部行间距（拖动调整）'
+                                      ? tt('声部行间距（拖动调整）')
                                       : (rowGuidesOfPage[ri - 1]?.lyricRows.length ?? 0) > 0
-                                        ? '曲部与上一行词部间距（拖动调整）'
-                                        : '曲部与曲部间距（拖动调整）'
+                                        ? tt('曲部与上一行词部间距（拖动调整）')
+                                        : tt('曲部与曲部间距（拖动调整）')
                               }
                             />
                           )
@@ -1117,8 +1122,8 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
                             }
                             title={
                               (lr.line ?? k) === 0
-                                ? '歌词行 1（与曲部间距，拖动调整）'
-                                : `歌词行 ${(lr.line ?? k) + 1} 间距（与上一行歌词，拖动调整）`
+                                ? tt('歌词行 1（与曲部间距，拖动调整）')
+                                : tt('歌词行 {n} 间距（与上一行歌词，拖动调整）', { n: (lr.line ?? k) + 1 })
                             }
                           />
                         ))}

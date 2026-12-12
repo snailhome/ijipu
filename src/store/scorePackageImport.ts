@@ -5,6 +5,7 @@
  * 这里解析 zip、取标题、校验路径；真正写工作区由对话框按用户确认的目录名完成。
  */
 import { readZip } from '../export/zip'
+import { t } from '../i18n'
 
 export interface PackageFile {
   path: string
@@ -35,7 +36,7 @@ export function safePackageDirName(title: string): string {
     .trim()
     .replace(/[. ]+$/g, '')
     .slice(0, 80)
-  if (s === '') s = '乐谱包'
+  if (s === '') s = t('乐谱包')
   if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(s)) s = `_${s}`
   return s
 }
@@ -69,5 +70,5 @@ export function readScorePackage(bytes: Uint8Array): ScorePackageContents {
     if (parts.some((p) => p === '' || p === '.' || p === '..')) throw new Error('bad-path')
     out.push({ path: name, bytes: data })
   }
-  return { title: title || '乐谱包', files: out }
+  return { title: title || t('乐谱包'), files: out }
 }

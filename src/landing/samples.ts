@@ -68,6 +68,7 @@ import frereJacquesSrc from '../../public/scores/lzlh/score.jps?raw'
 import jingleBellsSrc from '../../public/scores/lexdd/score.jps?raw'
 import farewellSrc from '../../public/scores/duet/score.jps?raw'
 import auldLangSyneSrc from '../../public/scores/yydj/score.jps?raw'
+import { t } from '../i18n'
 
 /**
  * adj1197（S4）：首页示例改为 **tag 驱动**。
@@ -269,7 +270,14 @@ export const BRAND_SAMPLES: readonly { label: string; src: string }[] = Object.e
       (meta.file ? moly : '')
     if (raw === '') throw new Error(`首页示例 ${meta.slug} 缺少 score.jps`)
     return {
-      label: HOME_LABELS[meta.slug] ?? meta.title,
+      /**
+       * 显示名用 **getter**（adj1333）：读的时候才查英文目录，切语言后重新渲染即换。
+       * 不用 `localized()` 包整条：那会把 `src`（整份 `.jps` 谱面源码）也当文案去查目录，
+       * 语义上不对、键也长得离谱。
+       */
+      get label() {
+        return t(HOME_LABELS[meta.slug] ?? meta.title)
+      },
       src: simplifyJps(raw),
     }
   })

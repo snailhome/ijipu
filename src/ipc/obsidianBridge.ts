@@ -17,6 +17,7 @@
  */
 import { applyRangeToSvg, type RangeBox } from '@ijipu/engine'
 import { svgToCanvas } from '../export/export'
+import { t } from '../i18n'
 
 /** 与插件侧 `APP_METHODS` 对应的**可实现子集**（做不到的先不列，避免"列了却返回未实现" ✗） */
 export const APP_BRIDGE_METHODS = ['render.svg', 'render.png', 'export.midi'] as const
@@ -123,7 +124,7 @@ export function installObsidianBridge(deps: {
     const method = String(data.method ?? '')
     // ② 白名单
     if (!(APP_BRIDGE_METHODS as readonly string[]).includes(method)) {
-      fail(CODE.notFound, `嵌入版不支持该方法：${method}`)
+      fail(CODE.notFound, t('嵌入版不支持该方法：{method}', { method }))
       return
     }
     const params = data.params ?? {}
@@ -141,7 +142,7 @@ export function installObsidianBridge(deps: {
          * 图片字节仍然**照旧经 `params.assets` 递过来**（走的是另一条长度口径，不受这里影响）。
          */
         if (typeof source !== 'string' || source.length > 500_000) {
-          fail(CODE.invalidParams, 'params.source 必须是字符串（≤500000 字符）')
+          fail(CODE.invalidParams, t('params.source 必须是字符串（≤500000 字符）'))
           return
         }
         const pageConfig =
@@ -151,13 +152,13 @@ export function installObsidianBridge(deps: {
               ? (params.pageConfig as Record<string, unknown>)
               : null
         if (pageConfig === null) {
-          fail(CODE.invalidParams, 'params.pageConfig 必须是对象')
+          fail(CODE.invalidParams, t('params.pageConfig 必须是对象'))
           return
         }
         if (method === 'export.midi') {
           const r = deps.exportMidi(source)
           if (!r.ok || r.bytes === undefined) {
-            fail(CODE.internal, r.error ?? 'MIDI 导出失败')
+            fail(CODE.internal, r.error ?? t('MIDI 导出失败'))
             return
           }
           reply({ ok: true, result: { midiBase64: bytesToBase64(r.bytes), bytes: r.bytes.length } })
@@ -165,13 +166,13 @@ export function installObsidianBridge(deps: {
         }
         const r = deps.renderSvg(source, pageConfig, parseAssets(params.assets) ?? undefined)
         if (!r.ok) {
-          fail(CODE.internal, r.error ?? '渲染失败')
+          fail(CODE.internal, r.error ?? t('渲染失败'))
           return
         }
         // adj863：**范围**（`params.crop`）—— 宿主量好墨迹盒后按引擎口径传盒，这里只校验 + 应用
         const crop = parseCrop(params.crop)
         if (crop === null) {
-          fail(CODE.invalidParams, 'params.crop 必须是 {x,y,w,h} 四个有限数，且 w/h > 0')
+          fail(CODE.invalidParams, t('params.crop 必须是 {x,y,w,h} 四个有限数，且 w/h > 0'))
           return
         }
         const svgs = crop === undefined ? r.svgs : r.svgs.map((s) => applyRangeToSvg(s, crop))
@@ -187,7 +188,7 @@ export function installObsidianBridge(deps: {
         reply({ ok: true, result: { pngs, pages: pngs.length } })
       } catch (e) {
         // ④ 诚实降级：回错误码 + 原因，绝不假装成功 ✗
-        fail(CODE.unsupported, `嵌入版处理失败：${String(e)}`)
+        fail(CODE.unsupported, t('嵌入版处理失败：{msg}', { msg: String(e) }))
       }
     })()
   }

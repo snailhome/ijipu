@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isTauriShell } from '../brand/env'
 import { desktopPrefsPath, flushPrefsNow, openPrefsDir } from '../store/prefs'
 import { downloadSettingsZip, exportSettingsZip, importSettingsZip } from '../store/settingsArchive'
+import { t as t } from '../i18n'
 
 export function LocalDataPanel() {
   const desktop = isTauriShell()
@@ -41,7 +42,7 @@ export function LocalDataPanel() {
     try {
       const bytes = await exportSettingsZip()
       downloadSettingsZip(bytes)
-      say(`已导出设置备份（${(bytes.byteLength / 1024).toFixed(0)} KB）`)
+      say(t('已导出设置备份（{kb} KB）', { kb: (bytes.byteLength / 1024).toFixed(0) }))
     } catch (e) {
       say(e instanceof Error ? e.message : String(e), true)
     } finally {
@@ -53,7 +54,7 @@ export function LocalDataPanel() {
     if (!file) return
     if (
       !window.confirm(
-        '导入会合并同名设置（不删除本机独有的项），并在完成后重新加载界面。\n\n继续导入吗？',
+        t('导入会合并同名设置（不删除本机独有的项），并在完成后重新加载界面。\n\n继续导入吗？'),
       )
     ) {
       return
@@ -63,10 +64,14 @@ export function LocalDataPanel() {
       const bytes = new Uint8Array(await file.arrayBuffer())
       const r = await importSettingsZip(bytes)
       await flushPrefsNow()
+      // adj1333（多语言）：两句整句翻（不用"拼一段再包一层"），英文目录才能整句重排
       say(
-        `已导入 ${r.keys} 项设置、${r.files} 个附件` +
-          (r.droppedImage ? '（有一张卡片背景图缺失，已清空该引用）' : '') +
-          '，正在重新加载…',
+        r.droppedImage
+          ? t('已导入 {keys} 项设置、{files} 个附件（有一张卡片背景图缺失，已清空该引用），正在重新加载…', {
+              keys: r.keys,
+              files: r.files,
+            })
+          : t('已导入 {keys} 项设置、{files} 个附件，正在重新加载…', { keys: r.keys, files: r.files }),
       )
       setTimeout(() => window.location.reload(), 800)
     } catch (e) {
@@ -78,21 +83,21 @@ export function LocalDataPanel() {
   return (
     <>
       <p className="pcfg-note">
-        本机配置是「这个人怎么用」的偏好（主题、缩放、卡片、草稿…），不随谱保存；
-        谱面自己的设置仍跟着 `.jps` 走。
+        
+        {t('本机配置是「这个人怎么用」的偏好（主题、缩放、卡片、草稿…），不随谱保存； 谱面自己的设置仍跟着 `.jps` 走。')}
       </p>
       <div className="pcfg-row">
-        <span className="pcfg-row-label">保存位置</span>
+        <span className="pcfg-row-label">{t('保存位置')}</span>
         <div className="pcfg-row-ctl">
           {desktop ? (
-            <code>{path ?? '（正在读取…）'}</code>
+            <code>{path ?? t('（正在读取…）')}</code>
           ) : (
-            <span>浏览器本地存储（网站/PWA）；插件由宿主保存在插件目录</span>
+            <span>{t('浏览器本地存储（网站/PWA）；插件由宿主保存在插件目录')}</span>
           )}
         </div>
       </div>
       <div className="pcfg-row">
-        <span className="pcfg-row-label">配置文件</span>
+        <span className="pcfg-row-label">{t('配置文件')}</span>
         <div className="pcfg-row-ctl" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {desktop && (
             <button
@@ -102,14 +107,17 @@ export function LocalDataPanel() {
                 void openPrefsDir().catch((e: unknown) => say(e instanceof Error ? e.message : String(e), true))
               }}
             >
-              打开配置目录
+              
+              {t('打开配置目录')}
             </button>
           )}
           <button className="btn" disabled={busy} onClick={() => void exportZip()}>
-            导出设置…
+            
+            {t('导出设置…')}
           </button>
           <button className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>
-            导入设置…
+            
+            {t('导入设置…')}
           </button>
           <input
             ref={fileRef}
@@ -126,8 +134,8 @@ export function LocalDataPanel() {
       </div>
       {desktop && (
         <p className="pcfg-note">
-          桌面壳把配置写在个人目录的 <code>iJipu\settings.json</code>（备份 <code>settings.bak.json</code>，
-          卡片图在 <code>files\</code>）；卸载时默认保留，选「完全卸载」才会一并删除。
+          
+          {t('桌面壳把配置写在个人目录的')} <code>iJipu\settings.json</code>{t('（备份')} <code>settings.bak.json</code>{t('， 卡片图在')} <code>files\</code>{t('）；卸载时默认保留，选「完全卸载」才会一并删除。')}
         </p>
       )}
       {msg !== '' && (

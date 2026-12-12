@@ -20,6 +20,7 @@ import { voicePickerCopy } from '../brand/copy'
 import { GM_VOICE_OPTIONS, resolveActiveLibrary } from '../playback/spessaSynthBackend'
 import { createBankRegistry, type BankRecord } from '../playback/bankRegistry'
 import { GM_GROUPS, ETHNIC_ALIASES, ethnicLabel, ethnicGmLabel } from '@ijipu/engine'
+import { t as t } from '../i18n'
 
 const HIGHLIGHT = 'var(--jp-text-muted)'
 
@@ -35,7 +36,7 @@ interface PickerRow {
 /** program → 中文名（去掉显示编号，如 `73 长笛` → `长笛`） */
 function zhNameOf(program: number): string {
   const v = GM_VOICE_OPTIONS.find((x) => x.program === program)
-  return v ? v.label.replace(/^\d+\s+/, '') : `音色 ${program}`
+  return v ? v.label.replace(/^\d+\s+/, '') : t('音色 {program}', { program })
 }
 
 export function VoicePickerDialog() {
@@ -156,8 +157,8 @@ export function VoicePickerDialog() {
         {/* adj1028（用户 2026-10-21）：两个页签 —— 原音色清单 / 民族乐器（拟） */}
         <div role="tablist" style={{ display: 'flex', gap: 6, borderBottom: '1px solid var(--jp-border)', paddingBottom: 6 }}>
           {([
-            ['lib', '音色清单'],
-            ['ethnic', `${voicePickerCopy.ethnicTitle}（${ETHNIC_ALIASES.length}）`],
+            ['lib', t('音色清单')],
+            ['ethnic', t('{name}（{n}）', { name: voicePickerCopy.ethnicTitle, n: ETHNIC_ALIASES.length })],
           ] as const).map(([k, label]) => (
             <button
               key={k}
@@ -239,7 +240,8 @@ export function VoicePickerDialog() {
                     onClick={() => setCollapsed((c) => ({ ...c, [g.title]: !c[g.title] }))}
                   >
                     <span style={{ width: 12, flexShrink: 0 }}>{isCollapsed ? '▸' : '▾'}</span>
-                    <span style={{ flex: 1 }}>{g.title}</span>
+                    {/* adj1333：`GM_GROUPS` 来自引擎（纯 TS，不能引 i18n）⇒ 组名在渲染处翻 */}
+                    <span style={{ flex: 1 }}>{t(g.title)}</span>
                     <span style={{ color: HIGHLIGHT, fontSize: 11 }}>
                       {selectedInGroup}/{groupVoices.length}
                     </span>
@@ -296,8 +298,9 @@ export function VoicePickerDialog() {
               {voicePickerCopy.clearAll}
             </button>
             <span style={{ fontSize: 11, color: 'var(--jp-warning)' }}>
-              已勾选 {ethnicEnabled.length} / {ETHNIC_ALIASES.length}
-              {ethnicEnabled.length === 0 ? '（没勾的名字在脚本里不生效）' : ''}
+              
+              {t('已勾选 {a} / {b}', { a: ethnicEnabled.length, b: ETHNIC_ALIASES.length })}
+              {ethnicEnabled.length === 0 ? t('（没勾的名字在脚本里不生效）') : ''}
             </span>
           </div>
           <div
@@ -317,7 +320,8 @@ export function VoicePickerDialog() {
                 <input type="checkbox" checked={ethnicSet.has(a.name)} onChange={() => toggleEthnic(a.name)} />
                 <span style={{ color: 'var(--jp-text-primary)', fontWeight: 600 }}>{ethnicLabel(a)}</span>
                 <span style={{ color: HIGHLIGHT }}>→ {ethnicGmLabel(a)}</span>
-                {a.note && <span style={{ color: HIGHLIGHT, fontSize: 11 }}>· {a.note}</span>}
+                {/* adj1333：`note` 是引擎里的中文说明（拟真乐器推荐用法）⇒ 渲染处翻 */}
+                {a.note && <span style={{ color: HIGHLIGHT, fontSize: 11 }}>· {t(a.note)}</span>}
               </label>
             ))}
           </div>

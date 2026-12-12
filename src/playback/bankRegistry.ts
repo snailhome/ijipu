@@ -25,6 +25,7 @@
  */
 import type { HqSampleLibrary, Sf2Info, Sf2Preset } from '@ijipu/engine'
 import { HQ_LIBRARIES, isGitLfsPointer, isSf2, matchKnownLibrary, readSf2Info, readSf2Presets } from '@ijipu/engine'
+import { t } from '../i18n'
 
 /** IndexedDB：音色库字节 + 元数据（v1 只有 `banks`；adj1010 起 v2 增 `libs`） */
 const DB_NAME = 'ijipu-soundfonts-hq'
@@ -157,16 +158,16 @@ export function readBankFile(
   if (isGitLfsPointer(view)) {
     return {
       ok: false,
-      error: '这个文件是 Git LFS 指针（不是音源本体，只有 100 多字节）。请到下载页点「下载」拿真正的 .sf2，再导入。',
+      error: t('这个文件是 Git LFS 指针（不是音源本体，只有 100 多字节）。请到下载页点「下载」拿真正的 .sf2，再导入。'),
     }
   }
   if (!isSf2(view)) {
-    return { ok: false, error: '不是有效的 SF2/SF3 文件（文件头不是 RIFF…sfbk）。请确认下载完整、且不是改后缀名得来的。' }
+    return { ok: false, error: t('不是有效的 SF2/SF3 文件（文件头不是 RIFF…sfbk）。请确认下载完整、且不是改后缀名得来的。') }
   }
   const info = readSf2Info(view)
   const presets = readSf2Presets(view) ?? []
   if (presets.length === 0) {
-    return { ok: false, error: '这个 SF2 里读不出音色表（没有 pdta/phdr），导入后也无法选音色。' }
+    return { ok: false, error: t('这个 SF2 里读不出音色表（没有 pdta/phdr），导入后也无法选音色。') }
   }
   const fingerprint = fingerprintOf(view)
   return {

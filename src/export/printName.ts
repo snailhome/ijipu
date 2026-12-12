@@ -11,6 +11,7 @@
  * 纯函数、零 DOM 依赖（便于用 Node 断言）：`B:` 按源码顺序进 `header.titles` ⇒ "第一个 `B:`" 即 `titles[0]`。
  */
 import type { ParseResult } from '@ijipu/engine'
+import { t } from '../i18n'
 
 /** 兜底名（没有 `B:`、也没有文件名时） */
 export const DEFAULT_PRINT_NAME = '未命名'
@@ -47,7 +48,7 @@ export function printFileNameOf(titles: readonly string[], fileName: string): st
     .trim()
     .replace(/\.(jps|md|txt)$/i, '')
     .trim()
-  return cleaned === '' ? DEFAULT_PRINT_NAME : cleaned.slice(0, MAX_NAME_LEN)
+  return cleaned === '' ? t(DEFAULT_PRINT_NAME) : cleaned.slice(0, MAX_NAME_LEN)
 }
 
 /** 从解析结果 + 文件名直接取（`docStore` 用的薄封装） */

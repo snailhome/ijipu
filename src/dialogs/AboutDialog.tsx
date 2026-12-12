@@ -12,6 +12,7 @@ import { APP_VERSION_FULL } from '../brand/version'
 // adj724b：外链统一走这处（桌面壳需要 Tauri opener，`window.open` 不可靠）
 import { openExternalUrl } from '../preview/openUrl'
 import { useUiStore } from '../store/uiStore'
+import { t as t } from '../i18n'
 
 export function AboutDialog({ inline = false }: { inline?: boolean } = {}) {
   const openModal = useUiStore((s) => s.openModal)
@@ -26,7 +27,7 @@ export function AboutDialog({ inline = false }: { inline?: boolean } = {}) {
             className="about-logo"
             /* adj724b：同上——绝对路径在嵌入版（`/<token>/` 下）会 404，必须走 `BASE_URL` */
             src={`${import.meta.env.BASE_URL}icons/logo-jp.png`}
-            alt="爱记谱 iJipu Logo"
+            alt={t('爱记谱 iJipu Logo')}
             width={inline ? 40 : 64}
             height={inline ? 40 : 64}
           />
@@ -60,7 +61,7 @@ export function AboutDialog({ inline = false }: { inline?: boolean } = {}) {
                 key={l.url}
                 type="button"
                 className="about-link"
-                title={`${l.hint}：${l.url}`}
+                title={t('{hint}：{url}', { hint: l.hint, url: l.url })}
                 onClick={() => void openExternalUrl(l.url)}
               >
                 <span className="about-link-label">{l.label}</span>

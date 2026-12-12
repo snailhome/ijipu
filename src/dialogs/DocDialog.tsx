@@ -53,8 +53,15 @@ import syntaxMd from '../../docs/SYNTAX.md?raw'
 // adj957（用户裁定）：命令行手册改走本对话框 —— 原先它只能靠"用系统默认程序打开安装目录里的 MD"
 // （Windows 默认没有 .md 关联程序 ⇒ 多半弹「你要如何打开此文件」），且三本手册两种开法。
 import cliMd from '../../docs/CLI-手册.md?raw'
+import { t as tt } from '../i18n'
 
-/** 三本手册：`kind` → 标题 + 正文（正文全部来自 `docs/*.md`，单一真源） */
+/**
+ * 三本手册：`kind` → 标题 + 正文（正文全部来自 `docs/*.md`，单一真源）。
+ *
+ * adj1333（多语言）：`title` 这里只放中文原文，**不在这里调用 `t()`** ——
+ * 模块顶层求值时语言目录还没加载，会把当时的语言冻住。翻译放在渲染处（`tt(doc.title)`），
+ * 也不整个对象包 `localized()`：那会把 `md` 正文也当翻译键搜一遍，毫无意义。
+ */
 const docs: Record<'manual' | 'syntax' | 'cli', { title: string; md: string }> = {
   manual: { title: '操作手册', md: manualMd },
   // adj422：与「脚本规则说明」合并后统一叫「脚本语法说明」
@@ -193,7 +200,7 @@ export function DocDialog({ kind }: { kind: DocKind }) {
   )
 
   return (
-    <Modal title={doc.title} maskDim={0.45} compact={false} headExtra={headExtra}>
+    <Modal title={tt(doc.title)} maskDim={0.45} compact={false} headExtra={headExtra}>
       <div className="doc-wrap">
         {/* 目录浮层：`.doc-wrap` 是定位祖先且**不参与滚动** ⇒ 浮层永远贴在可视区顶部 */}
         {tocOpen && (

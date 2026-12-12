@@ -18,6 +18,7 @@
  */
 import { loadOnlineScores, type OnlineScore } from '../samples/online'
 import { mountJpsBlocks, previewJpsBlock } from '../help/jpsPreview'
+import { t } from '../i18n'
 
 export function mountPlayground(): void {
   const root = document.getElementById('playground')
@@ -79,7 +80,7 @@ export function mountPlayground(): void {
       if (warning !== '') note.textContent = warning
       else note.textContent = ''
       if (samples.length === 0) {
-        note.textContent = '线上暂无示例谱。'
+        note.textContent = t('线上暂无示例谱。')
         if (bar) bar.replaceChildren()
         return
       }
@@ -88,6 +89,6 @@ export function mountPlayground(): void {
     })
     .catch((e: unknown) => {
       if (bar) bar.replaceChildren()
-      note.textContent = e instanceof Error ? e.message : '需要联网获取示例谱，请检查网络后重试。'
+      note.textContent = e instanceof Error ? e.message : t('需要联网获取示例谱，请检查网络后重试。')
     })
 }

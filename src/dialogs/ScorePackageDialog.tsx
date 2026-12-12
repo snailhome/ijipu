@@ -19,6 +19,7 @@ import { base64ToBytes, bytesToBase64, writeZip, type ZipEntry } from '../export
 import { hasShell, openLocalPath, saveZipFileNative } from '../store/externalOpen'
 import { scorePackageCopy as C } from '../brand/copy'
 import { APP_VERSION } from '../brand/version'
+import { t } from '../i18n'
 
 type Role = 'background' | 'watermark'
 
@@ -64,7 +65,7 @@ async function bytesOfHref(href: string): Promise<Uint8Array> {
     return new TextEncoder().encode(decodeURIComponent(m[3]))
   }
   const res = await fetch(href)
-  if (!res.ok) throw new Error('图片读取失败')
+  if (!res.ok) throw new Error(t('图片读取失败'))
   return new Uint8Array(await res.arrayBuffer())
 }
 
@@ -77,18 +78,18 @@ function readmeOf(meta: {
 }): string {
   return [
     `# ${meta.title}`,
-    ...(meta.subtitle ? ['', `副标题：${meta.subtitle}`] : []),
+    ...(meta.subtitle ? ['', t('副标题：{subtitle}', { subtitle: meta.subtitle })] : []),
     '',
-    `- 作曲 / 作词：${meta.composer}`,
+    t('- 作曲 / 作词：{composer}', { composer: meta.composer }),
     '',
-    '用「爱记谱 iJipu」打开 `score.jps` 即可查看 / 试听 / 编辑。',
-    '应用：https://ijipu.pages.dev/app/',
+    t('用「爱记谱 iJipu」打开 `score.jps` 即可查看 / 试听 / 编辑。'),
+    t('应用：https://ijipu.pages.dev/app/'),
     '',
-    '发布信息（许可 / 来源 / rights / tags 等）由「爱记谱乐谱库管理工具」在导入后维护；',
-    'short / slug 也由工具按「主标题，副标题」自动生成。',
+    t('发布信息（许可 / 来源 / rights / tags 等）由「爱记谱乐谱库管理工具」在导入后维护；'),
+    t('short / slug 也由工具按「主标题，副标题」自动生成。'),
     '',
-    '资源：',
-    ...(meta.assets.length > 0 ? meta.assets.map((a) => `- ${a.path}（${a.role}）`) : ['- 无']),
+    t('资源：'),
+    ...(meta.assets.length > 0 ? meta.assets.map((a) => `- ${a.path}（${a.role}）`) : [t('- 无')]),
     '',
   ].join('\n')
 }
@@ -108,13 +109,13 @@ export function ScorePackageDialog() {
      * 作曲/作词 = 每个 Z 去首尾空格后，用「，」连接。
      */
     const titles = parseResult.header.titles.map(noSpace).filter((s) => s !== '')
-    const title = titles[0] ?? (noSpace(stripExt(fileName || '未命名')) || '未命名')
+    const title = titles[0] ?? (noSpace(stripExt(fileName || t('未命名'))) || t('未命名'))
     const subtitle = titles.slice(1).join('，')
     const composer =
       parseResult.header.authors
         .map((s) => s.trim())
         .filter((s) => s !== '')
-        .join('，') || '佚名'
+        .join('，') || t('佚名')
     return { title, subtitle, composer }
   }, [parseResult.header.titles, parseResult.header.authors, fileName])
 
@@ -158,13 +159,13 @@ export function ScorePackageDialog() {
     if (composer === '') return setErr(C.needComposer)
     const snap = getOverlaySnapshot()
     if (pageConfig.bgEnabled && pageConfig.bgImage.trim() === '') {
-      return setErr('背景已开启，但还没选择背景图')
+      return setErr(t('背景已开启，但还没选择背景图'))
     }
     if (pageConfig.bgEnabled && pageConfig.bgImage.trim() !== '' && !snap.assets?.bg) {
-      return setErr('背景图开启了但没解析到图片：请先在图层面板里重新选择背景图')
+      return setErr(t('背景图开启了但没解析到图片：请先在图层面板里重新选择背景图'))
     }
     if (pageConfig.wmEnabled && pageConfig.wmType === 'image' && pageConfig.wmImage.trim() === '') {
-      return setErr('图形水印已开启，但还没选择水印图')
+      return setErr(t('图形水印已开启，但还没选择水印图'))
     }
     if (
       pageConfig.wmEnabled &&
@@ -172,7 +173,7 @@ export function ScorePackageDialog() {
       pageConfig.wmImage.trim() !== '' &&
       !snap.assets?.wm
     ) {
-      return setErr('图形水印开启了但没解析到图片：请先重新选择水印图')
+      return setErr(t('图形水印开启了但没解析到图片：请先重新选择水印图'))
     }
 
     setBusy(true)
@@ -183,7 +184,7 @@ export function ScorePackageDialog() {
         const bytes = await bytesOfHref(plan.href)
         const mime = mimeOfHref(plan.href, plan.source)
         const ext = extOfMime(mime)
-        if (ext === '') throw new Error(`不支持的图片类型：${mime}`)
+        if (ext === '') throw new Error(t('不支持的图片类型：{mime}', { mime }))
         const path = `assets/${plan.role === 'background' ? 'bg' : 'wm'}.${ext}`
         files.push({ name: path, data: bytes })
         assets.push({ path, role: plan.role })
@@ -304,7 +305,7 @@ export function ScorePackageDialog() {
             </label>
             <label className="score-pkg-field score-pkg-span2">
               <span>{C.fieldSubtitle}</span>
-              <div className="score-pkg-readonly">{form.subtitle || '（无）'}</div>
+              <div className="score-pkg-readonly">{form.subtitle || t('（无）')}</div>
             </label>
           </div>
           <div className="score-pkg-assets">

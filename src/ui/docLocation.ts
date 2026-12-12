@@ -18,6 +18,7 @@
  *   · `nativePath` 走 `split` + 末段切分，跨平台（Win `\` / POSIX `/`）由 normalize 函数吸收。
  */
 import type { WorkspaceBinding } from '../store/docStore'
+import { t as t } from '../i18n'
 
 export interface DocLocation {
   /** 状态栏展示文本（可能很长，被外层 CSS 截断） */
@@ -88,5 +89,5 @@ export function formatDocLocation(input: DocLocationInput): DocLocation {
     return { display, title: display }
   }
   // ④ 全新未保存文档
-  return { display: '未命名', title: '未命名（未保存到磁盘）' }
+  return { display: t('未命名'), title: t('未命名（未保存到磁盘）') }
 }

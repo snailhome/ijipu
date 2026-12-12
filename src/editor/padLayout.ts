@@ -20,7 +20,8 @@
  *  - 描述头（Q:/C: 等）插入带尾随空格（`Q: `），光标停在空格后即可直接输入内容。
  */
 
-import { MODIFIER_SYMBOLS } from './completions'
+import { MODIFIER_SYMBOLS_RAW } from './completions'
+import { t } from '../i18n'
 
 /** 一个可插入的二级键 */
 export interface PadKey {
@@ -48,6 +49,19 @@ export interface PadGroup {
   keepOpen?: boolean
 }
 
+/**
+ * 显示字段惰性翻译（adj1333 多语言迁移）：模块顶层**不能**调 `t()`——那时语言目录还没装载。
+ * 只给 `label` / `hint`（给人看的文案）装 getter，读取时才查目录；
+ * `insert` / `cursorOffset` 是**要插进谱面的命令原文**，绝不经过 `t()`（翻译了会改用户源码）。
+ */
+function localizeDisplay<T extends { label: string; hint?: string }>(row: T): T {
+  const out = { ...row }
+  Object.defineProperty(out, 'label', { enumerable: true, get: () => t(row.label) })
+  const hint = row.hint
+  if (typeof hint === 'string') Object.defineProperty(out, 'hint', { enumerable: true, get: () => t(hint) })
+  return out
+}
+
 /** 时值后缀（紧跟音符，不带空格） */
 const DURATION_KEYS: PadKey[] = [
   { label: '–', insert: '-', hint: '增时线（+1 拍）' },
@@ -55,7 +69,7 @@ const DURATION_KEYS: PadKey[] = [
   { label: '.', insert: '.', hint: '附点（×1.5）' },
   { label: "'", insert: "'", hint: '高音点' },
   { label: ',', insert: ',', hint: '低音点' },
-]
+].map(localizeDisplay)
 
 /** 小节线与反复记号 */
 const BARLINE_KEYS: PadKey[] = [
@@ -66,7 +80,7 @@ const BARLINE_KEYS: PadKey[] = [
   { label: ':|:', insert: ':|:', hint: '反复包围' },
   { label: '|*', insert: '|*', hint: '隐藏线 2' },
   { label: '|/', insert: '|/', hint: '隐藏线 1' },
-]
+].map(localizeDisplay)
 
 /** 括号 / 连音线 / 倚音。
  *  adj314：连音线支持 + 抬升（tokenizer adj135，+ 数量抬升）——用独立 + 键，可连按多个 +。
@@ -86,16 +100,15 @@ const BRACE_KEYS: PadKey[] = [
   // 后倚音可写在增时线/附点之后（`3 -[h5/]`），谱面上画在增时线/附点之后、末拍才奏
   { label: '[]', insert: '[]', cursorOffset: 1, hint: '前倚音（先奏）：写在主音符后，如 1[65]；占主音符开头的时值，2[3/] = 1/4 拍倚音' },
   { label: '[h]', insert: '[h]', cursorOffset: 2, hint: '后倚音（末奏）：写在主音符后，如 1[h65]；也可写在 - / . 之后（3 -[h5/]）' },
-]
+].map(localizeDisplay)
 
 /** & 装饰编码（颤音/跳音/波音/滑音/括号标记/力度/渐慢/小节修饰）——含中文语义说明。
  *  adj322：与 completions.ts 的 NOTE_MODIFIER_HINTS/BARLINE_MODIFIER_HINTS **两处同源**，
- *  统一由 MODIFIER_SYMBOLS 派生，避免符号/文案双份维护导致漂移。 */
-const DECOR_KEYS: PadKey[] = MODIFIER_SYMBOLS.map(({ symbol, label }) => ({
-  label: `&${symbol}`,
-  insert: `&${symbol}`,
-  hint: label,
-}))
+ *  统一由 MODIFIER_SYMBOLS_RAW 派生，避免符号/文案双份维护导致漂移；
+ *  hint 取自原表的 label（本表只放原文，读取时才翻译）。 */
+const DECOR_KEYS: PadKey[] = MODIFIER_SYMBOLS_RAW.map(({ symbol, label }) =>
+  localizeDisplay({ label: `&${symbol}`, insert: `&${symbol}`, hint: label }),
+)
 
 /** 跳房子 / 行内引号备注 */
 const VOLTA_KEYS: PadKey[] = [
@@ -109,7 +122,7 @@ const VOLTA_KEYS: PadKey[] = [
   { label: '/', insert: '/', hint: '右侧不封闭' },
   { label: '"', insert: '"', hint: '行内引号备注' },
   { label: '""', insert: '""', hint: '空引号对' },
-]
+].map(localizeDisplay)
 
 /** 强弱记号 + 变音（低频合并）。
  *  adj314：渐强/渐弱支持 + 逐级抬升（tokenizer 每 + 抬 2px）——用独立 + 键，可连按多个 +
@@ -123,7 +136,7 @@ const DYNAMIC_KEYS: PadKey[] = [
   { label: '#', insert: '#', hint: '升号' },
   { label: '$', insert: '$', hint: '降号' },
   { label: '=', insert: '=', hint: '还原号' },
-]
+].map(localizeDisplay)
 
 /** 描述头（行首命令）——插入带尾随空格，光标停在空格后 */
 const HEADER_KEYS: PadKey[] = [
@@ -142,13 +155,13 @@ const HEADER_KEYS: PadKey[] = [
   { label: 'Q1"":', insert: 'Q1"":', cursorOffset: 3, hint: '曲行·声部 1 带名称' },
   { label: 'C1:', insert: 'C1: ', hint: '歌词行·声部 1' },
   { label: 'C2:', insert: 'C2: ', hint: '歌词行·声部 2' },
-]
+].map(localizeDisplay)
 
 /** 乐器指令（adj348：删除旧合成 6 种菜单项——试听已固定 SpessaSynth 高保真；
  *  保留 @@ 切回默认；收藏的 GM 音色由 ScriptToolbar 动态附加到本组） */
 const INSTRUMENT_KEYS: PadKey[] = [
   { label: '@@', insert: '@@', hint: '切回默认乐器' },
-]
+].map(localizeDisplay)
 
 /** 主键组（adj314：描述头排首位——按操作习惯，写完描述头再录入音符曲词；
  *  adj324：移除「音符」组——数字 1-7/休止 0 用物理键盘输入更快，工具条只保留键盘难以产出的符号） */
@@ -161,10 +174,10 @@ export const PAD_GROUPS: PadGroup[] = [
   { id: 'volta', icon: '[', label: '跳房子', keys: VOLTA_KEYS, keepOpen: true },
   { id: 'dyn', icon: '<#', label: '变音', keys: DYNAMIC_KEYS, keepOpen: true },
   { id: 'inst', icon: '@', label: '乐器', keys: INSTRUMENT_KEYS },
-]
+].map(localizeDisplay)
 
 /** 未分组主键：软键盘显示/隐藏开关（常驻最右，不随二级态隐藏） */
-export const PAD_KB_KEY: PadKey = { label: '⌨', insert: '', hint: '显示 / 隐藏系统软键盘' }
+export const PAD_KB_KEY: PadKey = localizeDisplay({ label: '⌨', insert: '', hint: '显示 / 隐藏系统软键盘' })
 
 /**
  * adj537（用户要求"在输入条最左边插入撤销、重做按钮，图标方式，方便手机端的操作"）：
@@ -173,5 +186,5 @@ export const PAD_KB_KEY: PadKey = { label: '⌨', insert: '', hint: '显示 / �
  * 图标用内联 SVG（见 `ScriptToolbar.tsx`）：本轮没有对应的设计图，且 SVG 走 `currentColor`，
  * hover / 禁用 / 主题随按钮文字色一起变，也不受字体影响（E-2026-234 的教训：字形墨迹随码位/字体差异极大）。
  */
-export const PAD_UNDO_KEY = { label: '撤销', hint: '撤销上一步编辑（同 Ctrl+Z）' }
-export const PAD_REDO_KEY = { label: '重做', hint: '重做被撤销的编辑（同 Ctrl+Y）' }
+export const PAD_UNDO_KEY = localizeDisplay({ label: '撤销', hint: '撤销上一步编辑（同 Ctrl+Z）' })
+export const PAD_REDO_KEY = localizeDisplay({ label: '重做', hint: '重做被撤销的编辑（同 Ctrl+Y）' })

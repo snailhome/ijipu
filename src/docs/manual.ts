@@ -6,9 +6,13 @@
  */
 import manualMd from '../../docs/USER-GUIDE.md?raw'
 import { renderDoc } from './render'
+import { initLocale, t } from '../i18n'
 
-renderDoc({
-  kind: 'manual',
-  title: '操作手册',
-  md: manualMd,
+// 文档页是独立入口：先初始化语言（会异步装载英文目录），再渲染，否则标题/正文目录会停在中文
+void initLocale().then(() => {
+  renderDoc({
+    kind: 'manual',
+    title: t('操作手册'),
+    md: manualMd,
+  })
 })

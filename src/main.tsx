@@ -36,6 +36,7 @@ import { installAppHeight } from './pwa/appHeight'
 // adj954：运行环境判定收敛到 `brand/env.ts` 唯一出处 —— 本文件原先自己写了两份
 //（`isTauriDesktop` / `isEmbeddedFrame`），与 brand、playback、preview 里那几份是同一个判据。
 import { isHostFrame, isTauriShell } from './brand/env'
+import { t as tt } from './i18n'
 
 // adj404：应用高度跟随可视视口——软键盘弹出时（浏览器/PWA/自建外壳）编辑区自动让位，
 // 不再被键盘盖住（`.app { height: var(--app-h, 100dvh) }`，见 index.css）
@@ -114,7 +115,7 @@ void (async () => {
       const { preloadDesktopPrefs } = await import('./store/prefs')
       await preloadDesktopPrefs()
     } catch (e) {
-      console.warn('[iJipu] 本机配置未接管，继续使用浏览器存储：', e)
+      console.warn(tt('[iJipu] 本机配置未接管，继续使用浏览器存储：'), e)
     }
   }
   let bridge: Awaited<ReturnType<typeof import('./store/hostBridge').initHostBridge>> = null
@@ -127,7 +128,7 @@ void (async () => {
     }
   } catch (e) {
     // 不是嵌入环境、或宿主不可用：照旧走 fsa/path 后端
-    console.warn('[iJipu] 宿主桥初始化失败：', e)
+    console.warn(tt('[iJipu] 宿主桥初始化失败：'), e)
   }
 
   // 存储就绪后才求值 store 模块（见上面的说明）
@@ -165,6 +166,16 @@ void (async () => {
     }
     installAssetDecoder()
   }
+  /**
+   * adj1333：确定界面语言。
+   * 必须在 prefs / 嵌入版存储接管 `localStorage` **之后**、App 之前：
+   * 这样才能读到 `ijipu.locale`（桌面在 settings.json、嵌入版在插件 data.json），
+   * 英文时在这里就把语言包装好，首屏不闪中文后变英文。
+   */
+  {
+    const { initLocale } = await import('./i18n')
+    await initLocale()
+  }
   const { default: App } = await import('./App.tsx')
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
@@ -189,7 +200,7 @@ void (async () => {
         console.info(`[iJipu] 音色库迁移完成：搬键 ${r.moved.length} 个、登记 ${r.records} 个库`)
       }
     } catch (e) {
-      console.warn('[iJipu] 音色库迁移失败（不影响启动）：', e)
+      console.warn(tt('[iJipu] 音色库迁移失败（不影响启动）：'), e)
     }
   })()
 
@@ -205,6 +216,16 @@ void (async () => {
     applyHostTheme(useUiStore, bridge)
     bridge.on({
       theme: (mode) => applyHostTheme(useUiStore, bridge, mode),
+      /**
+       * adj1333：插件设置里改了语言 ⇒ 已打开的嵌入版立即切换（共用 `ijipu.locale`，
+       * 这里只负责"不用刷新页面"）。
+       */
+      locale: (value) => {
+        void (async () => {
+          const { normalizeLocale, setLocale } = await import('./i18n')
+          await setLocale(normalizeLocale(value))
+        })()
+      },
       /**
        * 宿主推来"要打开的文件"（双击 `.jps` 时）。
        *
@@ -337,7 +358,7 @@ void (async () => {
     void (async () => {
       const { readDirEntries } = await import('./store/workspace')
       await readDirEntries(rec, [])
-    })().catch((e) => console.warn('[iJipu] 预热文库目录失败：', e))
+    })().catch((e) => console.warn(tt('[iJipu] 预热文库目录失败：'), e))
     /**
      * 排错探针：把"嵌入版是否生效"的关键状态挂到 window 上。
      *
@@ -367,7 +388,7 @@ void (async () => {
     // 忽略：不是嵌入环境（或宿主不可用）时，走原有的 fsa/path 后端。
     // 但**要留痕**：嵌入版初始化失败会表现为"打开了但显示的不是文库"，
     // 静默吞掉会让排错无从下手（冒烟脚本也靠这条日志定位）。
-    console.warn('[iJipu] 嵌入版初始化失败：', e)
+    console.warn(tt('[iJipu] 嵌入版初始化失败：'), e)
   }
 })()
 /**
@@ -513,7 +534,7 @@ void (async () => {
             mtimeOf: async () => null, // 宿主/工作区不回传 mtime ⇒ 走内容判据
             readText: async () => {
               const ws = await getWorkspace()
-              if (!ws) throw new Error('没有工作区')
+              if (!ws) throw new Error(tt('没有工作区'))
               return readWorkspaceText(ws, segs)
             },
           }
@@ -562,7 +583,7 @@ void (async () => {
     })
   } catch (e) {
     // 轮询起不来不该影响主流程（只留痕）
-    console.warn('[iJipu] 外部改动轮询未启动：', e)
+    console.warn(tt('[iJipu] 外部改动轮询未启动：'), e)
   }
 })()
 
@@ -618,13 +639,13 @@ function installBridgeOnce(): void {
   installObsidianBridge({
     renderSvg: (source, pageConfig, assets) => {
       const { errors } = splitParseIssues(parseJps(source))
-      if (errors.length > 0) return { ok: false, svgs: [], error: `${errors.length} 个语法错误（先修好再渲染）` }
+      if (errors.length > 0) return { ok: false, svgs: [], error: tt('{n} 个语法错误（先修好再渲染）', { n: errors.length }) }
       const cfg = mergeJpsConfig(source, { ...defaultPageConfig, ...(pageConfig as Partial<PageConfig> | undefined) })
       return { ok: true, svgs: renderScoreToSvg(layoutScore(parseJps(source), cfg), assets === undefined ? undefined : { assets }) }
     },
     exportMidi: (source) => {
       const { errors } = splitParseIssues(parseJps(source))
-      if (errors.length > 0) return { ok: false, error: `${errors.length} 个语法错误（先修好再导出）` }
+      if (errors.length > 0) return { ok: false, error: tt('{n} 个语法错误（先修好再导出）', { n: errors.length }) }
       const parsed = parseJps(source)
       const layout = layoutScore(parsed, mergeJpsConfig(source, defaultPageConfig))
       const bytes = eventsToMidi(buildPlaySequence(parsed, layout, 60).events, { bpm: 60, title: 'iJipu' })
@@ -674,13 +695,13 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator && !isHostFrame()) {
 installObsidianBridge({
   renderSvg: (source, pageConfig, assets) => {
     const { errors } = splitParseIssues(parseJps(source))
-    if (errors.length > 0) return { ok: false, svgs: [], error: `${errors.length} 个语法错误（先修好再渲染）` }
+    if (errors.length > 0) return { ok: false, svgs: [], error: tt('{n} 个语法错误（先修好再渲染）', { n: errors.length }) }
     const cfg = mergeJpsConfig(source, { ...defaultPageConfig, ...(pageConfig as Partial<PageConfig> | undefined) })
     return { ok: true, svgs: renderScoreToSvg(layoutScore(parseJps(source), cfg), assets === undefined ? undefined : { assets }) }
   },
   exportMidi: (source) => {
     const { errors } = splitParseIssues(parseJps(source))
-    if (errors.length > 0) return { ok: false, error: `${errors.length} 个语法错误（先修好再导出）` }
+    if (errors.length > 0) return { ok: false, error: tt('{n} 个语法错误（先修好再导出）', { n: errors.length }) }
     const parsed = parseJps(source)
     const layout = layoutScore(parsed, mergeJpsConfig(source, defaultPageConfig))
     const bytes = eventsToMidi(buildPlaySequence(parsed, layout, 60).events, { bpm: 60, title: 'iJipu' })
@@ -707,13 +728,13 @@ function installBridgeOnce(): void {
   installObsidianBridge({
     renderSvg: (source, pageConfig, assets) => {
       const { errors } = splitParseIssues(parseJps(source))
-      if (errors.length > 0) return { ok: false, svgs: [], error: `${errors.length} 个语法错误（先修好再渲染）` }
+      if (errors.length > 0) return { ok: false, svgs: [], error: tt('{n} 个语法错误（先修好再渲染）', { n: errors.length }) }
       const cfg = mergeJpsConfig(source, { ...defaultPageConfig, ...(pageConfig as Partial<PageConfig> | undefined) })
       return { ok: true, svgs: renderScoreToSvg(layoutScore(parseJps(source), cfg), assets === undefined ? undefined : { assets }) }
     },
     exportMidi: (source) => {
       const { errors } = splitParseIssues(parseJps(source))
-      if (errors.length > 0) return { ok: false, error: `${errors.length} 个语法错误（先修好再导出）` }
+      if (errors.length > 0) return { ok: false, error: tt('{n} 个语法错误（先修好再导出）', { n: errors.length }) }
       const parsed = parseJps(source)
       const layout = layoutScore(parsed, mergeJpsConfig(source, defaultPageConfig))
       const bytes = eventsToMidi(buildPlaySequence(parsed, layout, 60).events, { bpm: 60, title: 'iJipu' })

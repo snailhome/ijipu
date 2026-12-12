@@ -29,6 +29,7 @@ import { docKeyOf, loadMarks, saveMarks } from '../store/practiceMarks'
 // adj1101：下拉项「段1 [ 33:1 - 34:2 ]」的文本（纯函数，smoke 直接断言）
 import { markOptionText } from './practiceMarkText'
 import { playbackCopy } from '../brand/copy'
+import { t } from '../i18n'
 
 
 export function PracticeMarkBar(): React.JSX.Element {
@@ -302,7 +303,9 @@ export function PracticeMarkBar(): React.JSX.Element {
             >
               {candidates.map((c, i) => (
                 <option key={i} value={String(i)}>
-                  {`第 ${c.startOccurrence} 遍${c.containsJump ? '（含跳越）' : ''}`}
+                  {c.containsJump
+                    ? t('第 {n} 遍（含跳越）', { n: c.startOccurrence })
+                    : t('第 {n} 遍', { n: c.startOccurrence })}
                 </option>
               ))}
             </select>

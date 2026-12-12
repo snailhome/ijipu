@@ -21,6 +21,7 @@
  */
 import { normalizeRelPath } from './workspace'
 import { fromBase64 } from '@ijipu/engine'
+import { t } from '../i18n'
 
 /** 与插件侧共用的通道标识 */
 const CHANNEL = 'ijipu'
@@ -67,6 +68,13 @@ export interface HostEvents {
    * 我们自己每次即时保存也会让 Obsidian 触发 modify，那种情况内容必然一致、不该打扰用户。
    */
   fileChanged?: (path: string) => void
+  /**
+   * adj1333：宿主（插件）改了**界面语言**。
+   *
+   * 语言与嵌入版共用 `ijipu.locale`：嵌进 iframe 后 localStorage 被 `embedStorage` 接管，
+   * 插件写这个键时应用未必在重新求值，所以**再推一条事件**让已打开的页面立即切换。
+   */
+  locale?: (locale: string) => void
 }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: number }
@@ -253,7 +261,7 @@ export class HostBridge {
     return new Promise<T>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         this.pending.delete(id)
-        reject(new Error(`宿主无响应（${op}）`))
+        reject(new Error(t('宿主无响应（{op}）', { op })))
       }, REQUEST_TIMEOUT_MS)
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer })
       window.parent.postMessage({ ch: CHANNEL, id, op, args }, '*')
@@ -274,12 +282,13 @@ export class HostBridge {
       this.pending.delete(data.id)
       window.clearTimeout(p.timer)
       if (data.ok) p.resolve(data.result)
-      else p.reject(new Error(data.error ?? '宿主返回失败'))
+      else p.reject(new Error(data.error ?? t('宿主返回失败')))
       return
     }
     // 事件型
     if (data.type === 'openFile' && typeof data.path === 'string') this.listeners.openFile?.(data.path)
     if (data.type === 'fileChanged' && typeof data.path === 'string') this.listeners.fileChanged?.(data.path)
+    if (data.type === 'locale' && typeof data.locale === 'string') this.listeners.locale?.(data.locale)
     if (data.type === 'theme' && (data.mode === 'dark' || data.mode === 'light')) this.listeners.theme?.(data.mode)
     // adj728：宿主让应用打开「设置 → 音色库」（插件那条试听失败提示的按钮）
     if (data.type === 'openSoundbankSettings') this.listeners.openSoundbankSettings?.()

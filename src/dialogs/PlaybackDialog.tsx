@@ -63,6 +63,7 @@ import { passLabel } from './playbackPass'
 import { createPlaybackGeneration, shouldAutoPlay } from './playbackSession'
 // adj987（用户需求）：标记段组的按钮组（收起/段选择/起始/停止/添加/删除/循环）+ 收起时的"歌名前展开"按钮
 import { PracticeMarkBar, PracticeMarkExpandButton } from './PracticeMarkBar'
+import { t as tt } from '../i18n'
 
 // adj764（清单 B6）：试听时钟来自引擎 —— 与 Obsidian 插件共用"推进/暂停续播/取消/到点一次"的语义
 import { layoutScore, buildPlaySequence, inferBpm, schedulePlay, resolvePracticeRange, slicePlaySequenceByRange, hasNoteId, gmVoiceRef, countScoreInstrumentSwitches, createPlaybackClock, type PlaybackClock } from '@ijipu/engine'
@@ -273,7 +274,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
         // adj728：并**带一个按钮**直接跳到「设置 → 音色库」（该提示因此不自动消失）
         // adj1011：文案里的库名必须是**当前库**（原来钉死默认库，切库后提示仍说 GeneralUser）
         showNotice(hqBankFailureText(activeLib.lib, e), 'error', {
-          label: '打开音色库',
+          label: tt('打开音色库'),
           run: () => useUiStore.getState().openSettings('soundbank'),
         })
       })
@@ -604,8 +605,8 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
          * ⇒ 这条提示**带一个动作按钮**（跳到「设置 → 音色库」去手动导入）。
          * 带按钮的提示在 `ui/Toast.tsx` 里**不自动消失**（几秒读完做不到），用户点按钮后收起。
          */
-        showNotice(`音源加载失败，本次试听**无声**（色块与播放位置照常显示）：${bankError}`, 'error', {
-          label: '打开音色库',
+        showNotice(tt('音源加载失败，本次试听无声（色块与播放位置照常显示）：{error}', { error: bankError }), 'error', {
+          label: tt('打开音色库'),
           run: () => useUiStore.getState().openSettings('soundbank'),
         })
       }
@@ -845,7 +846,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
   return (
     // adj87：试听时保持看谱——背景不遮罩（maskDim=0）、点击遮罩不关闭（仅 ✕ / Esc）
     // adj158/326：宽屏按编辑区方位停靠到左下/右下角（打开即停靠）；窄屏保持原样；用户可拖动自定义位置
-    <Modal title="试听播放" maskDim={0} closeOnMaskClick={false} dock={dockPos} compact inline={inline}>
+    <Modal title={tt('试听播放')} maskDim={0} closeOnMaskClick={false} dock={dockPos} compact inline={inline}>
       {/* adj462：**流式布局**（原为「设置框竖排 + 播放/停止上下两行」的弹窗布局，宽度变化不重排、
           在底栏里高度压不下来）。现在：
             · 曲目信息一行；
@@ -861,24 +862,24 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
             {/* adj987e（**用户 2026-10-18 口径**）：标记段组**收起时**，展开按钮挪到**歌名前**——
                 否则它自己还要占一整行。展开后这里自动消失（组本身在下方出现）。 */}
             <PracticeMarkExpandButton />
-            <span className="playback-title">{header.titles[0] ?? '未命名'}</span>
+            <span className="playback-title">{header.titles[0] ?? tt('未命名')}</span>
             {/* adj488：曲目信息里"调式拍号"与"作者"位置对调——作者写在前面更显眼
                 （看谱时先想"谁写的"再看"什么调"），调式拍号放进次级灰色行 */}
             {(header.key || header.meter) && (
               <span className="dock-muted playback-key">
-                {header.key ? `${header.key}调` : ''}
+                {header.key ? tt('{key}调', { key: header.key }) : ''}
                 {header.meter ? ` ${header.meter}` : ''}
               </span>
             )}
             {header.authors.length > 0 && <span className="dock-muted">{header.authors.join('；')}</span>}
 
             <label className="dock-field">
-              <span className="dock-field-label">速度</span>
+              <span className="dock-field-label">{tt('速度')}</span>
               <select className="dock-select" value={bpm} onChange={(e) => setBpm(Number(e.target.value))} disabled={playing}>
-                {!BPM_OPTIONS.includes(bpm) && <option value={bpm}>{bpm} 拍/分（按乐谱）</option>}
+                {!BPM_OPTIONS.includes(bpm) && <option value={bpm}>{bpm}  {tt('拍/分（按乐谱）')}</option>}
                 {BPM_OPTIONS.map((v) => (
                   <option key={v} value={v}>
-                    {v} 拍/分
+                    {v}  {tt('拍/分')}
                   </option>
                 ))}
               </select>
@@ -918,7 +919,9 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
               className="btn playback-btn"
               onClick={onPlayToggle}
               aria-busy={starting}
-              aria-label={playing && !paused ? '暂停' : playing && paused ? '继续播放' : '播放'}
+              aria-label={
+                playing && !paused ? tt('暂停') : playing && paused ? tt('继续播放') : tt('播放')
+              }
               // adj622（用户要求）：播放按钮加 mnemonics + accessKey="a" 让浏览器原生响应 Alt+A 触发；
               // adj622b（用户口径"按相应热键可操作按钮即可"）：按钮文本里去 `&`，只留 `(A)`——直接告诉
               // 用户这个字母是触发它的快捷键；accessKey 本身保留（按下 Alt+A 直接激活按钮，不走两步）。
@@ -926,25 +929,32 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
               accessKey="a"
               title={
                 starting
-                  ? '正在准备音源…（Alt+A 可激活）'
+                  ? tt('正在准备音源…（Alt+A 可激活）')
                   : playing && !paused
-                    ? '暂停（或按空格 / Alt+A）'
+                    ? tt('暂停（或按空格 / Alt+A）')
                     : playing && paused
-                      ? '继续播放（或按空格 / Alt+A）'
-                      : '开始试听（或按空格 / Alt+A）'
+                      ? tt('继续播放（或按空格 / Alt+A）')
+                      : tt('开始试听（或按空格 / Alt+A）')
               }
               style={{ opacity: starting ? 0.7 : 1, cursor: starting ? 'default' : 'pointer' }}
             >
               <ToolIcon name={playing && !paused ? 'pause' : 'play'} size={14} />
               {/* adj622b：按钮文本按用户口径去 `&`（因为 Chromium 系 accessKey 是 Alt+A 直接触发，
                   不需要"按 Alt 看到下划线再按 A"的两步引导）。两态共用 `(A)`，accessKey 是按钮的属性。 */}
-              {starting ? '准备中…' : playing && !paused ? '暂停(A)' : playing && paused ? '继续(A)' : '播放(A)'}
+              {starting
+                ? tt('准备中…')
+                : playing && !paused
+                  ? tt('暂停(A)')
+                  : playing && paused
+                    ? tt('继续(A)')
+                    : tt('播放(A)')}
             </button>
             {/* adj622b：停止按钮同款去掉 `&`，accessKey="s" 让 Alt+S 直接激活；
                 disabled 时浏览器不响应 accessKey（没在播就别响应停止，符合直觉）。 */}
-            <button className="btn playback-btn" onClick={stop} disabled={!playing} accessKey="s" title="停止并回到开头（Alt+S）">
+            <button className="btn playback-btn" onClick={stop} disabled={!playing} accessKey="s" title={tt('停止并回到开头（Alt+S）')}>
               <ToolIcon name="stop" size={14} />
-              停止(S)
+              
+              {tt('停止(S)')}
             </button>
             {/* 对拍/连续谱已迁到爱出片（iJipu CP），应用内不再提供入口 */}
           </div>
@@ -967,14 +977,14 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
               </span>
             )}
             {playbackHqEnabled.length === 0 && (
-              <span className="dock-warn">尚未启用音色——请到「设置 → 音色库」勾选要试听的音色</span>
+              <span className="dock-warn">{tt('尚未启用音色——请到「设置 → 音色库」勾选要试听的音色')}</span>
             )}
             {/* adj347/348：首次自动下载音源（后台进行，仅文字提示） */}
-            {downloading && <span className="dock-warn">⏳ 正在后台下载音色库（约30MB，仅首次）…</span>}
+            {downloading && <span className="dock-warn">{tt('⏳ 正在后台下载音色库（约30MB，仅首次）…')}</span>}
             {/* adj416：桌面端随安装包内置音源（安装目录 generaluser_gs.sf2）→ 不提示下载 */}
             {builtinBank && !downloading && <span className="dock-muted">{playbackCopy.builtinBankHint(`${activeLib.lib.id}.sf2`)}</span>}
             {/* adj293：播放异常提示（不再静默失败） */}
-            {playError && <span className="dock-error-inline">✗ 播放失败：{playError}</span>}
+            {playError && <span className="dock-error-inline">{tt('✗ 播放失败：')}{playError}</span>}
             {/*
               adj722（用户要求）：**`mm:ss / mm:ss` 进度读数**——播放中显示"已播 / 总长"，
               暂停时停在暂停位置，未播放时显示 `00:00 / 总长`（与旧口径的"总时长 xx.xs"同一位置）。
@@ -983,7 +993,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
               ⇒ 读数与色块/高亮**同一时间轴**，不会出现"读数与色块不同步"。
             */}
             {totalMs > 0 && (
-              <span className="dock-muted" title="播放进度 / 总时长">
+              <span className="dock-muted" title={tt('播放进度 / 总时长')}>
                 {fmtClock(Math.min(clockMs, totalMs))} / {fmtClock(totalMs)}
               </span>
             )}
@@ -1001,7 +1011,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
                   practicePassTotalRef.current ?? seqRef.current?.maxPass,
                 )
                 return label ? (
-                  <span className="dock-muted playback-pass" title="当前在第几遍反复（共几遍）">
+                  <span className="dock-muted playback-pass" title={tt('当前在第几遍反复（共几遍）')}>
                     {label}
                   </span>
                 ) : null

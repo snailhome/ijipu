@@ -42,6 +42,7 @@ import { foldKeys } from './topbarFold'
 // adj879（用户实测）：它与状态栏那个入口**必须表现一致**（原先一个开新窗口、一个本窗口返回）
 // ⇒ 两者共用 `brand/siteHome.ts` 的 `goSiteHome()`：网页版本窗口返回、桌面壳交系统浏览器。
 import { goSiteHome } from '../brand/siteHome'
+import { t } from '../i18n'
 
 /** Alt+字母 → 菜单分组（adj185）
  *  adj383：主题组已移入「页面设置」对话框的「主题」标签，Alt+T 菜单分组随之取消 */
@@ -166,18 +167,19 @@ function MenuPanel({
  *  adj458：两个拆分方向改为**各自的专属图标**（此前共用「收起」并手动 `rotate(90)`——
  *  形状与实际拆分方向对不上，且旋转会把 1px 级线稿糊掉）；「编码」「预览」也各自换成对应图标
  *  （此前借用「文件」「查看」）。 */
-const VIEWS: { key: ViewType; label: string; icon: React.ReactNode }[] = [
-  { key: 'code', label: '编码', icon: <ToolIcon name="code" /> },
-  { key: 'split', label: '拆分(上下)', icon: <ToolIcon name="splitV" /> },
-  { key: 'splitH', label: '左右拆分', icon: <ToolIcon name="splitH" /> },
-  { key: 'preview', label: '预览', icon: <ToolIcon name="view" /> },
+// adj1333：改成函数——模块顶层调用 t() 会把当时的语言冻结（见 docs/I18N.md §二·7）
+const viewOptions = (): { key: ViewType; label: string; icon: React.ReactNode }[] => [
+  { key: 'code', label: t('编码'), icon: <ToolIcon name="code" /> },
+  { key: 'split', label: t('拆分(上下)'), icon: <ToolIcon name="splitV" /> },
+  { key: 'splitH', label: t('左右拆分'), icon: <ToolIcon name="splitH" /> },
+  { key: 'preview', label: t('预览'), icon: <ToolIcon name="view" /> },
 ]
 
 /** adj315：归一化视图 key——splitHE 视为「左右拆分」(splitH) 条目 */
 const normViewKey = (k: ViewType): string => (k === 'splitHE' ? 'splitH' : k)
 
-/** 查当前视图在 VIEWS 中的条目（splitHE 归入 splitH 条目，保证顶栏图标/标签正确显示） */
-const viewItem = (k: ViewType) => VIEWS.find((v) => v.key === normViewKey(k))
+/** 查当前视图在视图表里的条目（splitHE 归入 splitH 条目，保证顶栏图标/标签正确显示） */
+const viewItem = (k: ViewType) => viewOptions().find((v) => v.key === normViewKey(k))
 
 /** adj530：顶栏可折叠按钮的键——与「更多」下拉、折叠优先级、测量用的 `data-tool-key` 一一对应 */
 type ToolKey =
@@ -391,12 +393,12 @@ export function TopBar() {
   const toolDefs: Record<ToolKey, ToolDef> = {
     // —— 功能组（左侧，靠左对齐） ——
     // adj530：视图下拉按钮由"顶栏独立常驻"并入功能组首位（用户要求：视图 -> 靠左的组内第一个）
-    view: { key: 'view', label: '视图', kind: 'view' },
+    view: { key: 'view', label: t('视图'), kind: 'view' },
     guides: {
       key: 'guides',
-      label: '排版',
+      label: t('排版'),
       // adj617（用户要求）：按钮提示文本后面带上快捷键（键名只在 `brand/shortcuts.ts` 定义一次）
-      title: withKbd('排版辅助虚线', KBD.guides),
+      title: withKbd(t('排版辅助虚线'), KBD.guides),
       kind: 'btn',
       active: showGuides,
       onPick: () => setShowGuides(!showGuides),
@@ -405,7 +407,7 @@ export function TopBar() {
     // adj1324：重排 = 只在小节线后自动重写 Q/C 行（弹对话框）
     reflow: {
       key: 'reflow',
-      label: '重排',
+      label: t('重排'),
       title: reflowCopy.toolTitle,
       kind: 'btn',
       onPick: () => openModal('reflow'),
@@ -421,7 +423,7 @@ export function TopBar() {
      */
     playback: {
       key: 'playback',
-      label: '试听',
+      label: t('试听'),
       title: withKbd(playbackMiniCopy.toggleTitle, KBD.tryout),
       kind: 'btn',
       // 高亮 = 小工具条开关开着（页签开着时也会置开）
@@ -431,55 +433,55 @@ export function TopBar() {
     // adj415：功能组内「导出」与「设置」位置对调（导出在前、设置在后）——显示顺序见 FN_ORDER
     export: {
       key: 'export',
-      label: '导出',
-      title: withKbd('导出', KBD.export),
+      label: t('导出'),
+      title: withKbd(t('导出'), KBD.export),
       kind: 'btn',
       active: dockOpen && dockPanel === 'export',
       onPick: () => toggleDock('export'),
     },
     // adj426：深浅模式三状态按钮（adj530 由顶栏独立常驻并入功能组）——
     // 图标与文字随当前档位切换，与「设置 → 主题 → 深浅模式」共用 store
-    themeMode: { key: 'themeMode', label: '主题', kind: 'theme' },
+    themeMode: { key: 'themeMode', label: t('主题'), kind: 'theme' },
     // adj603（用户要求）：原「设置」按钮改名为「全局」（提示文本「全局设置」）——对应底栏「全局」页签；
     // 紧跟其后新增「谱面」按钮（提示「谱面设置」）——对应底栏「谱面」页签。
     pageConfig: {
       key: 'pageConfig',
-      label: '全局',
-      title: '全局设置',
+      label: t('全局'),
+      title: t('全局设置'),
       kind: 'btn',
       active: dockOpen && dockPanel === 'settings',
       onPick: () => toggleDock('settings'),
     },
     scoreConfig: {
       key: 'scoreConfig',
-      label: '谱面',
-      title: '谱面设置',
+      label: t('谱面'),
+      title: t('谱面设置'),
       kind: 'btn',
       active: dockOpen && dockPanel === 'score',
       onPick: () => toggleDock('score'),
     },
-    zoom: { key: 'zoom', label: '缩放', kind: 'zoom' },
+    zoom: { key: 'zoom', label: t('缩放'), kind: 'zoom' },
     // —— 编辑设置组（右侧，靠右对齐） ——
     autoWrap: {
       key: 'autoWrap',
-      label: '折行',
-      title: withKbd('自动折行', KBD.wrap),
+      label: t('折行'),
+      title: withKbd(t('自动折行'), KBD.wrap),
       kind: 'btn',
       active: autoWrap,
       onPick: () => setAutoWrap(!autoWrap),
     },
     scriptPad: {
       key: 'scriptPad',
-      label: '输入条',
-      title: withKbd('简谱输入条', KBD.pad),
+      label: t('输入条'),
+      title: withKbd(t('简谱输入条'), KBD.pad),
       kind: 'btn',
       active: showScriptPad,
       onPick: () => setShowScriptPad(!showScriptPad),
     },
-    font: { key: 'font', label: '字体', kind: 'font' },
-    fontSize: { key: 'fontSize', label: '字号', kind: 'fontSize' },
+    font: { key: 'font', label: t('字体'), kind: 'font' },
+    fontSize: { key: 'fontSize', label: t('字号'), kind: 'fontSize' },
     // —— 独立成组（不套组框、也不在两组里，但同样参与可见优先级折叠） ——
-    donate: { key: 'donate', label: '支持', kind: 'btn', onPick: () => openModal('donate') },
+    donate: { key: 'donate', label: t('支持'), kind: 'btn', onPick: () => openModal('donate') },
   }
   /**
    * adj530：某按钮当前是否**适用**（沿用原 `show` 口径，与折叠无关）：
@@ -679,7 +681,7 @@ export function TopBar() {
    */
   const renderViewEntries = () =>
     // adj385：窄屏下拆分固定为上下，不再列出「左右拆分」（对窄屏没有意义）
-    VIEWS.filter((v) => !(isNarrow && v.key === 'splitH')).map((v) => {
+    viewOptions().filter((v) => !(isNarrow && v.key === 'splitH')).map((v) => {
       // adj315：splitH/splitHE 归入同一「左右拆分」条目；active 用归一化 key 判断
       const isActive = normViewKey(viewType) === v.key
       return (
@@ -701,8 +703,8 @@ export function TopBar() {
     })
 
   // 顶栏按钮渲染（用于可见区 / 隐藏测量容器）
-  const renderBtn = (t: ToolDef, measuring = false) => {
-    if (t.kind === 'view') {
+  const renderBtn = (def: ToolDef, measuring = false) => {
+    if (def.kind === 'view') {
       /**
        * adj530：视图下拉按钮——此前是顶栏左侧的独立常驻项，现并入功能组（组内第一位，靠左）。
        * 下拉仍锚在 `.topbar-views`（`position: relative`）上，展开/选中行为完全不变。
@@ -710,7 +712,7 @@ export function TopBar() {
        * 否则同一个 ref 会被后渲染的测量实例覆盖，下拉会按"测量容器里那个按钮"的坐标定位。
        */
       return (
-        <div className={`topbar-views${viewOpen ? ' open' : ''}`} ref={measuring ? undefined : viewRef} key={t.key}>
+        <div className={`topbar-views${viewOpen ? ' open' : ''}`} ref={measuring ? undefined : viewRef} key={def.key}>
           <button
             type="button"
             className={`topbar-btn topbar-view-btn${viewOpen ? ' active' : ''}`}
@@ -719,8 +721,8 @@ export function TopBar() {
               setOverflowOpen(false)
               setViewOpen((v) => !v)
             }}
-            title={withKbd('切换视图（点击选）', KBD.view)}
-            aria-label="切换视图"
+            title={withKbd(t('切换视图（点击选）'), KBD.view)}
+            aria-label={t('切换视图')}
             aria-expanded={viewOpen}
           >
             {viewItem(viewType)?.icon}
@@ -742,7 +744,7 @@ export function TopBar() {
         </div>
       )
     }
-    if (t.kind === 'theme') {
+    if (def.kind === 'theme') {
       // adj426/adj530：深浅模式三状态按钮（在功能组内「导出」与「设置」之间）——
       // 点一次循环到下一档：auto → light → dark → auto；图标与文字随当前档位切换。
       // 与「设置 → 主题 → 深浅模式」三个按钮共用 store（uiStore.setThemeMode），状态实时同步。
@@ -756,31 +758,31 @@ export function TopBar() {
           }}
           title={withKbd(
             themeMode === 'auto'
-              ? '深浅模式：随系统（点击切到浅色）'
+              ? t('深浅模式：随系统（点击切到浅色）')
               : themeMode === 'light'
-                ? '深浅模式：浅色（点击切到深色）'
-                : '深浅模式：深色（点击切到随系统）',
+                ? t('深浅模式：浅色（点击切到深色）')
+                : t('深浅模式：深色（点击切到随系统）'),
             KBD.theme,
           )}
           aria-label={
             themeMode === 'auto'
-              ? '深浅模式 当前为随系统，点击切到浅色'
+              ? t('深浅模式 当前为随系统，点击切到浅色')
               : themeMode === 'light'
-                ? '深浅模式 当前为浅色，点击切到深色'
-                : '深浅模式 当前为深色，点击切到随系统'
+                ? t('深浅模式 当前为浅色，点击切到深色')
+                : t('深浅模式 当前为深色，点击切到随系统')
           }
         >
           {iconOf(themeMode === 'auto' ? 'themeAuto' : themeMode === 'light' ? 'themeLight' : 'themeDark')}
           <span className="tool-label">
-            {themeMode === 'auto' ? '自动' : themeMode === 'light' ? '浅色' : '深色'}
+            {themeMode === 'auto' ? t('自动') : themeMode === 'light' ? t('浅色') : t('深色')}
           </span>
         </button>
       )
     }
-    if (t.kind === 'zoom') {
+    if (def.kind === 'zoom') {
       return (
-        <div className="topbar-zoom" key={t.key}>
-          <button className="topbar-btn icon-btn" title="缩小预览" onClick={() => zoomBy(-PREVIEW_ZOOM_STEP)}>
+        <div className="topbar-zoom" key={def.key}>
+          <button className="topbar-btn icon-btn" title={t('缩小预览')} onClick={() => zoomBy(-PREVIEW_ZOOM_STEP)}>
             −
           </button>
           {/* adj526：比率值本身也能"按住上下拖"调节（手机上进不了输入框时尤其有用）
@@ -796,19 +798,19 @@ export function TopBar() {
             text={`${previewZoom}%`}
             title={numCopy.zoomScrubHint}
           />
-          <button className="topbar-btn icon-btn" title="放大预览" onClick={() => zoomBy(PREVIEW_ZOOM_STEP)}>
+          <button className="topbar-btn icon-btn" title={t('放大预览')} onClick={() => zoomBy(PREVIEW_ZOOM_STEP)}>
             +
           </button>
         </div>
       )
     }
-    if (t.kind === 'fontSize') {
+    if (def.kind === 'fontSize') {
       // 字号组：A- / px / A+（从状态栏移来）
       return (
-        <div className="topbar-zoom" key={t.key}>
+        <div className="topbar-zoom" key={def.key}>
           <button
             className="topbar-btn icon-btn"
-            title="减小字号"
+            title={t('减小字号')}
             onClick={() => {
               const v = Math.max(EDITOR_FONT_SIZE_RANGE[0], effectiveFontSize - 1)
               setEditorFontSize(v)
@@ -829,7 +831,7 @@ export function TopBar() {
           />
           <button
             className="topbar-btn icon-btn"
-            title="增大字号"
+            title={t('增大字号')}
             onClick={() => {
               const v = Math.min(EDITOR_FONT_SIZE_RANGE[1], effectiveFontSize + 1)
               setEditorFontSize(v)
@@ -840,12 +842,12 @@ export function TopBar() {
         </div>
       )
     }
-    if (t.kind === 'font') {
+    if (def.kind === 'font') {
       // 字体 split-button（从状态栏移来，下拉从顶栏向下展开）
       // adj386：`measuring`（隐藏测量容器里的那份）不挂 ref、也不渲染下拉——否则同一个 ref 会被
       // 后渲染的测量实例覆盖，导致下拉按"测量容器里那个按钮"的坐标定位（跑偏到 x≈447）。
       return (
-        <span className="editor-font-split" ref={measuring ? undefined : fontRef} key={t.key}>
+        <span className="editor-font-split" ref={measuring ? undefined : fontRef} key={def.key}>
           <button
             className="topbar-btn"
             onClick={(e) => {
@@ -855,12 +857,12 @@ export function TopBar() {
               setFontOpen(next)
               if (next) placeFontDropdown(e.currentTarget)
             }}
-            title="编辑器字体"
-            aria-label="编辑器字体"
+            title={t('编辑器字体')}
+            aria-label={t('编辑器字体')}
             aria-expanded={fontOpen}
           >
             {iconOf('font')}
-            <span className="tool-label">{t.label}</span>
+            <span className="tool-label">{def.label}</span>
             {/* adj408：下拉指示箭头改用 public/icons/下.png（与其余按钮图标同一套上色） */}
             <span className="arrow">
               <ToolIcon name="down" size={9} />
@@ -897,7 +899,7 @@ export function TopBar() {
                   }}
                 >
                   <span className="opt-label" style={{ fontFamily: o.value }}>Aa</span>
-                  {o.label}
+                  {t(o.label)}
                 </div>
               ))}
             </div>
@@ -907,45 +909,45 @@ export function TopBar() {
     }
     return (
       <button
-        key={t.key}
+        key={def.key}
         // adj1301：给真实按钮也打上 key（此前只有测量容器里的隐形副本有）——
         // 「顶栏试听按钮下方」的小工具条要按 `[data-tool-key="playback"]` 找锚点
-        data-tool-key={t.key}
-        className={`topbar-btn${t.active ? ' active-guide' : ''}`}
-        onClick={t.onPick}
-        title={t.title ?? t.label}
-        aria-label={t.title ?? t.label}
+        data-tool-key={def.key}
+        className={`topbar-btn${def.active ? ' active-guide' : ''}`}
+        onClick={def.onPick}
+        title={def.title ?? def.label}
+        aria-label={def.title ?? def.label}
       >
-        {iconOf(t.key)}
-        <span className="tool-label">{t.label}</span>
+        {iconOf(def.key)}
+        <span className="tool-label">{def.label}</span>
       </button>
     )
   }
 
   // 「更多」下拉里的条目渲染（图标 + 标题，宽屏显示标题）
-  const renderOverflowItem = (t: ToolDef) => {
-    if (t.kind === 'view') {
+  const renderOverflowItem = (def: ToolDef) => {
+    if (def.kind === 'view') {
       // adj530：「视图」被折叠后，在下拉里给出与视图下拉**同一份**选项（当前项打 ✓）
       return (
         <>
-          <div className="menu-sep" key={`${t.key}-sep`} />
-          <div className="menu-group-title" key={`${t.key}-title`}>视图</div>
+          <div className="menu-sep" key={`${def.key}-sep`} />
+          <div className="menu-group-title" key={`${def.key}-title`}>{t('视图')}</div>
           {renderViewEntries()}
         </>
       )
     }
-    if (t.kind === 'theme') {
+    if (def.kind === 'theme') {
       // adj530：「主题（深浅三状态）」被折叠后，三个档位各自成条（当前档位打 ✓）——
       // 与顶栏那个"点一次循环一档"的按钮等价，但少点两次；仍写同一个 store action。
       const modes: { key: typeof themeMode; label: string }[] = [
-        { key: 'auto', label: '随系统' },
-        { key: 'light', label: '浅色' },
-        { key: 'dark', label: '深色' },
+        { key: 'auto', label: t('随系统') },
+        { key: 'light', label: t('浅色') },
+        { key: 'dark', label: t('深色') },
       ]
       return (
         <>
-          <div className="menu-sep" key={`${t.key}-sep`} />
-          <div className="menu-group-title" key={`${t.key}-title`}>深浅模式</div>
+          <div className="menu-sep" key={`${def.key}-sep`} />
+          <div className="menu-group-title" key={`${def.key}-title`}>{t('深浅模式')}</div>
           {modes.map((m) => (
             <div
               key={m.key}
@@ -963,13 +965,13 @@ export function TopBar() {
         </>
       )
     }
-    if (t.kind === 'zoom') {
+    if (def.kind === 'zoom') {
       return (
         <>
-          <div className="menu-sep" key={`${t.key}-sep`} />
-          <div className="menu-group-title" key={`${t.key}-title`}>预览缩放</div>
+          <div className="menu-sep" key={`${def.key}-sep`} />
+          <div className="menu-group-title" key={`${def.key}-title`}>{t('预览缩放')}</div>
           <div className="menu-entry" style={{ justifyContent: 'space-between' }}>
-            <button className="menu-entry-btn" onClick={() => zoomBy(-PREVIEW_ZOOM_STEP)} title="缩小预览" aria-label="缩小预览">−</button>
+            <button className="menu-entry-btn" onClick={() => zoomBy(-PREVIEW_ZOOM_STEP)} title={t('缩小预览')} aria-label={t('缩小预览')}>−</button>
             {/* adj529（用户报"缩进更多菜单后双击比率无效"）：这里原先是个**纯文本 span**，
                 所以顶栏工具条折叠进「更多」后，"按住拖 / 双击适配"两条路径都丢了。
                 改用与工具条**同一个组件** `ScrubValue`（拖动 + 双击 + 方向键一致），
@@ -985,16 +987,16 @@ export function TopBar() {
               text={`${previewZoom}%`}
               title={numCopy.zoomScrubHint}
             />
-            <button className="menu-entry-btn" onClick={() => zoomBy(PREVIEW_ZOOM_STEP)} title="放大预览" aria-label="放大预览">+</button>
+            <button className="menu-entry-btn" onClick={() => zoomBy(PREVIEW_ZOOM_STEP)} title={t('放大预览')} aria-label={t('放大预览')}>+</button>
           </div>
         </>
       )
     }
-    if (t.kind === 'fontSize') {
+    if (def.kind === 'fontSize') {
       return (
         <>
-          <div className="menu-sep" key={`${t.key}-sep`} />
-          <div className="menu-group-title" key={`${t.key}-title`}>字号</div>
+          <div className="menu-sep" key={`${def.key}-sep`} />
+          <div className="menu-group-title" key={`${def.key}-title`}>{t('字号')}</div>
           <div className="menu-entry" style={{ justifyContent: 'space-between' }}>
             <button
               className="menu-entry-btn"
@@ -1003,8 +1005,8 @@ export function TopBar() {
                 setEditorFontSize(v)
                 closeOverflow()
               }}
-              title="减小字号"
-              aria-label="减小字号"
+              title={t('减小字号')}
+              aria-label={t('减小字号')}
             >
               A−
             </button>
@@ -1016,8 +1018,8 @@ export function TopBar() {
                 setEditorFontSize(v)
                 closeOverflow()
               }}
-              title="增大字号"
-              aria-label="增大字号"
+              title={t('增大字号')}
+              aria-label={t('增大字号')}
             >
               A+
             </button>
@@ -1025,7 +1027,7 @@ export function TopBar() {
         </>
       )
     }
-    if (t.kind === 'font') {
+    if (def.kind === 'font') {
       // adj573（用户要求）：**字体不再出现在「更多」里**——见 `OVERFLOW_EXCLUDE` 的说明。
       // 这里刻意**保留一个显式分支返回 null**（而不是删掉）：万一以后有人把 `font` 又塞回
       // 溢出清单，也不会掉进下面的通用分支变成一个"点了没反应/和设置重复"的死条目
@@ -1034,16 +1036,16 @@ export function TopBar() {
     }
     return (
       <div
-        key={t.key}
+        key={def.key}
         className="menu-entry"
         onClick={() => {
-          t.onPick?.()
+          def.onPick?.()
           closeOverflow()
         }}
       >
-        {iconOf(t.key)}
-        <span>{t.label}</span>
-        {t.active && <span style={{ marginLeft: 'auto', color: 'var(--jp-text-muted)', fontSize: 11 }}>开</span>}
+        {iconOf(def.key)}
+        <span>{def.label}</span>
+        {def.active && <span style={{ marginLeft: 'auto', color: 'var(--jp-text-muted)', fontSize: 11 }}>{t('开')}</span>}
       </div>
     )
   }
@@ -1271,16 +1273,16 @@ export function TopBar() {
   //    —— 工作区面板里已有 新建（空谱）/ 保存 / 另存，菜单只留平台无关的入口：
   //    工作区 / 打开示例 / 粘贴源码导入 / 试听播放 / 导出。
   // adj954：`kbd` 走 `newDocKbd()` 现算（原先读 `KBD.newDoc`，那个值在模块加载时就定死了）
-  const entryNew: MenuEntry = { label: '新建(&N)', kbd: newDocKbd(), hotkey: 'n', onPick: onNewDoc }
-  const entryOpen: MenuEntry = { label: '打开(&O)…', kbd: KBD.openDoc, hotkey: 'o', onPick: runOpenSmart }
+  const entryNew: MenuEntry = { label: t('新建(&N)'), kbd: newDocKbd(), hotkey: 'n', onPick: onNewDoc }
+  const entryOpen: MenuEntry = { label: t('打开(&O)…'), kbd: KBD.openDoc, hotkey: 'o', onPick: runOpenSmart }
   // adj724b：嵌入版里系统选择器会被浏览器拒绝（跨源子框架）⇒ 该菜单项不出现
   const entryOpenSystem: MenuEntry = { label: workspaceCopy.openSystemLabel, onPick: runOpen, hidden: isHostEmbedded() }
-  const entrySamples: MenuEntry = { label: '打开示例(&E)…', hotkey: 'e', onPick: () => openModal('samples') }
+  const entrySamples: MenuEntry = { label: t('打开示例(&E)…'), hotkey: 'e', onPick: () => openModal('samples') }
   const entryPaste: MenuEntry = { label: pasteImportCopy.menuLabel, kbd: KBD.import, hotkey: 'v', onPick: () => toggleDock('import') }
   // adj1324：重排脚本（与顶栏「重排」按钮同一对话框）
   const entryReflow: MenuEntry = { label: reflowCopy.menuLabel, hotkey: 'l', onPick: () => openModal('reflow') }
-  const entrySave: MenuEntry = { label: '保存(&S)', kbd: KBD.save, hotkey: 's', onPick: runSaveSmart }
-  const entrySaveAs: MenuEntry = { label: '另存为(&A)…', hotkey: 'a', onPick: runSaveAsSmart }
+  const entrySave: MenuEntry = { label: t('保存(&S)'), kbd: KBD.save, hotkey: 's', onPick: runSaveSmart }
+  const entrySaveAs: MenuEntry = { label: t('另存为(&A)…'), hotkey: 'a', onPick: runSaveAsSmart }
   // adj1198：发布信息维护（.jps.meta.json），与导出乐谱包分开
   const entryWorkspace: MenuEntry = {
     label: workspaceCopy.menuLabel,
@@ -1291,14 +1293,14 @@ export function TopBar() {
     hidden: isHostEmbedded(),
   }
   // adj1320：「试听播放」菜单项与顶栏按钮同一语义——开关小工具条（底栏壳里退回开关试听页签）
-  const entryTryout: MenuEntry = { label: '试听播放(&P)', kbd: KBD.tryout, hotkey: 'p', onPick: toggleTryoutBar }
+  const entryTryout: MenuEntry = { label: t('试听播放(&P)'), kbd: KBD.tryout, hotkey: 'p', onPick: toggleTryoutBar }
   /**
    * adj615（用户要求）：`Ctrl+O` 从「打开文件」改挂**导出开关**（用户口径"让 Ctrl+O 响应导出开关操作"）
    * ⇒ `entryOpen` 不再显示 `Ctrl+O` 这个 kbd（否则菜单在说谎）；打开文件仍可用菜单项 / 顶栏按钮。
    */
-  const entryExport: MenuEntry = { label: '导出(&X)…', kbd: KBD.export, hotkey: 'x', onPick: () => toggleDock('export') }
+  const entryExport: MenuEntry = { label: t('导出(&X)…'), kbd: KBD.export, hotkey: 'x', onPick: () => toggleDock('export') }
   /** adj615（用户要求）：菜单里**紧跟在「导出」下面**加「打印」（打开打印对话框打印当前谱面） */
-  const entryPrint: MenuEntry = { label: '打印(&D)…', kbd: KBD.print, hotkey: 'd', onPick: () => useDocStore.getState().printScore() }
+  const entryPrint: MenuEntry = { label: t('打印(&D)…'), kbd: KBD.print, hotkey: 'd', onPick: () => useDocStore.getState().printScore() }
   /**
    * adj723z（用户要求）：「在菜单文件组中增加一个打开历史二级菜单，二级菜单下为最近 10 个
    * 打开过的 jps 文件，按从最近到最早的顺序排列」；二级菜单名定为「**最近…**」。
@@ -1309,7 +1311,7 @@ export function TopBar() {
    */
   const recentSub: (MenuEntry | 'sep')[] =
     recentFiles.length === 0
-      ? [{ label: '（暂无记录）', disabled: true, onPick: () => {} }]
+      ? [{ label: t('（暂无记录）'), disabled: true, onPick: () => {} }]
       : [
           ...recentFiles.map((r) => ({
             label: r.name,
@@ -1321,13 +1323,13 @@ export function TopBar() {
           })),
           'sep' as const,
           {
-            label: '清除最近记录',
+            label: t('清除最近记录'),
             onPick: () => {
               void clearRecentFiles().then(() => refreshRecentFiles())
             },
           },
         ]
-  const entryRecent: MenuEntry = { label: '最近…', hotkey: 'r', onPick: () => {}, submenu: recentSub }
+  const entryRecent: MenuEntry = { label: t('最近…'), hotkey: 'r', onPick: () => {}, submenu: recentSub }
   /**
    * adj963（**用户要求**）：窄屏菜单**恢复「新建 / 保存 / 另存为」**。
    *
@@ -1363,36 +1365,36 @@ export function TopBar() {
    * 与顶栏按钮 / `Ctrl+T` / 设置→主题共用同一个 `setThemeMode`，只是多一个入口。
    */
   const themeSub: (MenuEntry | 'sep')[] = [
-    { label: `随系统${themeMode === 'auto' ? ' ✓' : ''}`, onPick: () => setThemeMode('auto') },
-    { label: `浅色${themeMode === 'light' ? ' ✓' : ''}`, onPick: () => setThemeMode('light') },
-    { label: `深色${themeMode === 'dark' ? ' ✓' : ''}`, onPick: () => setThemeMode('dark') },
+    { label: t('随系统{mark}', { mark: themeMode === 'auto' ? ' ✓' : '' }), onPick: () => setThemeMode('auto') },
+    { label: t('浅色{mark}', { mark: themeMode === 'light' ? ' ✓' : '' }), onPick: () => setThemeMode('light') },
+    { label: t('深色{mark}', { mark: themeMode === 'dark' ? ' ✓' : '' }), onPick: () => setThemeMode('dark') },
   ]
-  const themeLabel = themeMode === 'auto' ? '随系统' : themeMode === 'light' ? '浅色' : '深色'
+  const themeLabel = themeMode === 'auto' ? t('随系统') : themeMode === 'light' ? t('浅色') : t('深色')
   const entryTheme: MenuEntry = {
-    label: `深浅模式：${themeLabel}`,
+    label: t('深浅模式：{mode}', { mode: themeLabel }),
     kbd: KBD.theme,
     onPick: () => {},
     submenu: themeSub,
   }
   const settingsEntries: (MenuEntry | 'sep')[] = [
-    { label: '全局设置(&G)…', hotkey: 'g', onPick: () => toggleDock('settings') },
-    { label: '谱面设置(&P)…', hotkey: 'p', onPick: () => toggleDock('score') },
+    { label: t('全局设置(&G)…'), hotkey: 'g', onPick: () => toggleDock('settings') },
+    { label: t('谱面设置(&P)…'), hotkey: 'p', onPick: () => toggleDock('score') },
     entryTheme,
   ]
   // adj422：原「编辑」子菜单（撤销/重做）已从菜单移除——用户要求菜单精简；
   // **功能保留**：撤销 Ctrl+Z / 重做 Ctrl+Shift+Z（见全局快捷键；adj619b 起重做从 Ctrl+Y 挪过来），
   // store 与历史栈未改。
   // adj620（用户要求）：原「视图」菜单组（编码/拆分/预览）**整体删除**——顶栏「视图」下拉、
-  // `Ctrl+M` 循环、`Tab` 三个入口已够；`VIEWS`（下拉用）保留，见 `renderViewEntries`。
+  // `Ctrl+M` 循环、`Tab` 三个入口已够；`viewOptions`（下拉用）保留，见 `renderViewEntries`。
   // adj424：原「播放」分组取消——「试听播放」已挪到「文件」分组末尾（与导出相邻），
   // 音色库管理入口移入「设置 → 音色库」标签（adj384），菜单里没有第二项可单列，故整组移除。
   const helpEntries: (MenuEntry | 'sep')[] = [
     // adj619c（用户要求）：速查的快捷键改成 `Alt+F1`（键名一处定义在 `brand/shortcuts.ts`）
-    { label: '快捷键速查(&K)', kbd: KBD.shortcuts, hotkey: 'k', onPick: () => openModal('shortcuts') },
-    { label: '操作手册(&M)', hotkey: 'm', onPick: () => openModal('manual') },
+    { label: t('快捷键速查(&K)'), kbd: KBD.shortcuts, hotkey: 'k', onPick: () => openModal('shortcuts') },
+    { label: t('操作手册(&M)'), hotkey: 'm', onPick: () => openModal('manual') },
     // adj422：原「脚本语法」与「脚本规则说明」（独立 HTML 页）合并为一份「脚本语法说明」——
     // 两个入口内容重叠、容易互相漂移；现在统一读 docs/SYNTAX.md（列表页已删除）
-    { label: '脚本语法说明(&S)', hotkey: 's', onPick: () => openModal('syntax') },
+    { label: t('脚本语法说明(&S)'), hotkey: 's', onPick: () => openModal('syntax') },
     /**
      * adj957（用户裁定）：**命令行手册**进帮助菜单。
      *
@@ -1401,14 +1403,14 @@ export function TopBar() {
      * `.md` 关联程序**，多数机器上会弹「你要如何打开此文件」。现在与另外两本手册同路：
      * `DocDialog` 应用内渲染（同一份 `docs/CLI-手册.md`），随包 MD 与那条 Rust 命令一并撤掉。
      */
-    { label: '命令行手册(&C)', hotkey: 'c', onPick: () => openModal('cli') },
+    { label: t('命令行手册(&C)'), hotkey: 'c', onPick: () => openModal('cli') },
     // adj492：「关于」从弹窗迁入底栏 dock（与原「试听/导出/设置」同一套路：入口保持原位、改为开关）
-    { label: '关于(&A)', hotkey: 'a', onPick: () => toggleDock('about') },
+    { label: t('关于(&A)'), hotkey: 'a', onPick: () => toggleDock('about') },
     // adj877（用户要求）：回官网的入口。adj879：与状态栏那个入口共用 `goSiteHome()`，
     // 两者表现一致（网页版本窗口返回、桌面壳交系统浏览器）；
     // 后面加一条分隔线，把"回官网"这类外向动作与上面的文档/关于区分开。
     'sep',
-    { label: '爱记谱官网(&W)', onPick: () => goSiteHome() },
+    { label: t('爱记谱官网(&W)'), onPick: () => goSiteHome() },
   ]
 
   return (
@@ -1421,11 +1423,11 @@ export function TopBar() {
         <img
           className="logo-mark"
           src={`${import.meta.env.BASE_URL}icons/logo-jp.png`}
-          alt="爱记谱 iJipu"
+          alt={t('爱记谱 iJipu')}
           draggable={false}
         />
         <span className="topbar-brand-text">
-          <span className="brand-zh">爱记谱</span>
+          <span className="brand-zh">{t('爱记谱')}</span>
           <span className="brand-en">iJipu</span>
         </span>
       </div>
@@ -1440,11 +1442,11 @@ export function TopBar() {
             setViewOpen(false)
             setMenuOpen((v) => !v)
           }}
-          title="菜单"
-          aria-label="菜单"
+          title={t('菜单')}
+          aria-label={t('菜单')}
         >
           <ToolIcon name="menu" />
-          <span className="tool-label">菜单</span>
+          <span className="tool-label">{t('菜单')}</span>
         </button>
         {menuOpen && (
           <div
@@ -1452,19 +1454,19 @@ export function TopBar() {
             ref={hamburgerDdRef}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="menu-group-title">文件</div>
+            <div className="menu-group-title">{t('文件')}</div>
             <MenuPanel entries={fileEntries} onClose={closeMenu} />
             {/* adj422：取消「编辑」子菜单及其下的撤销/重做菜单项（用户要求）——
                 两个**功能**保留：Ctrl+Z / Ctrl+Y 快捷键照旧，历史栈与 store 不动 */}
             <div className="menu-sep" />
             {/* adj424：「设置」单列一组（与文件组隔开），与顶栏「设置」按钮一一对应 */}
-            <div className="menu-group-title">设置</div>
+            <div className="menu-group-title">{t('设置')}</div>
             <MenuPanel entries={settingsEntries} onClose={closeMenu} />
             <div className="menu-sep" />
             {/* adj620（用户要求）：原「视图」分组（编码/拆分/预览）**整体去掉**——"以节省不必要的菜单项"。
                 视图切换仍有三个入口：顶栏「视图」下拉、`Ctrl+M` 循环、`Tab`（编码 ↔ 预览），
                 菜单里再抄一份只是重复占位。`viewEntries` 与 `renderViewEntries` 只服务下拉。 */}
-            <div className="menu-group-title">帮助</div>
+            <div className="menu-group-title">{t('帮助')}</div>
             <MenuPanel entries={helpEntries} onClose={closeMenu} />
           </div>
         )}
@@ -1505,11 +1507,11 @@ export function TopBar() {
           type="button"
           className="topbar-btn topbar-donate"
           onClick={() => openModal('donate')}
-          title="支持作者"
-          aria-label="支持作者"
+          title={t('支持作者')}
+          aria-label={t('支持作者')}
         >
           {iconOf('donate')}
-          <span className="tool-label">支持</span>
+          <span className="tool-label">{t('支持')}</span>
         </button>
       )}
 
@@ -1526,16 +1528,16 @@ export function TopBar() {
         title={
           dockSide === 'right'
             ? dockOpen
-              ? '收起右侧栏'
-              : '展开右侧栏'
-            : '切换到右侧栏（当前为底栏）'
+              ? t('收起右侧栏')
+              : t('展开右侧栏')
+            : t('切换到右侧栏（当前为底栏）')
         }
         aria-label={
           dockSide === 'right'
             ? dockOpen
-              ? '收起右侧栏'
-              : '展开右侧栏'
-            : '切换到右侧栏（当前为底栏）'
+              ? t('收起右侧栏')
+              : t('展开右侧栏')
+            : t('切换到右侧栏（当前为底栏）')
         }
         aria-pressed={dockSide === 'right' && dockOpen}
         data-right-dock-toggle={dockSide === 'right' && dockOpen ? 'on' : 'off'}
@@ -1554,8 +1556,8 @@ export function TopBar() {
               setViewOpen(false)
               setOverflowOpen((v) => !v)
             }}
-            title="更多工具"
-            aria-label="更多工具"
+            title={t('更多工具')}
+            aria-label={t('更多工具')}
             aria-expanded={overflowOpen}
           >
             {/* adj408：三点「更多」图标改用 public/icons/更多.png（与其余按钮图标同一套上色） */}
@@ -1568,7 +1570,7 @@ export function TopBar() {
               onClick={(e) => e.stopPropagation()}
               style={overflowShiftX ? { transform: `translateX(${overflowShiftX}px)` } : undefined}
             >
-              <div className="menu-group-title">更多工具</div>
+              <div className="menu-group-title">{t('更多工具')}</div>
               {hiddenList.map((k) => (
                 <Fragment key={k}>{renderOverflowItem(toolDefs[k])}</Fragment>
               ))}
@@ -1613,7 +1615,7 @@ export function TopBar() {
           aria-hidden="true"
         >
           {iconOf('donate')}
-          <span className="tool-label">支持</span>
+          <span className="tool-label">{t('支持')}</span>
         </button>
         {/* adj1295：常驻的「右侧栏开关」隐形副本（量它真实占位，见 `rightDockMeasureRef`） */}
         <button

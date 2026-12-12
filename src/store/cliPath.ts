@@ -20,6 +20,7 @@
  */
 // adj954：环境判定统一走 brand/env.ts（此前这里指向 brand/platform.ts，那份已合并删除）
 import { isDesktopShell, tauriInvoke } from '../brand/env'
+import { t } from '../i18n'
 // ⚠ 与命令行共用同一份纯逻辑（跨包**相对路径**引用：本仓库对引擎也是"源码级共享"的口径）
 import {
   cliPathRegister,
@@ -54,7 +55,7 @@ export type CliPathMode = 'register' | 'unregister'
  */
 function tauriPathHost(mode: CliPathMode): PathHostIo {
   let cached: RawCliPathStatus | null = null
-  if (!isDesktopShell()) throw new Error('当前不在桌面版里：无法读写当前用户的 PATH')
+  if (!isDesktopShell()) throw new Error(t('当前不在桌面版里：无法读写当前用户的 PATH'))
   const read = async (): Promise<RawCliPathStatus> => {
     if (cached === null) cached = await tauriInvoke<RawCliPathStatus>('cli_path_status')
     return cached
@@ -94,7 +95,7 @@ export async function readCliPathStatus(): Promise<
 /** 注册 / 解除（**幂等**：已注册再点注册不会重复写入，见 `envPath.ts` 的纯函数） */
 export async function applyCliPath(mode: CliPathMode): Promise<CliPathAction> {
   if (!isDesktopShell()) {
-    return { ok: false, error: { kind: 'io', detail: '网页版没有读写 PATH 的权限（只有桌面版能做）' } }
+    return { ok: false, error: { kind: 'io', detail: t('网页版没有读写 PATH 的权限（只有桌面版能做）') } }
   }
   try {
     const host = tauriPathHost(mode)

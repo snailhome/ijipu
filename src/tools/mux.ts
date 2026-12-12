@@ -31,6 +31,7 @@ import {
 } from 'mediabunny'
 import type { AudioCodec, InputAudioTrack, InputVideoTrack, Rotation, VideoCodec } from 'mediabunny'
 import { toolsCopy } from './copy'
+import { t as tt } from '../i18n'
 
 const SAMPLE_RATE = 44_100
 /** 重编 AAC 的保底码率：源文件码率读不出来时用它 */
@@ -367,7 +368,7 @@ async function muxVideo(
       return await muxOnce(track, durationSec, audio, plan, onProgress)
     } catch (error) {
       if ((error as { videoFeedFailed?: boolean }).videoFeedFailed !== true) throw error
-      console.warn('[tools/mux] 视频直通失败，改为重编码：', error)
+      console.warn(tt('[tools/mux] 视频直通失败，改为重编码：'), error)
       onProgress(0.02, toolsCopy.common.progress.reencodeVideo)
       const fallback: TrackPlan = { kind: 'encode', bitrate: await reencodeBitrateOf(track) }
       return await muxOnce(track, durationSec, audio, fallback, onProgress)

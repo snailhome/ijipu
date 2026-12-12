@@ -12,6 +12,7 @@
  *  - 与 FSA 路径**同口径**：写回也做回读校验（Rust 侧做），失败如实报错，绝不谎报已保存。
  */
 import { fileBaseName } from './saveSupport'
+import { t } from '../i18n'
 
 /** 一个外部文件（Rust 侧 `ExternalFile` 的镜像） */
 export interface ExternalFile {
@@ -71,7 +72,7 @@ export async function drainExternalFiles(): Promise<ExternalFile[]> {
  */
 export async function writeExternalFile(path: string, text: string): Promise<void> {
   const g = tauri()
-  if (!g?.core?.invoke) throw new Error('当前环境不支持写回外部文件')
+  if (!g?.core?.invoke) throw new Error(t('当前环境不支持写回外部文件'))
   await g.core.invoke('write_external_file', { path, text })
 }
 
@@ -83,7 +84,7 @@ export async function writeExternalFile(path: string, text: string): Promise<voi
  */
 export async function readNativeProbe(path: string): Promise<{ text: string; mtimeMs: number | null }> {
   const g = tauri()
-  if (!g?.core?.invoke) throw new Error('当前环境不支持按路径读文件')
+  if (!g?.core?.invoke) throw new Error(t('当前环境不支持按路径读文件'))
   const r = (await g.core.invoke('read_native_probe', { path })) as { text?: unknown; mtime_ms?: unknown }
   return {
     text: typeof r?.text === 'string' ? r.text : '',
@@ -114,7 +115,7 @@ export async function pickJpsFile(): Promise<string | null> {
  */
 export async function saveJpsFileNative(name: string, text: string): Promise<string | null> {
   const g = tauri()
-  if (!g?.core?.invoke) throw new Error('当前环境不支持原生另存为')
+  if (!g?.core?.invoke) throw new Error(t('当前环境不支持原生另存为'))
   const r = await g.core.invoke('save_jps_file', { name, text })
   return typeof r === 'string' && r !== '' ? r : null
 }
@@ -125,7 +126,7 @@ export async function saveJpsFileNative(name: string, text: string): Promise<str
  */
 export async function saveZipFileNative(name: string, b64: string): Promise<string | null> {
   const g = tauri()
-  if (!g?.core?.invoke) throw new Error('当前环境不支持原生保存')
+  if (!g?.core?.invoke) throw new Error(t('当前环境不支持原生保存'))
   const r = await g.core.invoke('save_zip_file', { name, b64 })
   return typeof r === 'string' && r !== '' ? r : null
 }
@@ -133,7 +134,7 @@ export async function saveZipFileNative(name: string, b64: string): Promise<stri
 /** adj1288：打开刚导出的文件，或在资源管理器里定位（reveal=true）。 */
 export async function openLocalPath(path: string, reveal: boolean): Promise<void> {
   const g = tauri()
-  if (!g?.core?.invoke) throw new Error('当前环境不支持打开本地文件')
+  if (!g?.core?.invoke) throw new Error(t('当前环境不支持打开本地文件'))
   await g.core.invoke('open_local_path', { path, reveal })
 }
 

@@ -5,10 +5,24 @@
  * 与 engine/parser/tokenizer 的 & 解析（字母数字 + 可选尾部 +）保持一致。
  */
 
+import { t } from '../i18n'
+
+/**
+ * 显示字段惰性翻译（adj1333 多语言迁移）：模块顶层**不能**调 `t()`——那时语言目录还没装载。
+ * 只给 `label`（给人看的说明）装 getter，读取时才查目录；
+ * `symbol` / `code`（& 后编码、要插进谱面的命令）原样保留，**绝不经过 `t()`**。
+ */
+function localizeLabel<T extends { label: string }>(row: T): T {
+  const out = { ...row }
+  Object.defineProperty(out, 'label', { enumerable: true, get: () => t(row.label) })
+  return out
+}
+
 /** 统一 & 修饰符字典（adj322 两处同源）：symbol = & 后编码（不含 &），label = 中文说明。
  *  barline: true = 小节线修饰符（仅小节线后 & 合法，&fine/&dc/&ds/&ty/&hs）。
- *  自动补全（NOTE_MODIFIER_HINTS / BARLINE_MODIFIER_HINTS）与输入条「装饰」组（DECOR_KEYS）都从它派生。 */
-export const MODIFIER_SYMBOLS: { symbol: string; label: string; barline?: boolean }[] = [
+ *  自动补全（NOTE_MODIFIER_HINTS / BARLINE_MODIFIER_HINTS）与输入条「装饰」组（DECOR_KEYS）都从它派生。
+ *  本表只放中文原文；导出值 `MODIFIER_SYMBOLS` 在下面包一层惰性翻译。 */
+export const MODIFIER_SYMBOLS_RAW: { symbol: string; label: string; barline?: boolean }[] = [
   { symbol: 'tr', label: '颤音（带波浪线）' },
   { symbol: 'cy', label: '颤音（仅 tr 文本）' },
   { symbol: 'cy+', label: '颤音（tr + 细密波浪线）' },
@@ -55,11 +69,14 @@ export const MODIFIER_SYMBOLS: { symbol: string; label: string; barline?: boolea
   { symbol: 'hs', label: '花 S 记号（&ds 的跳转目标）', barline: true },
 ]
 
-/** 音符修饰符（& 编码）提示：由 MODIFIER_SYMBOLS 派生（音符+力度，非小节线） */
-export const NOTE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIER_SYMBOLS.filter((m) => !m.barline).map(({ symbol, label }) => ({ code: symbol, label }))
+/** & 修饰符字典（对外）：label 惰性翻译，symbol/barline 原样 */
+export const MODIFIER_SYMBOLS: { symbol: string; label: string; barline?: boolean }[] = MODIFIER_SYMBOLS_RAW.map(localizeLabel)
 
-/** 小节线修饰符（& 编码，adj126）提示：由 MODIFIER_SYMBOLS 派生（barline 项） */
-export const BARLINE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIER_SYMBOLS.filter((m) => m.barline).map(({ symbol, label }) => ({ code: symbol, label }))
+/** 音符修饰符（& 编码）提示：由 MODIFIER_SYMBOLS_RAW 派生（音符+力度，非小节线） */
+export const NOTE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIER_SYMBOLS_RAW.filter((m) => !m.barline).map(({ symbol, label }) => localizeLabel({ code: symbol, label }))
+
+/** 小节线修饰符（& 编码，adj126）提示：由 MODIFIER_SYMBOLS_RAW 派生（barline 项） */
+export const BARLINE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIER_SYMBOLS_RAW.filter((m) => m.barline).map(({ symbol, label }) => localizeLabel({ code: symbol, label }))
 
 /**
  * adj632：**倚音括号内**可用的 & 编码（与 `engine/types.ts` 的 `GRACE_MARK_CODES` 同源口径）。
@@ -69,10 +86,10 @@ export const BARLINE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIE
  */
 export const GRACE_MODIFIER_CODES = ['tu', 'die', 'da', 'shy', 'xhy', 'sby', 'xby', 'sby+', 'xby+'] as const
 
-/** 倚音括号内的 & 编码提示：由 MODIFIER_SYMBOLS 派生（只取 GRACE_MODIFIER_CODES 那几条，标签同源） */
-export const GRACE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIER_SYMBOLS.filter((m) =>
+/** 倚音括号内的 & 编码提示：由 MODIFIER_SYMBOLS_RAW 派生（只取 GRACE_MODIFIER_CODES 那几条，标签同源） */
+export const GRACE_MODIFIER_HINTS: { code: string; label: string }[] = MODIFIER_SYMBOLS_RAW.filter((m) =>
   (GRACE_MODIFIER_CODES as readonly string[]).includes(m.symbol),
-).map(({ symbol, label }) => ({ code: symbol, label }))
+).map(({ symbol, label }) => localizeLabel({ code: symbol, label }))
 
 /** 小节线后输入 [ 的跳房子提示 */
 export const VOLTA_HINTS: { code: string; label: string }[] = [
@@ -82,7 +99,7 @@ export const VOLTA_HINTS: { code: string; label: string }[] = [
   { code: '+', label: '抬高横线（可多个）' },
   { code: '/', label: '右侧不封闭（开口）' },
   { code: '"+其他"', label: '自定义注释（引号内任意）' },
-]
+].map(localizeLabel)
 
 /** adj186：描述头（行首 Tab 提示）——code + 中文说明；cursorAt 可选（插入后光标停靠位置，
  *  用于带声部名模板让光标落在引号内待输入）；adj192：加入 Q:/C: 及多声部/带声部名变体；
@@ -104,7 +121,7 @@ export const HEADER_HINTS: { code: string; label: string; cursorAt?: number }[] 
   { code: 'J:', label: '节拍（数字=拍/分，或文字）' },
   { code: 'Y:', label: '乐器（可多次，显示在副标题下）' },
   { code: 'S:', label: '说明文字（谱尾，支持 \\n 换行）' },
-]
+].map(localizeLabel)
 
 /** 判断某字符是否可组成 & 编码（字母数字） */
 export function isModifierChar(ch: string): boolean {

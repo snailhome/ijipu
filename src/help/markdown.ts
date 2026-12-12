@@ -1,5 +1,5 @@
 /**
- * help/markdown.ts — 帮助文档的 Markdown → HTML 渲染器（纯函数、零依赖）
+ * help/markdown.ts — 帮助文档的 Markdown → HTML 渲染器（纯函数、零外部依赖；文案走 i18n 的 t()）
  *
  * ## 为什么要有这个模块（adj876）
  *
@@ -20,6 +20,8 @@
  * ⚠ **标题的 id 与目录的链接必须由同一套函数产出**（`createHeadingIds()` + `isHeading()`）——
  *   两边各自算一遍 slug，迟早会对不上，表现就是"目录点不动"。
  */
+// 文件内 `mdToHtml` 里有局部变量 `t`（当前行），按项目惯例用别名 `tt`
+import { t as tt } from '../i18n'
 
 /** 目录条目（文档页左侧栏用它渲染） */
 export interface TocItem {
@@ -153,8 +155,8 @@ function jpsBlockHtml(src: string, p: JpsBlockParams): string {
   const block =
     `<div class="jps-block" data-jps-mode="${p.mode}" data-jps-zoom="${p.zoom}">` +
     `<div class="jps-block-tabs" role="tablist">` +
-    `<button type="button" role="tab" class="active" data-jps-tab="preview">预览</button>` +
-    `<button type="button" role="tab" data-jps-tab="code">源码</button>` +
+    `<button type="button" role="tab" class="active" data-jps-tab="preview">${tt('预览')}</button>` +
+    `<button type="button" role="tab" data-jps-tab="code">${tt('源码')}</button>` +
     `</div>` +
     `<pre class="jps-block-code"><code>${esc(src)}</code></pre>` +
     `<div class="jps-block-preview" hidden></div>` +
@@ -177,11 +179,12 @@ const PG_SLIDER_MAX = 300
  *   · 控件初值 = **同一行写的 `v=` / `z=`**，「重置」回到它；
  *   · 预览就是下面那个 `.jps-block`（与文档里其它示例**同一个组件**，不自造第二个）。
  *
- * 这里**只出标记与初值**（纯字符串，零依赖，可在 Node 里断言）；控件怎么驱动、怎么重排全在
+ * 这里**只出标记与初值**（纯字符串，不引引擎/React，可在 Node 里断言）；控件怎么驱动、怎么重排全在
  * `help/jpsPreview.ts` —— 那里也是**唯一**一处挂载点（三个消费方共用同一个模块）。
  *
- * ⚠ 文案直接写在这里（不搬 `brand/copy.ts`）：本模块是**纯函数、零依赖**且会被打进 Obsidian 嵌入版，
- *   同族的「脚本 / 预览」「正在渲染…」也都写在组件内 —— 保持一致，不为几个标签多引一层依赖。
+ * ⚠ 文案直接写在这里（不搬 `brand/copy.ts`）：本模块会被打进 Obsidian 嵌入版，
+ *   同族的「脚本 / 预览」「正在渲染…」也都写在组件内 —— 保持一致。
+ *   adj1333 起这几个标签走 `t()`（i18n 模块本身零依赖，`brand/copy.ts` 那一层才是有重量的）。
  */
 function jpsPlaygroundHtml(block: string, p: JpsBlockParams): string {
   /** `z=*` 时滑块/数字框给「取消自适应之后回到」的那个值（100 = 自然尺寸，与文档口径一致） */
@@ -194,20 +197,20 @@ function jpsPlaygroundHtml(block: string, p: JpsBlockParams): string {
   return (
     `<div class="jps-playground" data-jps-playground="1">` +
     `<div class="jps-playground-controls">` +
-    `<label class="jps-pg-field">视图` +
-    `<select data-jps-view aria-label="视图（v=）">` +
-    option('s', '谱面（裁到墨迹）') +
-    option('w', '满宽') +
-    option('p', '整页') +
+    `<label class="jps-pg-field">${tt('视图')}` +
+    `<select data-jps-view aria-label="${tt('视图（v=）')}">` +
+    option('s', tt('谱面（裁到墨迹）')) +
+    option('w', tt('满宽')) +
+    option('p', tt('整页')) +
     `</select></label>` +
-    `<label class="jps-pg-field">缩放` +
-    `<input type="range" data-jps-zoom-range min="${PG_SLIDER_MIN}" max="${PG_SLIDER_MAX}" step="5" value="${slider}" aria-label="缩放百分比（滑块）">` +
-    `<input type="number" data-jps-zoom-num min="1" max="1000" step="5" value="${num}" aria-label="缩放百分比（1–1000）">` +
+    `<label class="jps-pg-field">${tt('缩放')}` +
+    `<input type="range" data-jps-zoom-range min="${PG_SLIDER_MIN}" max="${PG_SLIDER_MAX}" step="5" value="${slider}" aria-label="${tt('缩放百分比（滑块）')}">` +
+    `<input type="number" data-jps-zoom-num min="1" max="1000" step="5" value="${num}" aria-label="${tt('缩放百分比（1–1000）')}">` +
     `<span class="jps-pg-unit">%</span></label>` +
     `<label class="jps-pg-field jps-pg-auto">` +
-    `<input type="checkbox" data-jps-auto${auto ? ' checked' : ''}> 自适应（z=*）` +
+    `<input type="checkbox" data-jps-auto${auto ? ' checked' : ''}> ${tt('自适应（z=*）')}` +
     `</label>` +
-    `<button type="button" class="jps-pg-reset" data-jps-reset>重置</button>` +
+    `<button type="button" class="jps-pg-reset" data-jps-reset>${tt('重置')}</button>` +
     `</div>` +
     block +
     `</div>`

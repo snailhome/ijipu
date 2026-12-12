@@ -24,6 +24,7 @@ import { useDocStore } from '../store/docStore'
 import { useUiStore } from '../store/uiStore'
 import { problemCopy, dockCopy } from '../brand/copy'
 import { offsetOf, summarizeProblems } from './problems'
+import { t as t } from '../i18n'
 
 export function ProblemsDrawer() {
   const open = useUiStore((s) => s.problemsDrawerOpen)
@@ -88,7 +89,7 @@ export function ProblemsDrawer() {
           type="button"
           className="problems-head-main"
           onClick={() => setOpen(false)}
-          title={`${title}（点此收起）`}
+          title={t('{title}（点此收起）', { title })}
         >
           <span className="problems-icon" aria-hidden="true">
             {isError ? '✕' : '!'}
@@ -96,7 +97,7 @@ export function ProblemsDrawer() {
           <span className="problems-title">{title}</span>
         </button>
         {/* adj394：直接跳到内置语法速查（每条还会按需给出具体规则与示例） */}
-        <button type="button" className="problems-syntax" onClick={() => setModal('syntax')} title="打开内置语法速查">
+        <button type="button" className="problems-syntax" onClick={() => setModal('syntax')} title={t('打开内置语法速查')}>
           {problemCopy.syntaxHelp}
         </button>
       </div>
@@ -134,7 +135,8 @@ export function ProblemsDrawer() {
                   >
                     <span className="problem-tag">{r.label}</span>
                     <span className="problem-pos">
-                      第{r.line}行 第{r.col}列
+                      
+                      {t('第 {line} 行 第 {col} 列', { line: r.line, col: r.col })}
                     </span>
                     <span className="problem-msg">{r.message}</span>
                   </button>

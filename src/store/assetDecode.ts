@@ -26,6 +26,7 @@
  * ⇒ 定义搬去引擎 `engine/overlayAsset.ts`，这里再导出，既有 import 不用动。
  */
 import { ASSET_MAX_EDGE, ASSET_REENCODE_BYTES, ASSET_REENCODE_QUALITY } from '@ijipu/engine'
+import { t } from '../i18n'
 
 /** 长边上限（px）——超过就按比例缩 */
 export const MAX_EDGE = ASSET_MAX_EDGE
@@ -59,7 +60,7 @@ export async function decodeAsset(
     const img = await loadImage(src)
     const nw = img.naturalWidth
     const nh = img.naturalHeight
-    if (!(nw > 0 && nh > 0)) throw new Error('量不到图片尺寸')
+    if (!(nw > 0 && nh > 0)) throw new Error(t('量不到图片尺寸'))
     const long = Math.max(nw, nh)
     const scale = long > MAX_EDGE ? MAX_EDGE / long : 1
     const needResize = scale < 1
@@ -74,11 +75,11 @@ export async function decodeAsset(
     canvas.width = w
     canvas.height = h
     const ctx = canvas.getContext('2d')
-    if (ctx === null) throw new Error('拿不到 2D 画布上下文')
+    if (ctx === null) throw new Error(t('拿不到 2D 画布上下文'))
     ctx.drawImage(img, 0, 0, w, h)
     // WebP 支持透明；引擎/浏览器不支持该类型时 `toDataURL` 会按规范退回 PNG ✓
     const href = canvas.toDataURL('image/webp', RE_ENCODE_QUALITY)
-    if (!href.startsWith('data:image/')) throw new Error('重编码失败')
+    if (!href.startsWith('data:image/')) throw new Error(t('重编码失败'))
     return { href, w, h }
   } finally {
     if (blobUrl !== null) URL.revokeObjectURL(blobUrl)
@@ -89,7 +90,7 @@ export async function decodeAsset(
 function blobToDataUri(bytes: Uint8Array, mime: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const fr = new FileReader()
-    fr.onerror = () => reject(new Error('读取图片数据失败'))
+    fr.onerror = () => reject(new Error(t('读取图片数据失败')))
     fr.onload = () => resolve(String(fr.result ?? ''))
     fr.readAsDataURL(new Blob([bytes as unknown as BlobPart], { type: mime }))
   })

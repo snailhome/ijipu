@@ -44,6 +44,10 @@ import { PAGE_NUM_RANGES as RANGE, coarseFor } from '../ui/numFieldRanges'
 import { getOverlaySnapshot, subscribeOverlayAssets } from '../store/overlayAssets'
 import { overlayCopy, settingsCopy } from '../brand/copy'
 import { LocalDataPanel } from './LocalDataPanel'
+import { LOCALES, setLocale, t } from '../i18n'
+import { useLocale } from '../i18n/react'
+import type { Locale } from '../i18n'
+import { t as tt } from '../i18n'
 
 type TabId = 'global' | 'theme' | 'soundbank' | 'cli' | 'local' | 'score' | 'font' | 'watermark' | 'background'
 
@@ -57,7 +61,13 @@ export type SettingsSection = 'global' | 'score'
 
 // adj463：页签带图标 —— dock 里页签**竖向排在左侧**，窄屏时只留图标（文字用容器查询隐藏）
 // adj603：子页签改名——原「全局」→ **版面**（避免与父页签「全局」同名）、原「谱面」→ **布局**
-const ALL_TABS: { id: TabId; label: string; icon: string; section: SettingsSection }[] = [
+type SettingsTab = { id: TabId; label: string; icon: string; section: SettingsSection }
+
+/**
+ * 页签表。**标签里保持中文原文不调 `t()`**（模块顶层求值时语言目录还没加载），
+ * 渲染处再用 `tt(tab.label)` 惰性翻译——见 1241/1245 行的 `title` / 页签文字。
+ */
+const ALL_TABS: SettingsTab[] = [
   { id: 'global', label: '版面', icon: '⚙', section: 'global' },
   // adj383：主题组从顶栏菜单移入设置，紧跟在「版面」之后
   { id: 'theme', label: '主题', icon: '◐', section: 'global' },
@@ -101,7 +111,7 @@ const COL_GAP = 18
  * ⚠ 必须是**函数**、不能写成模块级常量 —— `__TAURI__` 是宿主注入的全局，判定要在**调用时**求值
  * （同一课教训见 `brand/shortcuts.ts` 的 `newDocKbd`：状态在模块加载那一刻就被钉死是会出错的）。
  */
-function visibleTabs(section: SettingsSection): typeof ALL_TABS {
+function visibleTabs(section: SettingsSection): SettingsTab[] {
   return ALL_TABS.filter((t) => t.section === section && (t.id !== 'cli' || isDesktopShell()))
 }
 
@@ -181,6 +191,8 @@ export function PageConfigDialog({
   /** 本实例负责的子页签（按 section 过滤；两个 dock 页签各渲染一份，互不干扰）。
    *  adj955：再按"这台机器上真的能用吗"过滤 —— 非桌面端不出现「命令行」页签。 */
   const TABS = visibleTabs(section)
+  // adj1333：界面语言（全局设置里切换，即时生效；与插件设置同一项）
+  const locale = useLocale()
   const pageConfig = useDocStore((s) => s.pageConfig)
   const setPageConfig = useDocStore((s) => s.setPageConfig)
   // adj462：设置面板已移入底部 dock——保存/固化后收起 dock（原为关闭弹窗）
@@ -511,6 +523,22 @@ export function PageConfigDialog({
         return (
           <>
             {/**
+             * adj1333（用户 2026-12-12 要求）：**界面语言**。
+             *  · 位置：全局设置最上面（一眼能找到；它是"这个人怎么看界面"，不是谱面样式）；
+             *  · 存储：`ijipu.locale`（L1 本机偏好）——桌面落 settings.json、嵌入版经宿主桥落
+             *    插件 data.json 的 embedKv ⇒ 与插件设置里的语言项**是同一项**；
+             *  · 即时生效：`setLocale` 装载语言包后 App 根节点换 key 重挂载。
+             */}
+            <Row label={t('语言')}>
+              <select value={locale} onChange={(e) => void setLocale(e.target.value as Locale)}>
+                {LOCALES.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            {/**
               * adj1294（用户拍板）：**操作方式**——底栏 / 右侧栏 / 右侧浮动栏。
               *  · 与下面的「左右排列」同属**版面**类本机偏好（L1），即时生效、不写谱面；
               *  · 手机上**不渲染「右侧栏」**（窄屏被挤掉一半内容不好用）——按口径是"非适用端
@@ -526,31 +554,31 @@ export function PageConfigDialog({
                 <option value="float">{dockRightCopy.modeOption.float}</option>
               </select>
             </Row>
-            <Row label="左右排列">
+            <Row label={tt('左右排列')}>
               <select
                 value={splitHDir}
                 onChange={(e) => setSplitHDir(e.target.value as 'previewLeft' | 'editorLeft')}
               >
-                <option value="previewLeft">左预览 / 右编辑</option>
-                <option value="editorLeft">左编辑 / 右预览</option>
+                <option value="previewLeft">{tt('左预览 / 右编辑')}</option>
+                <option value="editorLeft">{tt('左编辑 / 右预览')}</option>
               </select>
             </Row>
-            <Row label="输入条">
+            <Row label={tt('输入条')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <input type="checkbox" checked={showScriptPad} onChange={(e) => setShowScriptPad(e.target.checked)} />
-                <span style={{ fontSize: 12 }}>显示简谱输入工具条（移动端默认开）</span>
+                <span style={{ fontSize: 12 }}>{tt('显示简谱输入工具条（移动端默认开）')}</span>
               </label>
             </Row>
-            <Row label="折行">
+            <Row label={tt('折行')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <input type="checkbox" checked={autoWrap} onChange={(e) => setAutoWrap(e.target.checked)} />
-                <span style={{ fontSize: 12 }}>编辑器自动折行（长行软折行）</span>
+                <span style={{ fontSize: 12 }}>{tt('编辑器自动折行（长行软折行）')}</span>
               </label>
             </Row>
-            <Row label="排版">
+            <Row label={tt('排版')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} />
-                <span style={{ fontSize: 12 }}>预览排版辅助虚线</span>
+                <span style={{ fontSize: 12 }}>{tt('预览排版辅助虚线')}</span>
               </label>
             </Row>
             {/**
@@ -560,13 +588,13 @@ export function PageConfigDialog({
               * ⚠ 它是 **L3 会话级**：默认关、**只在一个运行期里有效**、**下次运行恢复默认关**
               * （`uiStore.debugBounds` 刻意不落盘，见那里的注释）——故此处**不显示"记住"字样**。
               */}
-            <Row label="调试">
+            <Row label={tt('调试')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <input type="checkbox" checked={debugBounds} onChange={(e) => setDebugBounds(e.target.checked)} />
-                <span style={{ fontSize: 12 }}>预览可视调试：边界虚线（时值格 / 墨迹 / 段层）</span>
+                <span style={{ fontSize: 12 }}>{tt('预览可视调试：边界虚线（时值格 / 墨迹 / 段层）')}</span>
               </label>
             </Row>
-            <Row label="编辑器字号">
+            <Row label={tt('编辑器字号')}>
               {/* adj526：范围取引擎的 EDITOR_FONT_SIZE_RANGE（与 clampEditorFontSize 同源），
                   这样"按住拖 / 步进钮"知道边界，不会拖出可输入范围 */}
               <NumInput
@@ -576,7 +604,7 @@ export function PageConfigDialog({
                 onChange={(v) => setEditorFontSize(clampEditorFontSize(Number.isFinite(v) ? v : 14))}
               />
             </Row>
-            <Row label="编辑器字体">
+            <Row label={tt('编辑器字体')}>
               <select value={editorFont} onChange={(e) => setEditorFont(e.target.value)}>
                 {EDITOR_FONT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
@@ -584,18 +612,18 @@ export function PageConfigDialog({
               </select>
             </Row>
             {/* adj-font：L1 用户个性——跨机缺字体时的兜底：用我的字体覆盖谱面六项字体（默认关，不改写谱面） */}
-            <Row label="字体覆盖">
+            <Row label={tt('字体覆盖')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <input
                   type="checkbox"
                   checked={fontOverride.enabled}
                   onChange={(e) => setFontOverride({ ...fontOverride, enabled: e.target.checked })}
                 />
-                <span style={{ fontSize: 12 }}>用我的字体覆盖谱面字体（跨机缺字体时勾选）</span>
+                <span style={{ fontSize: 12 }}>{tt('用我的字体覆盖谱面字体（跨机缺字体时勾选）')}</span>
               </label>
             </Row>
             {fontOverride.enabled && (
-              <Row label="覆盖为">
+              <Row label={tt('覆盖为')}>
                 <FontSelect value={fontOverride.font} onChange={(v) => setFontOverride({ ...fontOverride, font: v })} />
               </Row>
             )}
@@ -610,15 +638,15 @@ export function PageConfigDialog({
         return (
           <>
             {/* adj581（用户要求）：底栏内容标题统一成"行标题"样式（与设置→谱面里「纸张与边距」一致） */}
-            <div className="pcfg-group-title">深浅模式</div>
+            <div className="pcfg-group-title">{tt('深浅模式')}</div>
             <div className="theme-mode-row" style={{ padding: 0 }}>
               {/* adj426：设置面板三个按钮改用 ToolIcon（自动主题/浅色主题/深色主题），
                   与顶栏新加的深浅模式三状态按钮视觉一致；点击直接选中该档（不走循环） */}
               {(
                 [
-                  { key: 'auto' as ThemeMode, label: '跟随系统', icon: 'themeAuto' as const },
-                  { key: 'light' as ThemeMode, label: '浅色', icon: 'themeLight' as const },
-                  { key: 'dark' as ThemeMode, label: '深色', icon: 'themeDark' as const },
+                  { key: 'auto' as ThemeMode, label: tt('跟随系统'), icon: 'themeAuto' as const },
+                  { key: 'light' as ThemeMode, label: tt('浅色'), icon: 'themeLight' as const },
+                  { key: 'dark' as ThemeMode, label: tt('深色'), icon: 'themeDark' as const },
                 ]
               ).map((m) => (
                 <button
@@ -637,10 +665,10 @@ export function PageConfigDialog({
             </div>
             <div className="ijipu-form-hint">
               {themeMode === 'auto'
-                ? '自动跟随系统深浅色设置'
+                ? tt('自动跟随系统深浅色设置')
                 : themeMode === 'light'
-                  ? '固定使用浅色配色'
-                  : '固定使用深色配色'}
+                  ? tt('固定使用浅色配色')
+                  : tt('固定使用深色配色')}
             </div>
 
             {/*
@@ -649,7 +677,7 @@ export function PageConfigDialog({
               实现见 `styles/theme.css`：深色本来就是 `filter: invert(1)` 造"暗纸"，
               这里只是在那条滤镜后面追加 `contrast/brightness/saturate`，按档位取值。
             */}
-            <div className="pcfg-group-title">深色预览柔化</div>
+            <div className="pcfg-group-title">{tt('深色预览柔化')}</div>
             <div className="theme-mode-row" style={{ padding: 0 }}>
               {(
                 [
@@ -672,7 +700,7 @@ export function PageConfigDialog({
             <div className="ijipu-form-hint">{uiCopy.previewSoftenHint}</div>
 
             {/* adj581（用户要求）：同上——统一成行标题样式 */}
-            <div className="pcfg-group-title">主题配色</div>
+            <div className="pcfg-group-title">{tt('主题配色')}</div>
             {/* adj509：取消原来的「竖向列表 + 单选」布局，改为**流式复选框**——
                  · 与全局页签里的复选框（输入条/折行/排版等）保持一致的手感；
                  · 流式 = flex-wrap 自动换行，窄 dock 下也不会把整页撑高；
@@ -701,7 +729,8 @@ export function PageConfigDialog({
               ))}
             </div>
             <div className="ijipu-form-hint" style={{ marginTop: 8 }}>
-              主题属本机界面偏好，不随谱保存。
+              
+              {tt('主题属本机界面偏好，不随谱保存。')}
             </div>
           </>
         )
@@ -711,7 +740,8 @@ export function PageConfigDialog({
           <>
             <SoundBankPanel />
             <div className="ijipu-form-hint">
-              音源库/试听音色属本机偏好（L1），不随谱保存；试听对话框只列这里勾选的音色。
+              
+              {tt('音源库/试听音色属本机偏好（L1），不随谱保存；试听对话框只列这里勾选的音色。')}
             </div>
           </>
         )
@@ -797,20 +827,20 @@ export function PageConfigDialog({
         // 分组用小节标题体现；间距类设置两列排布（省纵向空间，且铺满页签宽度）。
         return (
           <>
-            <div className="pcfg-group-title">纸张与边距</div>
-            <Row label="纸张" mark={isNonDefault('page')}>
+            <div className="pcfg-group-title">{tt('纸张与边距')}</div>
+            <Row label={tt('纸张')} mark={isNonDefault('page')}>
               <select
                 value={draft.page}
                 onChange={(e) => updateDraft({ page: e.target.value as PageConfig['page'] })}
               >
                 <option value="A4">A4</option>
                 <option value="A5">A5</option>
-                <option value="A4_horizontal">横版 A4</option>
-                <option value="A5_horizontal">横版 A5</option>
+                <option value="A4_horizontal">{tt('横版 A4')}</option>
+                <option value="A5_horizontal">{tt('横版 A5')}</option>
               </select>
             </Row>
             <Row
-              label="边距(px)"
+              label={tt('边距(px)')}
               mark={
                 isNonDefault('margin_top') ||
                 isNonDefault('margin_bottom') ||
@@ -818,46 +848,47 @@ export function PageConfigDialog({
                 isNonDefault('margin_right')
               }
             >
-              <NumInput label="上" range={RANGE.margin_top} value={draft.margin_top} onChange={(v) => updateDraft({ margin_top: v })} />
-              <NumInput label="下" range={RANGE.margin_bottom} value={draft.margin_bottom} onChange={(v) => updateDraft({ margin_bottom: v })} />
-              <NumInput label="左" range={RANGE.margin_left} value={draft.margin_left} onChange={(v) => updateDraft({ margin_left: v })} />
-              <NumInput label="右" range={RANGE.margin_right} value={draft.margin_right} onChange={(v) => updateDraft({ margin_right: v })} />
+              <NumInput label={tt('上')} range={RANGE.margin_top} value={draft.margin_top} onChange={(v) => updateDraft({ margin_top: v })} />
+              <NumInput label={tt('下')} range={RANGE.margin_bottom} value={draft.margin_bottom} onChange={(v) => updateDraft({ margin_bottom: v })} />
+              <NumInput label={tt('左')} range={RANGE.margin_left} value={draft.margin_left} onChange={(v) => updateDraft({ margin_left: v })} />
+              <NumInput label={tt('右')} range={RANGE.margin_right} value={draft.margin_right} onChange={(v) => updateDraft({ margin_right: v })} />
             </Row>
 
             {/* adj1304（用户 2026-11-16 要求）：新增「描述头」组——作者（Z:）两端对齐。
                 多个 Z: 行时，每行**最后一个空格之前**的标签（作曲/作词…）按最长标签拉齐；
                 Z 整体仍右对齐到右边距（值部分不动）。L2：随谱保存。 */}
-            <div className="pcfg-group-title">描述头</div>
-            <Row label="作者两端对齐" mark={isNonDefault('author_justify')}>
+            <div className="pcfg-group-title">{tt('描述头')}</div>
+            <Row label={tt('作者两端对齐')} mark={isNonDefault('author_justify')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
                 <input
                   type="checkbox"
                   checked={draft.author_justify === true}
                   onChange={(e) => updateDraft({ author_justify: e.target.checked })}
                 />
-                多个 Z: 行时，把最后一个空格前的标签拉齐
+                
+                {tt('多个 Z: 行时，把最后一个空格前的标签拉齐')}
               </label>
             </Row>
 
-            <div className="pcfg-group-title">间距(px)</div>
+            <div className="pcfg-group-title">{tt('间距(px)')}</div>
             {/* adj105：间距项两列排列，节省纵向空间；adj418：铺满页签宽度（不再右侧留白） */}
             <div className="pcfg-grid2">
-              <Row label="描述头高" mark={isNonDefault('descAreaH')}>
+              <Row label={tt('描述头高')} mark={isNonDefault('descAreaH')}>
                 <NumInput label="" range={RANGE.descAreaH} value={draft.descAreaH} onChange={(v) => updateDraft({ descAreaH: v })} />
               </Row>
-              <Row label="首行至描述头间距" mark={isNonDefault('body_margin_top')}>
+              <Row label={tt('首行至描述头间距')} mark={isNonDefault('body_margin_top')}>
                 <NumInput label="" range={RANGE.body_margin_top} value={draft.body_margin_top} onChange={(v) => updateDraft({ body_margin_top: v })} />
               </Row>
-              <Row label="曲部与曲部间距" mark={isNonDefault('height_ciqu')}>
+              <Row label={tt('曲部与曲部间距')} mark={isNonDefault('height_ciqu')}>
                 <NumInput label="" range={RANGE.height_ciqu} value={draft.height_ciqu} onChange={(v) => updateDraft({ height_ciqu: v })} />
               </Row>
-              <Row label="曲部与词部间距" mark={isNonDefault('height_quci')}>
+              <Row label={tt('曲部与词部间距')} mark={isNonDefault('height_quci')}>
                 <NumInput label="" range={RANGE.height_quci} value={draft.height_quci} onChange={(v) => updateDraft({ height_quci: v })} />
               </Row>
-              <Row label="词部与词部间距" mark={isNonDefault('height_cici')}>
+              <Row label={tt('词部与词部间距')} mark={isNonDefault('height_cici')}>
                 <NumInput label="" range={RANGE.height_cici} value={draft.height_cici} onChange={(v) => updateDraft({ height_cici: v })} />
               </Row>
-              <Row label="曲部与上词部间距" mark={isNonDefault('height_ciqu_lyric')}>
+              <Row label={tt('曲部与上词部间距')} mark={isNonDefault('height_ciqu_lyric')}>
                 <NumInput label="" range={RANGE.height_ciqu_lyric} value={draft.height_ciqu_lyric} onChange={(v) => updateDraft({ height_ciqu_lyric: v })} />
               </Row>
               {/* adj479：多声部块内声部行之间的额外间距——此前只挂在预览虚线拖拽上，
@@ -902,25 +933,25 @@ export function PageConfigDialog({
             </div>
 
             {/* adj419：音符布局组挪到「间距」下面（用户要求：先看纸张/边距，再调间距，最后是排布方式） */}
-            <div className="pcfg-group-title">音符布局</div>
-            <Row label="布局模式" mark={isNonDefault('noteSpaceLayout')}>
+            <div className="pcfg-group-title">{tt('音符布局')}</div>
+            <Row label={tt('布局模式')} mark={isNonDefault('noteSpaceLayout')}>
               <select
                 value={draft.noteSpaceLayout}
                 onChange={(e) => updateDraft({ noteSpaceLayout: e.target.value as PageConfig['noteSpaceLayout'] })}
               >
                 {/* adj289：空间优先设为默认并置于首位；时值优先保留可选 */}
-                <option value="space">空间优先</option>
-                <option value="duration">时值优先</option>
+                <option value="space">{tt('空间优先')}</option>
+                <option value="duration">{tt('时值优先')}</option>
               </select>
             </Row>
-            <Row label="连音线样式" mark={isNonDefault('lianyinxian_type')}>
+            <Row label={tt('连音线样式')} mark={isNonDefault('lianyinxian_type')}>
               <select
                 value={draft.lianyinxian_type}
                 onChange={(e) => updateDraft({ lianyinxian_type: Number(e.target.value) as 0 | 1 | 2 })}
               >
-                <option value={0}>自动</option>
-                <option value={1}>圆弧</option>
-                <option value={2}>平顶</option>
+                <option value={0}>{tt('自动')}</option>
+                <option value={1}>{tt('圆弧')}</option>
+                <option value={2}>{tt('平顶')}</option>
               </select>
             </Row>
             {/* adj297/adj602：两端对齐最少小节。
@@ -930,25 +961,26 @@ export function PageConfigDialog({
                 与间距无关（放在间距里会被当成"调间隙"去找）。
                 adj1300（用户要求）：文案由「两端对齐最小小节数」改短为「两端对齐最少小节」
                 （9 个字 → 8 个字；右栏 320 档标签列只有 96px，长标签会折两行）。 */}
-            <Row label="两端对齐最少小节" mark={isNonDefault('align_min_bars')}>
+            <Row label={tt('两端对齐最少小节')} mark={isNonDefault('align_min_bars')}>
               <NumInput label="" value={draft.align_min_bars} onChange={(v) => updateDraft({ align_min_bars: v })} />
             </Row>
             {/* adj625（用户要求）：**方框小节序号**——复选框开关 + 序号的"每隔几个小节"。
                 位置口径：画在小节**左侧小节线下方**（行首隐藏小节线 ⇒ 边距线位置；
                 多声部块首 ⇒ 大括号与音符之间），字号与音符注释一致。 */}
-            <Row label="显示小节计数" mark={isNonDefault('showBarCount')}>
+            <Row label={tt('显示小节计数')} mark={isNonDefault('showBarCount')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
                 <input
                   type="checkbox"
                   checked={draft.showBarCount === true}
                   onChange={(e) => updateDraft({ showBarCount: e.target.checked })}
                 />
-                在小节线下方显示带方框的小节序号
+                
+                {tt('在小节线下方显示带方框的小节序号')}
               </label>
             </Row>
-            <Row label="序号间隔" mark={isNonDefault('barCountInterval')}>
+            <Row label={tt('序号间隔')} mark={isNonDefault('barCountInterval')}>
               <NumInput
-                label="小节"
+                label={tt('小节')}
                 range={RANGE.barCountInterval}
                 value={draft.barCountInterval}
                 onChange={(v) => updateDraft({ barCountInterval: Math.round(v) })}
@@ -965,55 +997,57 @@ export function PageConfigDialog({
       case 'font':
         return (
           <>
-            <Row label="描述头" mark={isNonDefault('miaoshu_font') || isNonDefault('miaoshu_size')}>
+            <Row label={tt('描述头')} mark={isNonDefault('miaoshu_font') || isNonDefault('miaoshu_size')}>
               <FontSelect value={draft.miaoshu_font} onChange={(v) => updateDraft({ miaoshu_font: v })} />
-              <NumInput label="字号" value={draft.miaoshu_size} onChange={(v) => updateDraft({ miaoshu_size: v })} />
+              <NumInput label={tt('字号')} value={draft.miaoshu_size} onChange={(v) => updateDraft({ miaoshu_size: v })} />
             </Row>
-            <Row label="标题" mark={isNonDefault('biaoti_font') || isNonDefault('biaoti_size')}>
+            <Row label={tt('标题')} mark={isNonDefault('biaoti_font') || isNonDefault('biaoti_size')}>
               <FontSelect value={draft.biaoti_font} onChange={(v) => updateDraft({ biaoti_font: v })} />
-              <NumInput label="字号" value={draft.biaoti_size} onChange={(v) => updateDraft({ biaoti_size: v })} />
+              <NumInput label={tt('字号')} value={draft.biaoti_size} onChange={(v) => updateDraft({ biaoti_size: v })} />
             </Row>
-            <Row label="副标题" mark={isNonDefault('fubiaoti_font') || isNonDefault('fubiaoti_size')}>
+            <Row label={tt('副标题')} mark={isNonDefault('fubiaoti_font') || isNonDefault('fubiaoti_size')}>
               <FontSelect value={draft.fubiaoti_font} onChange={(v) => updateDraft({ fubiaoti_font: v })} />
-              <NumInput label="字号" value={draft.fubiaoti_size} onChange={(v) => updateDraft({ fubiaoti_size: v })} />
+              <NumInput label={tt('字号')} value={draft.fubiaoti_size} onChange={(v) => updateDraft({ fubiaoti_size: v })} />
             </Row>
-            <Row label="音符" mark={isNonDefault('shuzi_font') || isNonDefault('note_size')}>
+            <Row label={tt('音符')} mark={isNonDefault('shuzi_font') || isNonDefault('note_size')}>
               <FontSelect value={draft.shuzi_font} onChange={(v) => updateDraft({ shuzi_font: v })} />
-              <NumInput label="字号" value={draft.note_size} onChange={(v) => updateDraft({ note_size: v })} />
+              <NumInput label={tt('字号')} value={draft.note_size} onChange={(v) => updateDraft({ note_size: v })} />
             </Row>
             {/* adj303：显示乐器名——@乐器名 / @@ 切换后的下一个音符正上方标注乐器名（默认不显示）
                 adj606：取消勾选写 `undefined`（= 未设置）而不是 `false`——可选字段的"关"就是"没写"，
                 这样红 `*` 会熄灭、保存时也不会往谱面里留一条冗余的 `false` */}
-            <Row label="乐器显示" mark={isNonDefault('showInstrument')}>
+            <Row label={tt('乐器显示')} mark={isNonDefault('showInstrument')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
                 <input
                   type="checkbox"
                   checked={draft.showInstrument === true}
                   onChange={(e) => updateDraft({ showInstrument: e.target.checked ? true : undefined })}
                 />
-                显示乐器名（@切换处音符上方标注）
+                
+                {tt('显示乐器名（@切换处音符上方标注）')}
               </label>
             </Row>
-            <Row label="歌词" mark={isNonDefault('geci_font') || isNonDefault('geci_size')}>
+            <Row label={tt('歌词')} mark={isNonDefault('geci_font') || isNonDefault('geci_size')}>
               <FontSelect value={draft.geci_font} onChange={(v) => updateDraft({ geci_font: v })} />
-              <NumInput label="字号" value={draft.geci_size} onChange={(v) => updateDraft({ geci_size: v })} />
+              <NumInput label={tt('字号')} value={draft.geci_size} onChange={(v) => updateDraft({ geci_size: v })} />
             </Row>
             {/* adj292：歌词宽度不足时压缩字宽（默认不压缩允许重叠，选中才压缩）
                 adj606：同「乐器显示」——取消勾选写 `undefined`（可选字段的"关"= 没写） */}
-            <Row label="歌词压缩" mark={isNonDefault('lyricShrink')}>
+            <Row label={tt('歌词压缩')} mark={isNonDefault('lyricShrink')}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
                 <input
                   type="checkbox"
                   checked={draft.lyricShrink === true}
                   onChange={(e) => updateDraft({ lyricShrink: e.target.checked ? true : undefined })}
                 />
-                宽度不足时压缩文字宽度
+                
+                {tt('宽度不足时压缩文字宽度')}
               </label>
             </Row>
             {/* adj154：说明（S 行）字体独立于描述头 */}
-            <Row label="说明" mark={isNonDefault('notes_font') || isNonDefault('notes_size')}>
+            <Row label={tt('说明')} mark={isNonDefault('notes_font') || isNonDefault('notes_size')}>
               <FontSelect value={draft.notes_font ?? draft.miaoshu_font} onChange={(v) => updateDraft({ notes_font: v })} />
-              <NumInput label="字号" value={draft.notes_size ?? draft.miaoshu_size} onChange={(v) => updateDraft({ notes_size: v })} />
+              <NumInput label={tt('字号')} value={draft.notes_size ?? draft.miaoshu_size} onChange={(v) => updateDraft({ notes_size: v })} />
             </Row>
             {tabNonDefaultCount > 0 && (
               <div className="pcfg-note pcfg-def-legend">
@@ -1034,9 +1068,9 @@ export function PageConfigDialog({
       case 'watermark':
         return (
           <>
-            <div className="pcfg-group-title">水印</div>
+            <div className="pcfg-group-title">{tt('水印')}</div>
             {/* adj965c（用户要求）：页内**开头**的总开关 —— 决定这份谱是否画水印 */}
-            <Row label="启用水印" mark={isNonDefault('wmEnabled')}>
+            <Row label={tt('启用水印')} mark={isNonDefault('wmEnabled')}>
               <label className="pcfg-check">
                 <input
                   type="checkbox"
@@ -1046,13 +1080,13 @@ export function PageConfigDialog({
                 {overlayCopy.wmEnableDesc}
               </label>
             </Row>
-            <Row label="类型" mark={isNonDefault('wmType')}>
+            <Row label={tt('类型')} mark={isNonDefault('wmType')}>
               <select value={draft.wmType} onChange={(e) => updateDraft({ wmType: e.target.value as PageConfig['wmType'] })}>
-                <option value="text">文字</option>
-                <option value="image">图形</option>
+                <option value="text">{tt('文字')}</option>
+                <option value="image">{tt('图形')}</option>
               </select>
             </Row>
-            <Row label="文本" mark={isNonDefault('wmText')}>
+            <Row label={tt('文本')} mark={isNonDefault('wmText')}>
               {/* 用 textarea 而非 input：`wmText` 支持换行（引擎按多行整块居中绘制），
                   而 `<input>` **根本打不进换行** ⇒ 写"可多行"就成了假话 */}
               <textarea
@@ -1064,7 +1098,7 @@ export function PageConfigDialog({
                 onChange={(e) => updateDraft({ wmText: e.target.value })}
               />
             </Row>
-            <Row label="图形文件" mark={isNonDefault('wmImage')}>
+            <Row label={tt('图形文件')} mark={isNonDefault('wmImage')}>
               <input
                 className="pcfg-text"
                 value={draft.wmImage}
@@ -1074,17 +1108,17 @@ export function PageConfigDialog({
               />
             </Row>
             {/* 下面两行**始终渲染**（不按类型隐藏）：否则"按类型切换"会让脏标记计数漏项、也让用户以为字段消失了 */}
-            <Row label="文本字号(pt)" mark={isNonDefault('wmSize')}>
+            <Row label={tt('文本字号(pt)')} mark={isNonDefault('wmSize')}>
               <NumInput label="" range={[6, 400]} value={draft.wmSize} onChange={(v) => updateDraft({ wmSize: v })} />
             </Row>
-            <Row label="图形宽度(%)" mark={isNonDefault('wmScale')}>
+            <Row label={tt('图形宽度(%)')} mark={isNonDefault('wmScale')}>
               <NumInput label="" range={[10, 1000]} value={draft.wmScale} onChange={(v) => updateDraft({ wmScale: v })} />
             </Row>
-            <Row label="旋转(°)" mark={isNonDefault('wmRotate')}>
+            <Row label={tt('旋转(°)')} mark={isNonDefault('wmRotate')}>
               <NumInput label="" range={[-180, 180]} value={draft.wmRotate} onChange={(v) => updateDraft({ wmRotate: v })} />
             </Row>
             {/* adj965b（用户 2026-10-15）：**重复水印**（平铺满页面）+ 行列间隔 */}
-            <Row label="重复铺满" mark={isNonDefault('wmRepeat')}>
+            <Row label={tt('重复铺满')} mark={isNonDefault('wmRepeat')}>
               <label className="pcfg-check">
                 <input
                   type="checkbox"
@@ -1094,7 +1128,7 @@ export function PageConfigDialog({
                 {overlayCopy.wmRepeatDesc}
               </label>
             </Row>
-            <Row label="平铺间隔(%)" mark={isNonDefault('wmRepeatGap')}>
+            <Row label={tt('平铺间隔(%)')} mark={isNonDefault('wmRepeatGap')}>
               <NumInput
                 label=""
                 range={[0, 1000]}
@@ -1102,10 +1136,10 @@ export function PageConfigDialog({
                 onChange={(v) => updateDraft({ wmRepeatGap: v })}
               />
             </Row>
-            <Row label="透明度(0-100)" mark={isNonDefault('wmOpacity')}>
+            <Row label={tt('透明度(0-100)')} mark={isNonDefault('wmOpacity')}>
               <NumInput label="" range={[0, 100]} value={draft.wmOpacity} onChange={(v) => updateDraft({ wmOpacity: v })} />
             </Row>
-            <Row label="位置(px)" mark={isNonDefault('wmOffsetX') || isNonDefault('wmOffsetY')}>
+            <Row label={tt('位置(px)')} mark={isNonDefault('wmOffsetX') || isNonDefault('wmOffsetY')}>
               <NumInput label="X" value={draft.wmOffsetX} onChange={(v) => updateDraft({ wmOffsetX: v })} />
               <NumInput label="Y" value={draft.wmOffsetY} onChange={(v) => updateDraft({ wmOffsetY: v })} />
             </Row>
@@ -1131,9 +1165,9 @@ export function PageConfigDialog({
       case 'background':
         return (
           <>
-            <div className="pcfg-group-title">背景</div>
+            <div className="pcfg-group-title">{tt('背景')}</div>
             {/* adj965c（用户要求）：同上，背景也有总开关 */}
-            <Row label="启用背景" mark={isNonDefault('bgEnabled')}>
+            <Row label={tt('启用背景')} mark={isNonDefault('bgEnabled')}>
               <label className="pcfg-check">
                 <input
                   type="checkbox"
@@ -1143,7 +1177,7 @@ export function PageConfigDialog({
                 {overlayCopy.bgEnableDesc}
               </label>
             </Row>
-            <Row label="图形文件" mark={isNonDefault('bgImage')}>
+            <Row label={tt('图形文件')} mark={isNonDefault('bgImage')}>
               <input
                 className="pcfg-text"
                 value={draft.bgImage}
@@ -1152,17 +1186,17 @@ export function PageConfigDialog({
                 onChange={(e) => updateDraft({ bgImage: e.target.value })}
               />
             </Row>
-            <Row label="位置(px)" mark={isNonDefault('bgOffsetX') || isNonDefault('bgOffsetY')}>
+            <Row label={tt('位置(px)')} mark={isNonDefault('bgOffsetX') || isNonDefault('bgOffsetY')}>
               <NumInput label="X" value={draft.bgOffsetX} onChange={(v) => updateDraft({ bgOffsetX: v })} />
               <NumInput label="Y" value={draft.bgOffsetY} onChange={(v) => updateDraft({ bgOffsetY: v })} />
             </Row>
-            <Row label="宽度(%)" mark={isNonDefault('bgScale')}>
+            <Row label={tt('宽度(%)')} mark={isNonDefault('bgScale')}>
               <NumInput label="" range={[10, 1000]} value={draft.bgScale} onChange={(v) => updateDraft({ bgScale: v })} />
             </Row>
-            <Row label="旋转(°)" mark={isNonDefault('bgRotate')}>
+            <Row label={tt('旋转(°)')} mark={isNonDefault('bgRotate')}>
               <NumInput label="" range={[-180, 180]} value={draft.bgRotate} onChange={(v) => updateDraft({ bgRotate: v })} />
             </Row>
-            <Row label="透明度(0-100)" mark={isNonDefault('bgOpacity')}>
+            <Row label={tt('透明度(0-100)')} mark={isNonDefault('bgOpacity')}>
               <NumInput label="" range={[0, 100]} value={draft.bgOpacity} onChange={(v) => updateDraft({ bgOpacity: v })} />
             </Row>
             <div className="pcfg-note">{overlayCopy.bgNote}</div>
@@ -1189,7 +1223,7 @@ export function PageConfigDialog({
     // adj422：标题与菜单统一为「设置」（里面包含 全局/主题/音色库/谱面/字体 五个标签）
     <Modal
       // adj603：弹窗模式按 section 给标题（dock 内联时由底栏页签表达，不显示标题）
-      title={section === 'score' ? '谱面设置' : '全局设置'}
+      title={section === 'score' ? tt('谱面设置') : tt('全局设置')}
       fill
       width="min(700px, 100%)"
       onClose={onCancelReset}
@@ -1204,11 +1238,11 @@ export function PageConfigDialog({
                 key={t.id}
                 className={`jp-tab${tab === t.id ? ' active' : ''}`}
                 onClick={() => setTab(t.id)}
-                title={t.label}
+                title={tt(t.label)}
               >
                 {/* adj463：图标常驻；文字在窄 dock 下由容器查询隐藏（只留图标） */}
                 <span className="jp-tab-icon" aria-hidden="true">{t.icon}</span>
-                <span className="jp-tab-label">{t.label}</span>
+                <span className="jp-tab-label">{tt(t.label)}</span>
               </button>
             ))}
           </div>
@@ -1239,7 +1273,8 @@ export function PageConfigDialog({
             onClick={resetDraft}
           >
             <ToolIcon name="reset" size={14} />
-            恢复默认
+            
+            {tt('恢复默认')}
           </button>
           <button
             className="btn primary"
@@ -1258,7 +1293,8 @@ export function PageConfigDialog({
             }}
           >
             <ToolIcon name="save" size={14} />
-            保存设置
+            
+            {tt('保存设置')}
           </button>
           </div>
         )}

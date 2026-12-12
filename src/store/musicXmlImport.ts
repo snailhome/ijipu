@@ -12,6 +12,7 @@
  */
 import { irToJps, parseMusicXmlToIR } from '@ijipu/engine'
 import type { IRIssue } from '@ijipu/engine'
+import { t } from '../i18n'
 
 export interface MusicXmlConvertOk {
   ok: true
@@ -70,8 +71,8 @@ export function musicXmlToJps(xml: string): MusicXmlConvertResult {
 export function musicXmlNotice(result: MusicXmlConvertOk): string {
   const reviews = result.issues.filter((it) => it.severity === 'review').length
   return reviews > 0
-    ? `已把 MusicXML 转成 .jps（${reviews} 条转换提示，请检查谱面）`
-    : '已把 MusicXML 转成 .jps'
+    ? t('已把 MusicXML 转成 .jps（{n} 条转换提示，请检查谱面）', { n: reviews })
+    : t('已把 MusicXML 转成 .jps')
 }
 
 /** 导入后的文件名（不带扩展名；保存走另存为/导出） */

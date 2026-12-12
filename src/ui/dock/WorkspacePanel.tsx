@@ -33,6 +33,7 @@ import { createPortal } from 'react-dom'
 import { resolvePendingBinding, useDocStore } from '../../store/docStore'
 import { useUiStore } from '../../store/uiStore'
 import { workspaceCopy } from '../../brand/copy'
+import { t as tt } from '../../i18n'
 import { fileBaseName } from '../../store/saveSupport'
 // adj723z：「最近…」二级菜单的登记（文件菜单里那一项的数据源）
 import { recordRecentFile } from '../../store/recentFiles'
@@ -680,7 +681,7 @@ export function WorkspacePanel() {
       const want = rec.path ?? []
       const dir = await resolveExistingDir(rec, want)
       if (joinPath(dir) !== joinPath(want)) {
-        showNotice(workspaceCopy.dirGone(joinPath(want) || '根目录', joinPath(dir)), 'warn')
+        showNotice(workspaceCopy.dirGone(joinPath(want) || tt('根目录'), joinPath(dir)), 'warn')
       }
       await refresh(rec, dir, label)
     },
@@ -1001,7 +1002,7 @@ export function WorkspacePanel() {
       return
     }
     if (bind && bind.wsId !== ws.id) {
-      showNotice(workspaceCopy.boundToOtherWorkspace(bind.wsName || '另一个工作区', ws.name, joinPath(bind.segs)), 'warn')
+      showNotice(workspaceCopy.boundToOtherWorkspace(bind.wsName || tt('另一个工作区'), ws.name, joinPath(bind.segs)), 'warn')
     }
     setEdit({ kind: 'saveAs', value: fileBaseName(useDocStore.getState().fileName) })
   }

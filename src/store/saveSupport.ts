@@ -15,6 +15,8 @@
  * 因此本模块的规则：写入前先查询/申请权限；写入后回读校验；只有 AbortError 才算用户取消。
  */
 
+import { t } from '../i18n'
+
 /** 保存失败分类（决定给用户什么提示、句柄是否断开） */
 export type SaveFailKind = 'cancel' | 'permission' | 'gone' | 'busy' | 'verify' | 'unknown'
 
@@ -252,7 +254,7 @@ export async function writeTextToHandle(
   if (!opts?.verify) return
   const back = await readBack(handle)
   if (back !== null && !sameContent(back, text)) {
-    throw namedError(VERIFY_ERROR_NAME, '写入后回读内容与预期不一致')
+    throw namedError(VERIFY_ERROR_NAME, t('写入后回读内容与预期不一致'))
   }
 }
 

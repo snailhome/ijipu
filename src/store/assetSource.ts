@@ -31,6 +31,7 @@
  */
 import type { WorkspaceRecord } from './fileHandleDb'
 import { overlayCopy as C } from '../brand/copy'
+import { t } from '../i18n'
 
 /**
  * adj965（EP-09 起）：**策略部分搬去引擎**，本文件从这里再导出，其余模块的 import 不用动。
@@ -233,7 +234,7 @@ async function decode(
   input: { bytes: Uint8Array; mime: string } | { dataUri: string },
 ): Promise<ResolvedAsset | AssetFailure> {
   if (decoder === null) {
-    return { ok: false, error: '当前环境没有图片解码器（浏览器里才有；见 docs/OVERLAY-PLAN.md §三.2）' }
+    return { ok: false, error: t('当前环境没有图片解码器（浏览器里才有；见 docs/OVERLAY-PLAN.md §三.2）') }
   }
   const hit = cache.get(identity)
   if (hit !== undefined) return hit

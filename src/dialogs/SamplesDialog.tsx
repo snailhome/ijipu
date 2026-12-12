@@ -10,6 +10,7 @@ import { loadOnlineScores, type OnlineScore, type OnlineScores } from '../sample
 import { Modal } from '../ui/Modal'
 import { useDocStore } from '../store/docStore'
 import { useUiStore } from '../store/uiStore'
+import { t as t } from '../i18n'
 
 interface State {
   loading: boolean
@@ -51,7 +52,7 @@ export function SamplesDialog() {
     <div
       key={score.slug || score.short || score.title}
       onClick={() => open(score)}
-      title="点击载入这份谱（会替换当前编辑内容）"
+      title={t('点击载入这份谱（会替换当前编辑内容）')}
       style={{
         display: 'flex',
         justifyContent: 'space-between',
@@ -79,22 +80,23 @@ export function SamplesDialog() {
         )}
       </div>
       <div style={{ color: 'var(--jp-text-muted)', fontSize: 12, flexShrink: 0 }}>
-        {score.code.length} 字符
+        {score.code.length}  {t('字符')}
       </div>
     </div>
   )
 
   return (
-    <Modal title="打开示例 / 乐谱" width="min(720px, 100%)">
+    <Modal title={t('打开示例 / 乐谱')} width="min(720px, 100%)">
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 'min(65vh, 580px)', overflow: 'auto' }}>
         {state.loading && (
-          <div style={{ color: 'var(--jp-text-muted)', fontSize: 13 }}>正在从官网获取列表…</div>
+          <div style={{ color: 'var(--jp-text-muted)', fontSize: 13 }}>{t('正在从官网获取列表…')}</div>
         )}
         {state.error !== '' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ color: 'var(--jp-danger, #e5484d)', fontSize: 13, flex: 1 }}>{state.error}</div>
             <button type="button" className="btn" onClick={() => void load()}>
-              重试
+              
+              {t('重试')}
             </button>
           </div>
         )}
@@ -114,25 +116,28 @@ export function SamplesDialog() {
         {state.data && (
           <>
             <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--jp-text-secondary)' }}>
-              示例谱
+              
+              {t('示例谱')}
             </div>
             {state.data.samples.length > 0 ? (
               state.data.samples.map(scoreRow)
             ) : (
-              <div style={{ color: 'var(--jp-text-muted)', fontSize: 13 }}>线上暂无示例谱。</div>
+              <div style={{ color: 'var(--jp-text-muted)', fontSize: 13 }}>{t('线上暂无示例谱。')}</div>
             )}
             <div style={{ fontWeight: 700, fontSize: 13, color: 'var(--jp-text-secondary)', marginTop: 4 }}>
-              乐谱库
+              
+              {t('乐谱库')}
             </div>
             {state.data.library.length > 0 ? (
               state.data.library.map(scoreRow)
             ) : (
-              <div style={{ color: 'var(--jp-text-muted)', fontSize: 13 }}>线上暂无乐谱。</div>
+              <div style={{ color: 'var(--jp-text-muted)', fontSize: 13 }}>{t('线上暂无乐谱。')}</div>
             )}
           </>
         )}
         <div style={{ color: 'var(--jp-text-muted)', fontSize: 12, marginTop: 4 }}>
-          内容直接来自官网，需要联网获取；断网时显示上次缓存。打开后可直接改，也可另存为自己的谱（`Ctrl+Shift+S`）。
+          
+          {t('内容直接来自官网，需要联网获取；断网时显示上次缓存。打开后可直接改，也可另存为自己的谱（`Ctrl+Shift+S`）。')}
         </div>
       </div>
     </Modal>

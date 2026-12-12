@@ -14,6 +14,7 @@
  */
 import { readZip, writeZip, type ZipEntry } from '../export/zip'
 import { prefsInstalled, prefsSnapshotValues, mergePrefs, flushPrefsNow } from './prefs'
+import { t } from '../i18n'
 
 const ENC = new TextEncoder()
 const DEC = new TextDecoder()
@@ -56,7 +57,7 @@ function writeLocalPrefs(values: Record<string, string>): number {
       n += 1
     }
   } catch (e) {
-    throw new Error(`写入浏览器存储失败：${e instanceof Error ? e.message : String(e)}`)
+    throw new Error(t('写入浏览器存储失败：{msg}', { msg: e instanceof Error ? e.message : String(e) }))
   }
   return n
 }
@@ -90,11 +91,11 @@ export async function exportSettingsZip(): Promise<Uint8Array> {
     name: 'README.txt',
     data: ENC.encode(
       [
-        '爱记谱 iJipu 本机配置备份',
+        t('爱记谱 iJipu 本机配置备份'),
         '',
-        '导入：应用 → 设置（全局）→ 本机配置 →「导入设置…」',
-        'settings.json 是 ijipu.* 键值。',
-        '导入只合并同名键，不删除本机独有的设置。',
+        t('导入：应用 → 设置（全局）→ 本机配置 →「导入设置…」'),
+        t('settings.json 是 ijipu.* 键值。'),
+        t('导入只合并同名键，不删除本机独有的设置。'),
       ].join('\n'),
     ),
   })
@@ -109,26 +110,26 @@ export async function exportSettingsZip(): Promise<Uint8Array> {
 export async function importSettingsZip(zip: Uint8Array): Promise<ArchiveStats & { droppedImage: boolean }> {
   const entries = readZip(zip)
   const json = entries.get('settings.json')
-  if (!json) throw new Error('zip 里没有 settings.json（不是本应用导出的设置包）')
-  if (json.byteLength > MAX_JSON_BYTES) throw new Error('settings.json 超过 5 MB，已拒绝导入')
+  if (!json) throw new Error(t('zip 里没有 settings.json（不是本应用导出的设置包）'))
+  if (json.byteLength > MAX_JSON_BYTES) throw new Error(t('settings.json 超过 5 MB，已拒绝导入'))
 
   let root: unknown
   try {
     root = JSON.parse(DEC.decode(json))
   } catch {
-    throw new Error('settings.json 不是有效 JSON')
+    throw new Error(t('settings.json 不是有效 JSON'))
   }
   const obj = root as { values?: unknown } & Record<string, unknown>
   const rawValues = (obj.values ?? obj) as Record<string, unknown>
   if (rawValues === null || typeof rawValues !== 'object' || Array.isArray(rawValues)) {
-    throw new Error('settings.json 里没有键值对象')
+    throw new Error(t('settings.json 里没有键值对象'))
   }
   const values: Record<string, string> = {}
   for (const [k, v] of Object.entries(rawValues)) {
     if (!k.startsWith('ijipu.') || typeof v !== 'string') continue
     values[k] = v
   }
-  if (Object.keys(values).length === 0) throw new Error('设置包里没有可导入的 ijipu.* 项')
+  if (Object.keys(values).length === 0) throw new Error(t('设置包里没有可导入的 ijipu.* 项'))
 
   const files = 0
   // 卡片附件已随视频功能迁到爱出片；应用设置包里只有 settings.json
@@ -147,7 +148,7 @@ export function downloadSettingsZip(bytes: Uint8Array): void {
   const url = URL.createObjectURL(new Blob([buffer], { type: 'application/zip' }))
   const a = document.createElement('a')
   a.href = url
-  a.download = `iJipu-设置备份-${new Date().toISOString().slice(0, 10)}.zip`
+  a.download = t('iJipu-设置备份-{date}.zip', { date: new Date().toISOString().slice(0, 10) })
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

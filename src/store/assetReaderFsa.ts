@@ -26,6 +26,7 @@
 import type { AssetReader } from './assetSource'
 // adj965（EP-09）：路径切分口径搬去引擎（插件的 vault 读图那道也要用同一份）
 import { splitAssetPath } from '@ijipu/engine'
+import { t } from '../i18n'
 
 /**
  * 网页版读图（`File System Access` 目录句柄）。
@@ -66,8 +67,8 @@ export const fsaAssetReader: AssetReader = async (path, base, opts = { link: fal
       // adj969：两档的"去哪儿重新授权"不是一个地方（工作区面板 / 设置页签），别把用户指错门
       throw new Error(
         base.kind === 'picked'
-          ? '本谱所在的文件夹未授权：请在「设置 → 水印 / 背景」里重新点「授权所在文件夹」'
-          : '工作区未授权：请先在「工作区」面板里重新授权这个目录',
+          ? t('本谱所在的文件夹未授权：请在「设置 → 水印 / 背景」里重新点「授权所在文件夹」')
+          : t('工作区未授权：请先在「工作区」面板里重新授权这个目录'),
       )
     }
     if (e instanceof Error && e.name === 'NotFoundError') return null

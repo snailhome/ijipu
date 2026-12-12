@@ -12,9 +12,13 @@
  */
 import cliMd from '../../docs/CLI-手册.md?raw'
 import { renderDoc } from './render'
+import { initLocale, t } from '../i18n'
 
-renderDoc({
-  kind: 'cli',
-  title: '命令行手册',
-  md: cliMd,
+// 文档页是独立入口：先初始化语言（会异步装载英文目录），再渲染，否则标题/正文目录会停在中文
+void initLocale().then(() => {
+  renderDoc({
+    kind: 'cli',
+    title: t('命令行手册'),
+    md: cliMd,
+  })
 })

@@ -28,6 +28,7 @@ import { KBD, withKbd } from '../brand/shortcuts'
 import { formatDocLocation } from './docLocation'
 // adj877：回官网首页的入口 + adj879：与菜单里那个入口**共用同一实现**（用户要求表现一致）
 import { goSiteHome } from '../brand/siteHome'
+import { t as t } from '../i18n'
 
 export function EditorFootBar() {
   const code = useDocStore((s) => s.code)
@@ -56,19 +57,22 @@ export function EditorFootBar() {
       ? problemCopy.clean
       : (() => {
           const parts: string[] = []
-          if (problems.errorCount > 0) parts.push(`${problems.errorCount}错误`)
-          if (problems.warnCount > 0) parts.push(`${problems.warnCount}告警`)
+          if (problems.errorCount > 0) parts.push(t('{n}错误', { n: problems.errorCount }))
+          if (problems.warnCount > 0) parts.push(t('{n}告警', { n: problems.warnCount }))
           // 一个等级时只输出那一档本身（`parts[0]` 已经含数字，如「5告警」「3错误」）——
           // 不能再前缀 `${problems.total}`，否则总数与档数相同会渲染成「55告警」（真机实测踩到）
           return parts.length === 1
             ? parts[0]
-            : `${problems.total}问题 (${parts.join('/')})`
+            : t('{n}问题 ({parts})', { n: problems.total, parts: parts.join('/') })
         })()
   // hover/title 仍走完整形式（保留可读性，便于调试 / 解释"那个 5 是什么意思"）
   const dotTitle =
     problems.total === 0
       ? problemCopy.clean
-      : `${problems.worst === 'error' ? problemCopy.hasErrors : problemCopy.hasWarnings}：${problemCopy.title(problems.total, problems.errorCount, problems.warnCount)}`
+      : t('{label}：{title}', {
+          label: problems.worst === 'error' ? problemCopy.hasErrors : problemCopy.hasWarnings,
+          title: problemCopy.title(problems.total, problems.errorCount, problems.warnCount),
+        })
   // adj1290：告警抽屉开着时，状态栏这条高亮（它本身就是抽屉的开关）
   const problemsShown = problemsDrawerOpen
   // adj622：状态栏文件名按"工作区绑定 / 桌面外部打开 / 浏览器本地句柄"三种来源渲染
@@ -81,14 +85,17 @@ export function EditorFootBar() {
     <div className="footer">
       <span className="footer-file" title={docLoc.title}>
         {docLoc.display}
-        {dirty && <span className="dirty-dot" title="有未保存的修改" />}
+        {dirty && <span className="dirty-dot" title={t('有未保存的修改')} />}
       </span>
 
       {/* adj622c（用户口径）：状态栏行/列/总行数从「行5,列10/共123行」改成 `[5,10/123]` 紧凑形式。
           仍走 docStore 的 cursor.line / cursor.col+1 / totalLines 三个数，语义不变；
           hover/focus 在 title 上保留「行 X / 列 Y / 共 Z 行」可读形式（status bar 没法放 hover，
           但浏览器可读 select 到的「行/列」本身是 1 基，等价）。 */}
-      <span className="footer-cursor" title={`行 ${cursor.line} / 列 ${cursor.col + 1} / 共 ${totalLines} 行`}>
+      <span
+        className="footer-cursor"
+        title={t('行 {line} / 列 {col} / 共 {total} 行', { line: cursor.line, col: cursor.col + 1, total: totalLines })}
+      >
         [{cursor.line},{cursor.col + 1}/{totalLines}]
       </span>
 
@@ -97,7 +104,12 @@ export function EditorFootBar() {
       <button
         type="button"
         className={`footer-cursor footer-problems${problemsShown ? ' is-active' : ''}`}
-        title={withKbd(`${dotTitle}（点击${problemsShown ? '收起' : '展开'}告警抽屉）`, KBD.problems)}
+        title={withKbd(
+          problemsShown
+            ? t('{title}（点击收起告警抽屉）', { title: dotTitle })
+            : t('{title}（点击展开告警抽屉）', { title: dotTitle }),
+          KBD.problems,
+        )}
         onClick={() => toggleProblemsDrawer()}
       >
         <span className={`dot ${dotCls}`} />
@@ -119,7 +131,7 @@ export function EditorFootBar() {
       <a
         className="footer-site"
         href="/"
-        title="回到爱记谱官网首页"
+        title={t('回到爱记谱官网首页')}
         onClick={(e) => {
           // 保留 `href`（无 JS 也能用、中键可以开新标签），点击时统一走共用实现：
           // 网页版 = 本窗口返回；桌面壳 = 交系统浏览器（见 brand/siteHome.ts）
@@ -127,7 +139,8 @@ export function EditorFootBar() {
           goSiteHome()
         }}
       >
-        官网首页 ↗
+        
+        {t('官网首页 ↗')}
       </a>
 
       {/* adj462：导出进行中的动态指示（无任务时不渲染）；点击跳回导出面板 */}

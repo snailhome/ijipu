@@ -68,6 +68,7 @@ import {
   renameFile,
   writeWorkspaceText,
 } from './workspace'
+import { t as tt } from '../i18n'
 
 /** adj200：用户是否已主导过文件状态（新建/打开/保存/另存为）。「启动恢复」异步读 IndexedDB，
  *  必须只在用户还未进行任何文件操作时应用，避免它在用户新建/另存为之后才完成，从而把
@@ -454,7 +455,7 @@ function migrateLegacyPageConfig(): void {
     useUiStore
       .getState()
       .showNotice(
-        `已停用「本机页面设置」缓存（原 ${diffCount} 项非默认值）：版面设置现在只认谱面自带的 # jps-config，源码没写的项按默认值渲染——这样把谱复制给别人显示才一致`,
+        tt('已停用「本机页面设置」缓存（原 {n} 项非默认值）：版面设置现在只认谱面自带的 # jps-config，源码没写的项按默认值渲染——这样把谱复制给别人显示才一致', { n: diffCount }),
         'warn',
       )
   }
@@ -554,7 +555,7 @@ async function runEmbedAutosave(): Promise<void> {
       // 写入期间用户可能继续输入 ⇒ 内容变了就保留未保存标记
       useDocStore.setState({ dirty: useDocStore.getState().code !== code })
     } catch (e) {
-      console.warn('[iJipu] 嵌入版即时保存失败', e)
+      console.warn(tt('[iJipu] 嵌入版即时保存失败'), e)
       useDocStore.setState({ dirty: true })
     }
   })()
@@ -906,7 +907,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
   importMusicXml: (raw) => {
     const converted = musicXmlToJps(raw)
     if (!converted.ok) {
-      useUiStore.getState().showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+      useUiStore.getState().showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
       return false
     }
     adoptDoc({
@@ -959,7 +960,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
     if (isMusicXmlName(primary.path)) {
       const converted = musicXmlToJps(primary.code)
       if (!converted.ok) {
-        ui.showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+        ui.showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
         return false
       }
       adoptDoc({ name, code: converted.code, asImport: true, notice: musicXmlNotice(converted) })
@@ -1051,7 +1052,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
     if (isMusicXmlName(rawName)) {
       const converted = musicXmlToJps(code)
       if (!converted.ok) {
-        ui.showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+        ui.showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
         return false
       }
       code = converted.code
@@ -1100,7 +1101,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
     try {
       const [handle] = await picker({
         types: [
-          { description: 'iJipu 乐谱', accept: { 'text/plain': ['.jps'] } },
+          { description: tt('iJipu 乐谱'), accept: { 'text/plain': ['.jps'] } },
           {
             description: 'MusicXML',
             accept: {
@@ -1117,7 +1118,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       if (isMusicXmlName(file.name)) {
         const converted = musicXmlToJps(code)
         if (!converted.ok) {
-          useUiStore.getState().showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+          useUiStore.getState().showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
           return false
         }
         adoptDoc({ name, code: converted.code, asImport: true, notice: musicXmlNotice(converted) })
@@ -1141,7 +1142,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       // 用户主动取消（AbortError）仍静默
       if (isUserCancel(e)) return false
       const reason = e instanceof Error ? `${e.name}${e.message ? `: ${e.message}` : ''}` : String(e)
-      console.warn('[iJipu] 打开文件失败', e)
+      console.warn(tt('[iJipu] 打开文件失败'), e)
       useUiStore.getState().showNotice(`${uiCopy.openFailedPrefix}${reason}`, 'error')
       return false
     }
@@ -1172,7 +1173,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       if (isMusicXmlName(leaf)) {
         const converted = musicXmlToJps(code)
         if (!converted.ok) {
-          ui.showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+          ui.showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
           return false
         }
         adoptDoc({
@@ -1243,7 +1244,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       // adj724b：读取失败 ⇒ **回滚**上面那次"同步认领"，别把绑定停在一份没打开的文件上
       set({ binding: prevBinding, pendingBinding: prevPending })
       const reason = e instanceof Error ? `${e.name}${e.message ? `: ${e.message}` : ''}` : String(e)
-      console.warn('[iJipu] 从工作区打开失败', e)
+      console.warn(tt('[iJipu] 从工作区打开失败'), e)
       ui.showNotice(workspaceCopy.openFailed(joinPath(segs), reason), 'error')
       return false
     }
@@ -1294,7 +1295,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       return true
     } catch (e) {
       const reason = e instanceof Error ? `${e.name}${e.message ? `: ${e.message}` : ''}` : String(e)
-      console.warn('[iJipu] 另存到工作区失败', e)
+      console.warn(tt('[iJipu] 另存到工作区失败'), e)
       ui.showNotice(workspaceCopy.saveFailed(joinPath(segs), reason), 'error')
       return false
     } finally {
@@ -1318,7 +1319,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       ui.showNotice(workspaceCopy.dirCreated(name), 'ok')
       return true
     } catch (e) {
-      console.warn('[iJipu] 新建目录失败', e)
+      console.warn(tt('[iJipu] 新建目录失败'), e)
       ui.showNotice(workspaceOpErrorText(name, e), 'error')
       return false
     }
@@ -1351,7 +1352,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       ui.showNotice(workspaceCopy.renamed(fromName, toName), 'ok')
       return true
     } catch (e) {
-      console.warn('[iJipu] 重命名失败', e)
+      console.warn(tt('[iJipu] 重命名失败'), e)
       ui.showNotice(workspaceOpErrorText(toName, e), 'error')
       return false
     }
@@ -1442,7 +1443,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       ui.showNotice(workspaceOpErrorText(failedName, new Error(firstErr)), 'error')
       return false
     }
-    if (unbound) ui.showNotice(workspaceCopy.deletedOpenFile(failedName || '当前文件'), 'warn')
+    if (unbound) ui.showNotice(workspaceCopy.deletedOpenFile(failedName || tt('当前文件')), 'warn')
     else if (firstErr) ui.showNotice(workspaceCopy.opPartial(ok, items.length - ok, firstErr), 'warn')
     else ui.showNotice(workspaceCopy.deletedMany(ok), 'ok')
     return true
@@ -1463,7 +1464,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       console.info(`[iJipu] 工作区新建谱：${joinPath(target)}`)
       ui.showNotice(workspaceCopy.created(name), 'ok')
     } catch (e) {
-      console.warn('[iJipu] 新建谱失败', e)
+      console.warn(tt('[iJipu] 新建谱失败'), e)
       ui.showNotice(workspaceOpErrorText(name, e), 'error')
       return false
     }
@@ -1531,7 +1532,7 @@ export const useDocStore = create<DocState>()((set, get) => ({
       const defaultName = isNamed ? nm : bTitle && bTitle !== '未命名' ? bTitle : '未命名'
       const handle = await picker({
         suggestedName: `${defaultName}.jps`,
-        types: [{ description: 'iJipu 乐谱', accept: { 'text/plain': ['.jps'] } }],
+        types: [{ description: tt('iJipu 乐谱'), accept: { 'text/plain': ['.jps'] } }],
       })
       // adj364：最快路径写入（刚选定的句柄权限本就授予；仅权限失败时才申请并重试）
       const code = get().code
@@ -1697,7 +1698,7 @@ async function doSaveFile(): Promise<boolean> {
       return true
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e)
-      console.warn('[iJipu] 保存到原文件失败', e)
+      console.warn(tt('[iJipu] 保存到原文件失败'), e)
       ui.showNotice(externalOpenCopy.saveToSourceFailed(st.fileName, reason), 'error')
       return false
     } finally {
@@ -1727,7 +1728,7 @@ async function doSaveFile(): Promise<boolean> {
       // ① 工作区身份校验：换了工作区就绝不写（这是本轮修掉的数据风险）
       if (ws.id !== bind.wsId) {
         console.warn(`[iJipu] 绑定的工作区(${bind.wsId})与当前工作区(${ws.id})不一致，拒绝写盘`)
-        ui.showNotice(workspaceCopy.boundToOtherWorkspace(bind.wsName || '另一个工作区', ws.name, joinPath(wsPath)), 'warn')
+        ui.showNotice(workspaceCopy.boundToOtherWorkspace(bind.wsName || tt('另一个工作区'), ws.name, joinPath(wsPath)), 'warn')
         return false
       }
       // ② 存在性校验：原文件不在了 ⇒ 转另存（用户确认位置），不静默重建
@@ -1748,7 +1749,7 @@ async function doSaveFile(): Promise<boolean> {
       return true
     } catch (e) {
       const reason = e instanceof Error ? e.message : String(e)
-      console.warn('[iJipu] 保存到工作区失败', e)
+      console.warn(tt('[iJipu] 保存到工作区失败'), e)
       ui.showNotice(workspaceCopy.saveFailed(joinPath(wsPath), reason), 'error')
       return false
     } finally {
@@ -1997,7 +1998,7 @@ async function openFileNative(): Promise<boolean> {
     if (isMusicXmlName(path)) {
       const converted = musicXmlToJps(probe.text)
       if (!converted.ok) {
-        useUiStore.getState().showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+        useUiStore.getState().showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
         return false
       }
       adoptDoc({ name, code: converted.code, asImport: true, notice: musicXmlNotice(converted) })
@@ -2014,7 +2015,7 @@ async function openFileNative(): Promise<boolean> {
     return true
   } catch (e) {
     const reason = e instanceof Error ? `${e.name}${e.message ? `: ${e.message}` : ''}` : String(e)
-    console.warn('[iJipu] 原生打开文件失败', e)
+    console.warn(tt('[iJipu] 原生打开文件失败'), e)
     useUiStore.getState().showNotice(`${uiCopy.openFailedPrefix}${reason}`, 'error')
     return false
   }
@@ -2039,7 +2040,7 @@ async function saveFileAsNative(): Promise<boolean> {
   try {
     path = await saveJpsFileNative(`${defaultName}.jps`, code)
   } catch (e) {
-    console.warn('[iJipu] 原生另存为失败', e)
+    console.warn(tt('[iJipu] 原生另存为失败'), e)
     ui.showNotice(uiCopy.saveAsFailed, 'error')
     return false
   }
@@ -2114,7 +2115,7 @@ function openFileViaInput(): Promise<boolean> {
         if (isMusicXmlName(file.name)) {
           const converted = musicXmlToJps(code)
           if (!converted.ok) {
-            useUiStore.getState().showNotice(`MusicXML 导入失败：${converted.error}`, 'error')
+            useUiStore.getState().showNotice(tt('MusicXML 导入失败：{error}', { error: converted.error }), 'error')
             finish(false)
             return
           }

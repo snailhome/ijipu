@@ -29,6 +29,7 @@ import {
 } from '../store/workspace'
 import { readScorePackage, safePackageDirName, suggestNewDirName } from '../store/scorePackageImport'
 import { looksLikeMusicXml } from '../store/musicXmlImport'
+import { t as t } from '../i18n'
 
 const TEXT_PACKAGE_EXT = new Set(['json', 'md', 'jps', 'txt'])
 const decoder = new TextDecoder('utf-8')
@@ -247,7 +248,7 @@ export function PasteImportDialog({ inline = false }: { inline?: boolean } = {})
             // 忙态没有文字可显示（按钮只有图标）⇒ 提示语跟着换，读屏也念得出来
             title={packageBusy ? scorePackageImportCopy.creating : scorePackageImportCopy.button}
             aria-label={packageBusy ? scorePackageImportCopy.creating : scorePackageImportCopy.button}
-            aria-description="也可以选 .musicxml / .xml 文件"
+            aria-description={t('也可以选 .musicxml / .xml 文件')}
             onClick={() => packageInputRef.current?.click()}
           >
             <ToolIcon name="scorePackage" />

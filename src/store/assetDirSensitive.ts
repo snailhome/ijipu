@@ -24,6 +24,8 @@
  *    改名后通常也不再拦（那种情况本来就选得动），所以不必覆盖。
  */
 
+import { localized } from '../i18n'
+
 /** Chromium 拦掉的三个目录（小写 ASCII；即使用户把 OneDrive 接管成 `…\OneDrive\Desktop` 也命中） */
 export interface SensitiveDir {
   /** 匹配用的目录名（小写） */
@@ -32,11 +34,12 @@ export interface SensitiveDir {
   label: string
 }
 
-export const SENSITIVE_DIRS: readonly SensitiveDir[] = [
+// `label` 是给用户看的目录名 ⇒ 用 localized 包一层（模块顶层不能直接调 t()：语言目录此时还没加载）
+export const SENSITIVE_DIRS: readonly SensitiveDir[] = localized<readonly SensitiveDir[]>([
   { key: 'desktop', label: '桌面' },
   { key: 'documents', label: '文档' },
   { key: 'downloads', label: '下载' },
-]
+])
 
 /**
  * 路径 → **直接父目录名**（小写；`''` = 取不到）。

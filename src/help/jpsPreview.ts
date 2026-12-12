@@ -23,6 +23,8 @@
  * 文档里写 ` ```jps v=w z=150 playground ` 就是可调示例，其它块完全不受影响。
  */
 import type { JpsBlockParams } from './markdown'
+// 文件内 `paintSource` 的高亮回调里有局部变量 `t`（token），按项目惯例用别名 `tt`
+import { t as tt } from '../i18n'
 // 组件样式只有这一份：官网文档页、官网首页、**应用内帮助**三处共用（见该文件的说明）
 import './jpsPreview.css'
 
@@ -44,7 +46,11 @@ export interface JpsRenderResult {
 
 /** 把引擎的诊断行整理成"第 N 行：消息（正确写法…）" */
 function formatProblems(rows: readonly { line: number; message: string; hint?: string }[], max: number): string[] {
-  return rows.slice(0, max).map((r) => `${r.line > 0 ? `第 ${r.line} 行：` : ''}${r.message}${r.hint ? `（正确写法：${r.hint}）` : ''}`)
+  return rows.slice(0, max).map((r) => {
+    const at = r.line > 0 ? tt('第 {line} 行：', { line: r.line }) : ''
+    const hint = r.hint ? tt('（正确写法：{hint}）', { hint: r.hint }) : ''
+    return `${at}${r.message}${hint}`
+  })
 }
 
 /**
@@ -129,7 +135,7 @@ function refreshBlock(block: HTMLElement, force = false): void {
   const key = `${params.mode}|${params.zoom}|${src}`
   if (!force && block.dataset.jpsRendered === key) return
   block.dataset.jpsRendered = key
-  dom.msg.textContent = '正在渲染…'
+  dom.msg.textContent = tt('正在渲染…')
   dom.msg.dataset.kind = 'info'
   void renderJps(src, params)
     .then(({ svgs, problems }) => {
@@ -146,7 +152,7 @@ function refreshBlock(block: HTMLElement, force = false): void {
     .catch((err: unknown) => {
       // 引擎加载失败（离线且没缓存、产物缺失）——如实说明，不假装渲染成功
       dom.host.innerHTML = ''
-      dom.msg.textContent = `渲染不出来：${err instanceof Error ? err.message : String(err)}`
+      dom.msg.textContent = tt('渲染不出来：{msg}', { msg: err instanceof Error ? err.message : String(err) })
       dom.msg.dataset.kind = 'warn'
     })
 }

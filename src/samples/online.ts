@@ -9,6 +9,7 @@
  * 没有缓存就明确提示需要联网，**不再回退到随包内置示例**。
  */
 import { brand } from '../brand/tokens'
+import { t } from '../i18n'
 
 export interface OnlineScore {
   slug: string
@@ -43,7 +44,7 @@ function normalizeScore(raw: unknown): OnlineScore | null {
   return {
     slug: typeof o.slug === 'string' ? o.slug : '',
     short: typeof o.short === 'string' ? o.short : '',
-    title: typeof o.title === 'string' && o.title !== '' ? o.title : '未命名',
+    title: typeof o.title === 'string' && o.title !== '' ? o.title : t('未命名'),
     subtitle: typeof o.subtitle === 'string' ? o.subtitle : '',
     composer: typeof o.composer === 'string' ? o.composer : '',
     tags: Array.isArray(o.tags) ? o.tags.filter((t): t is string => typeof t === 'string') : [],
@@ -101,13 +102,13 @@ export async function loadOnlineScores(): Promise<OnlineScoresResult> {
   } catch {
     const cache = readCache()
     if (cache) {
-      const at = cache.savedAt > 0 ? new Date(cache.savedAt).toLocaleString('zh-CN') : '上次'
+      const at = cache.savedAt > 0 ? new Date(cache.savedAt).toLocaleString('zh-CN') : t('上次')
       return {
         data: cache.data,
         cached: true,
-        warning: `无法联网，当前显示上次缓存（${at}）。请联网后重试获取最新内容。`,
+        warning: t('无法联网，当前显示上次缓存（{at}）。请联网后重试获取最新内容。', { at }),
       }
     }
-    throw new Error('需要联网获取示例谱和乐谱库，请检查网络后重试。')
+    throw new Error(t('需要联网获取示例谱和乐谱库，请检查网络后重试。'))
   }
 }

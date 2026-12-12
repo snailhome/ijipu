@@ -36,6 +36,7 @@ import { beginDrag } from './dragGesture'
 import { focusEditorTextarea } from '../editor/editorFocus'
 // adj617（用户要求）：快捷键提示的唯一出处（页签 / 收起 / 档位按钮的 title 都引它）
 import { KBD, withKbd } from '../brand/shortcuts'
+import { t as tt } from '../i18n'
 
 /**
  * adj497（用户要求"各页签做成懒加载、首次打开才加载，以加快启动"）：**全部面板走 `React.lazy`**。
@@ -974,7 +975,7 @@ export function ToolDock() {
       hidden={!shown}
       data-dock-side="bottom"
       data-dock-open={shown ? '1' : '0'}
-      aria-label="底部工具面板"
+      aria-label={tt('底部工具面板')}
     >
       {/* 顶部抓手（拖拽调整高度；键盘 ↑/↓ /PageUp/PageDown）
          * adj518：抓手**总是可拖**。
@@ -1137,7 +1138,7 @@ export function ToolDock() {
           return (
             <div key={p.key} className={`tool-dock-pane pane-${p.key}`} hidden={dockPanel !== p.key} role="tabpanel">
               {/* 懒加载面板（试听/导出/设置）首次打开时下载 chunk */}
-              <Suspense fallback={<div className="dock-empty">加载中…</div>}>
+              <Suspense fallback={<div className="dock-empty">{tt('加载中…')}</div>}>
                 <Pane />
               </Suspense>
             </div>

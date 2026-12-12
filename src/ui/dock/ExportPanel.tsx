@@ -37,6 +37,7 @@ import { resolveActiveLibrary, firstEnabledInstrumentRef } from '../../playback/
 import { hostBankUrl } from '../../store/hostBridge'
 // adj647：宿主字体实测（导出与预览共用同一份；见 preview/fontMeta.ts）
 import { measureFontMeta } from '../../preview/fontMeta'
+import { localized, t } from '../../i18n'
 
 type ExportKey = 'svg' | 'png' | 'jpg' | 'pdf' | 'pdfImg' | 'midi' | 'wav' | 'mp3' | 'musicxml' | 'jps'
 
@@ -59,8 +60,8 @@ function safeSuffixOf(name: string): string {
   return name.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
-/** 导出任务名（状态栏动态指示显示用） */
-const JOB_LABEL: Record<ExportKey, string> = {
+/** 导出任务名（状态栏动态指示显示用）—— 模块级常量，必须走 `localized` 惰性翻译 */
+const JOB_LABEL: Record<ExportKey, string> = localized({
   svg: 'SVG 矢量图',
   png: 'PNG 图片',
   jpg: 'JPG 图片',
@@ -71,7 +72,7 @@ const JOB_LABEL: Record<ExportKey, string> = {
   mp3: 'MP3 音频',
   musicxml: 'MusicXML 乐谱',
   jps: 'iJipu 源文件',
-}
+})
 
 export function ExportPanel() {
   const code = useDocStore((s) => s.code)
@@ -121,7 +122,7 @@ export function ExportPanel() {
   const hqCacheRef = useRef(createHqCache())
 
   // adj352：导出基名剥掉残留的 .jps/.md/.txt（手机端常把 .jps 识别为 .md/.txt → xxx.md.jpg）
-  const baseName = (fileName || '未命名').replace(/\.(jps|md|txt)$/i, '')
+  const baseName = (fileName || t('未命名')).replace(/\.(jps|md|txt)$/i, '')
   const hasError = parseResult.errors.some((e) => e.severity === 'error')
 
   /** 取高保真音源 ArrayBuffer（adj416：缓存 → 桌面安装目录内置 SF2 → 联网下载并写回缓存；
@@ -187,7 +188,7 @@ export function ExportPanel() {
     return pages.map((svg, i) => {
       const vb = readViewBoxOf(svg)
       const r = rangeBox({ range: 'score', pageW: vb?.[2] ?? 0, pageH: vb?.[3] ?? 0, ink: inks[i] ?? null })
-      if (!r.ok) throw new Error(`${exportCopy.rangeNoInk}${r.reason ?? '未知原因'}`)
+      if (!r.ok) throw new Error(`${exportCopy.rangeNoInk}${r.reason ?? t('未知原因')}`)
       return applyRangeToSvg(svg, r.box)
     })
   }
@@ -332,7 +333,7 @@ export function ExportPanel() {
           'application/vnd.recordare.musicxml+xml',
         )
         if (out.issues.length > 0) {
-          showNotice(`MusicXML 已导出；有 ${out.issues.length} 处未写入（详见导出说明）`, 'warn')
+          showNotice(t('MusicXML 已导出；有 {n} 处未写入（详见导出说明）', { n: out.issues.length }), 'warn')
         }
       }),
     },
@@ -348,9 +349,9 @@ export function ExportPanel() {
         <label className="dock-field">
           <span className="dock-field-label">{exportCopy.scaleLabel}</span>
           <select className="dock-select" value={imgScale} onChange={(e) => setImgScale(Number(e.target.value))}>
-            <option value={2}>2x 标准</option>
-            <option value={4}>4x 高清</option>
-            <option value={6}>6x 超清</option>
+            <option value={2}>{t('2x 标准')}</option>
+            <option value={4}>{t('4x 高清')}</option>
+            <option value={6}>{t('6x 超清')}</option>
           </select>
         </label>
         {/* adj873（T-3）：导出范围——默认「页面」，保持既有行为；「谱面」= 墨迹 + 每边 2px */}
@@ -443,7 +444,7 @@ export function ExportPanel() {
           <span className="export-btn-text">{scorePackageCopy.title}</span>
           <span className="export-btn-ext">.zip</span>
         </button>
-        <span className="dock-muted export-package-note">zip：meta / README / jps / 背景水印</span>
+        <span className="dock-muted export-package-note">{t('zip：meta / README / jps / 背景水印')}</span>
       </div>
       {/* adj626：说明 PDF 两条路的差别（默认那条走系统打印对话框，故必须讲清怎么选） */}
       <div className="dock-muted">{exportCopy.pdfPrintHint}</div>

@@ -37,6 +37,7 @@ import {
   readBankFile,
   type BankRecord,
 } from './bankRegistry'
+import { t } from '../i18n'
 
 /** 文件在哪（也决定优先级与界面标签） */
 export type BankLocation = 'install' | 'appdata' | 'resource' | 'plugin' | 'cache'
@@ -146,11 +147,11 @@ export async function discoverBanks(io: DiscoveryIo, now: number): Promise<Disco
     counts[file.location] = (counts[file.location] ?? 0) + 1
     const peek = await io.peekHost(file)
     if (!peek || peek.head.length === 0) {
-      problems.push({ file: file.fileName, location: file.location, reason: '读不到文件内容（权限或文件损坏）' })
+      problems.push({ file: file.fileName, location: file.location, reason: t('读不到文件内容（权限或文件损坏）') })
       continue
     }
     if (!isSf2(peek.head)) {
-      problems.push({ file: file.fileName, location: file.location, reason: '不是 SF2/SF3（文件头不是 RIFF…sfbk）' })
+      problems.push({ file: file.fileName, location: file.location, reason: t('不是 SF2/SF3（文件头不是 RIFF…sfbk）') })
       continue
     }
     const sizeBytes = peek.sizeBytes || file.sizeBytes
@@ -192,12 +193,12 @@ export async function discoverBanks(io: DiscoveryIo, now: number): Promise<Disco
     }
     const bytes = await io.readCache(id)
     if (!bytes) {
-      problems.push({ file: `缓存 ${id}`, location: 'cache', reason: '读不出缓存内容' })
+      problems.push({ file: t('缓存 {id}', { id }), location: 'cache', reason: t('读不出缓存内容') })
       continue
     }
     const parsed = readBankFile(bytes, `${id}.sf2`)
     if (!parsed.ok) {
-      problems.push({ file: `缓存 ${id}`, location: 'cache', reason: parsed.error })
+      problems.push({ file: t('缓存 {id}', { id }), location: 'cache', reason: parsed.error })
       continue
     }
     const rec = parsed.record
@@ -214,9 +215,9 @@ export async function discoverBanks(io: DiscoveryIo, now: number): Promise<Disco
     // 键与内容不符（历史"冒名"缓存）：按内容登记，并在诊断里说一句
     if (rec.id !== id) {
       problems.push({
-        file: `缓存 ${id}`,
+        file: t('缓存 {id}', { id }),
         location: 'cache',
-        reason: `缓存键与内容不符（内容是「${rec.name}」），已按内容登记为 ${rec.id}`,
+        reason: t('缓存键与内容不符（内容是「{name}」），已按内容登记为 {id}', { name: rec.name, id: rec.id }),
       })
     }
   }

@@ -24,6 +24,7 @@ import type { GmVoice } from '@ijipu/engine'
 import type { WorkletSynthesizer } from 'spessasynth_lib'
 // adj954：运行环境判定收敛到品牌层唯一出处（原先本文件自己读 `__TAURI__`）
 import { tauriCore } from '../brand/env'
+import { t } from '../i18n'
 
 /** worklet processor 文件（已拷贝到 public/spessasynth/，经 BASE_URL 定位） */
 const WORKLET_URL = `${import.meta.env.BASE_URL}spessasynth/spessasynth_processor.min.js`
@@ -136,12 +137,12 @@ export async function loadHqBank(lib: HqSampleLibrary): Promise<ArrayBuffer> {
     try {
       const res = await fetch(lib.fallbackSource)
       if (res.ok) return await res.arrayBuffer()
-      tried.push(`备用源 HTTP ${res.status}`)
+      tried.push(t('备用源 HTTP {status}', { status: res.status }))
     } catch (e) {
-      tried.push(`备用源 ${netErrText(e)}`)
+      tried.push(t('备用源 {err}', { err: netErrText(e) }))
     }
   }
-  throw new Error(`音源「${lib.name}」加载失败（${tried.join('；')}）`)
+  throw new Error(t('音源「{name}」加载失败（{tried}）', { name: lib.name, tried: tried.join('；') }))
 }
 
 /** 网络错误的简短文案（`fetch` 失败时往往是 `TypeError: Failed to fetch`，真正原因在 `cause`） */
@@ -229,7 +230,7 @@ export class SpessaSynthBackend implements AudioBackend {
   private timers = new Set<number>()
 
   async ready(): Promise<void> {
-    if (!(await this.ensureCtx())) throw new Error('AudioContext 不可用')
+    if (!(await this.ensureCtx())) throw new Error(t('AudioContext 不可用'))
   }
 
   /** adj330：设置全局乐器覆盖（GM program；null=按声部名自动路由） */
@@ -271,7 +272,7 @@ export class SpessaSynthBackend implements AudioBackend {
     this.state = 'loading'
     try {
       const ctx = await this.ensureCtx()
-      if (!ctx) throw new Error('AudioContext 不可用')
+      if (!ctx) throw new Error(t('AudioContext 不可用'))
       if (!this.synth) {
         // adj349：动态加载 spessasynth_lib（体积较大）——首屏不打包，试听时才按需加载，加快启动
         const { WorkletSynthesizer } = await import('spessasynth_lib')

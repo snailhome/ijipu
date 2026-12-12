@@ -44,6 +44,7 @@ import {
   hostPathOf,
   type HostBridge,
 } from './hostBridge'
+import { t } from '../i18n'
 
 /**
  * adj724b：宿主桥调用的统一入口。
@@ -535,7 +536,7 @@ function shellInvoke(): ((cmd: string, args?: Record<string, unknown>) => Promis
  */
 async function invokeWs<T>(cmd: string, args: Record<string, unknown>): Promise<T> {
   const invoke = shellInvoke()
-  if (!invoke) throw new Error('当前环境不支持桌面端工作区')
+  if (!invoke) throw new Error(t('当前环境不支持桌面端工作区'))
   try {
     return (await invoke(cmd, args)) as T
   } catch (e) {
@@ -736,14 +737,14 @@ async function writeTextRaw(rec: WorkspaceRecord, segs: readonly string[], text:
   await w.write(text)
   await w.close()
   const back = await (await fh.getFile()).text()
-  if (back !== text) throw new Error('回读内容与预期不一致')
+  if (back !== text) throw new Error(t('回读内容与预期不一致'))
 }
 
 /** 写二进制（乐谱包 assets 里的图片等）。FSA 直接写 bytes；桌面壳走 base64 IPC。 */
 async function writeBytesRaw(rec: WorkspaceRecord, segs: readonly string[], bytes: Uint8Array): Promise<void> {
   const root = rec.handle
   const s = normalizeRelPath(segs)
-  if (backendOf(rec) === 'vault') throw new Error('当前工作区不支持写入二进制文件')
+  if (backendOf(rec) === 'vault') throw new Error(t('当前工作区不支持写入二进制文件'))
   if (backendOf(rec) === 'fsa' && root) {
     const perm = await ensureWritePermission(root)
     if (perm === 'denied') throw new Error('permission denied')
@@ -1196,7 +1197,7 @@ export async function writeWorkspaceTextById(
   text: string,
 ): Promise<void> {
   const rec = (await listWorkspaces()).find((r) => r.id === wsId)
-  if (!rec) throw new Error('工作区记录不存在')
+  if (!rec) throw new Error(t('工作区记录不存在'))
   await writeTextRaw(rec, segs, text)
 }
 

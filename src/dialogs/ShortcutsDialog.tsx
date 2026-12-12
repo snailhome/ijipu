@@ -4,10 +4,13 @@
  * adj419：① 行首命令按**小写**书写（编辑器实际按小写字母触发，大小写都认；
  *          原速查写成大写容易让人以为要按 Shift）；② 补上描述头 `y`（默认乐器）、
  *          `s`（说明文字）与 `v`（版本）；③ 去掉解析器并不认识的 `h`。
+ *
+ * i18n：表里的描述保持**中文原文**（模块顶层不能调 `t()`），在渲染处 `t(desc)` 惰性翻译。
  */
 import { Modal } from '../ui/Modal'
 // adj617（用户要求）：键名只在 `brand/shortcuts.ts` 定义一次——速查表也引它（不写字面量）
 import { KBD, newDocKbd } from '../brand/shortcuts'
+import { t } from '../i18n'
 
 const SHORTCUTS: [string, string][] = [
   // adj628：键名来自 `brand/shortcuts.ts`（**按平台给**：桌面 = Ctrl+N；网页版 = Alt+N，
@@ -63,7 +66,7 @@ const SHORTCUTS: [string, string][] = [
 
 export function ShortcutsDialog() {
   return (
-    <Modal title="快捷键速查">
+    <Modal title={t('快捷键速查')}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
         {SHORTCUTS.map(([k, desc]) => (
           <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
@@ -79,19 +82,19 @@ export function ShortcutsDialog() {
             >
               {k}
             </span>
-            <span style={{ color: 'var(--jp-text-secondary)' }}>{desc}</span>
+            <span style={{ color: 'var(--jp-text-secondary)' }}>{t(desc)}</span>
           </div>
         ))}
         {/* adj419：说明行首命令的触发条件与大小写（避免"按了没反应"的困惑） */}
         <div style={{ color: 'var(--jp-text-muted)', fontSize: 12, marginTop: 4 }}>
-          行首命令：光标在**行首**（行首或换行后）按上述字母即插入命令头，字母大小写均可；
-          插入的永远是标准大写命令头（如按 q 得到 `Q: `）。
+          
+          {t('行首命令：光标在行首（行首或换行后）按上述字母即插入命令头，字母大小写均可； 插入的永远是标准大写命令头（如按 q 得到 `Q: `）。')}
         </div>
         {/* adj628：平台差异统一说明（左列显示的**就是当前平台可用的键**，不写字面量免得与 KBD 表漂移）：
             浏览器会把"开新窗口 / 新标签页 / 打印"这类组合留给自己，页面收不到 ⇒ 网页版那几条改用别的键或走菜单/按钮。 */}
         <div style={{ color: 'var(--jp-text-muted)', fontSize: 12, marginTop: 4 }}>
-          左列是**当前平台**实际可用的键：浏览器会把"开新窗口 / 新标签页 / 打印"这类组合留给自己（页面收不到），
-          因此网页版个别条目换成了别的键（如「新建」），或请改点菜单 / 顶栏按钮；桌面端不受此限。
+          
+          {t('左列是当前平台实际可用的键：浏览器会把"开新窗口 / 新标签页 / 打印"这类组合留给自己（页面收不到）， 因此网页版个别条目换成了别的键（如「新建」），或请改点菜单 / 顶栏按钮；桌面端不受此限。')}
         </div>
       </div>
     </Modal>

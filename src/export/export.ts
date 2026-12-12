@@ -6,6 +6,7 @@
  *  - PDF：SVG → canvas（JPEG）→ 自建 PDF 字节流 → 直接下载（adj411，零依赖，见 export/pdf.ts）
  */
 import { buildPdf, type PdfImagePage } from './pdf'
+import { t } from '../i18n'
 
 /** 触发浏览器下载 */
 function downloadDataUrl(dataUrl: string, fileName: string) {
@@ -53,7 +54,7 @@ export function svgToCanvas(svg: string, scale = 2, bg: string | null = '#ffffff
         canvas.width = Math.round(img.width * scale)
         canvas.height = Math.round(img.height * scale)
         const ctx = canvas.getContext('2d')
-        if (!ctx) throw new Error('canvas 2d 上下文不可用')
+        if (!ctx) throw new Error(t('canvas 2d 上下文不可用'))
         if (bg !== null) {
           ctx.fillStyle = bg
           ctx.fillRect(0, 0, canvas.width, canvas.height)
@@ -68,7 +69,7 @@ export function svgToCanvas(svg: string, scale = 2, bg: string | null = '#ffffff
     }
     img.onerror = () => {
       URL.revokeObjectURL(url)
-      reject(new Error('SVG 图片加载失败'))
+      reject(new Error(t('SVG 图片加载失败')))
     }
     img.src = url
   })
@@ -119,13 +120,13 @@ export async function exportPdf(
   pdfScale = 2,
   bg: string | null = '#ffffff',
 ): Promise<void> {
-  if (pages.length === 0) throw new Error('没有可导出的页面')
+  if (pages.length === 0) throw new Error(t('没有可导出的页面'))
   const imgs: PdfImagePage[] = []
   for (const svg of pages) {
     // adj1002：PDF 内是 JPEG 位图，没有透明通道 ⇒ 底色为空时落白
     const canvas = await svgToCanvas(svg, pdfScale, bg ?? '#ffffff')
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92))
-    if (!blob) throw new Error('页面栅格化失败（canvas 无法编码 JPEG）')
+    if (!blob) throw new Error(t('页面栅格化失败（canvas 无法编码 JPEG）'))
     imgs.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height })
   }
   const bytes = buildPdf(imgs)

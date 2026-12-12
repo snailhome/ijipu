@@ -18,6 +18,7 @@ import { useUiStore, enabledVoicesOf } from '../store/uiStore'
 import { PAD_GROUPS, PAD_KB_KEY, PAD_REDO_KEY, PAD_UNDO_KEY, type PadGroup } from './padLayout'
 import { GM_VOICE_OPTIONS } from '../playback/spessaSynthBackend'
 import { ToolIcon } from '../ui/ToolIcon'
+import { t as t } from '../i18n'
 
 /** adj537：撤销 / 重做图标（内联 SVG，16px，走 currentColor）——
  *  随按钮文字色自动变（hover / 禁用 / 主题都跟着走），不受字体区别影响。 */
@@ -95,7 +96,7 @@ export function ScriptToolbar({
     .map((v) => {
       const name = v.label.replace(/^\d+\s*/, '') // 去编号前缀，只用音色名
       // adj339：用 @...@ 包裹（安全，防止 () 等被格式化拆分；缺省显示名=乐器名）
-      return { label: name, insert: `@${name}@`, hint: `切换采样乐器：${name}` }
+      return { label: name, insert: `@${name}@`, hint: t('切换采样乐器：{name}', { name }) }
     })
 
   const openGroup = (g: PadGroup, rect: DOMRect) => {
@@ -158,9 +159,9 @@ export function ScriptToolbar({
   }
 
   return (
-    <div className="script-pad" role="toolbar" aria-label="简谱输入工具条" ref={padAreaRef}>
+    <div className="script-pad" role="toolbar" aria-label={t('简谱输入工具条')} ref={padAreaRef}>
       {padOverflow.left && (
-        <button type="button" className="pad-key pad-scroll-btn" title="向左翻看按键" aria-label="向左翻看按键" onClick={() => pageBy(-1)}>
+        <button type="button" className="pad-key pad-scroll-btn" title={t('向左翻看按键')} aria-label={t('向左翻看按键')} onClick={() => pageBy(-1)}>
           {/* adj564（用户要求）：滚动指示改用设计图标 `public/icons/左.png`（原来用 `‹` 字符） */}
           <ToolIcon name="left" size={14} />
         </button>
@@ -201,7 +202,7 @@ export function ScriptToolbar({
               btnRefs.current[g.id] = el
             }}
             className={`pad-key pad-master${activeGroupId === g.id ? ' active' : ''}`}
-            title={activeGroupId === g.id ? `${g.label}（再点收起）` : g.label}
+            title={activeGroupId === g.id ? t('{label}（再点收起）', { label: g.label }) : g.label}
             aria-label={g.label}
             aria-expanded={activeGroupId === g.id}
             onMouseDown={(e) => e.preventDefault()}
@@ -227,7 +228,7 @@ export function ScriptToolbar({
         </button>
       </div>
       {padOverflow.right && (
-        <button type="button" className="pad-key pad-scroll-btn" title="向右翻看按键" aria-label="向右翻看按键" onClick={() => pageBy(1)}>
+        <button type="button" className="pad-key pad-scroll-btn" title={t('向右翻看按键')} aria-label={t('向右翻看按键')} onClick={() => pageBy(1)}>
           {/* adj564：同左箭头，改用 `public/icons/右.png` */}
           <ToolIcon name="right" size={14} />
         </button>

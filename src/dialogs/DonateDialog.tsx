@@ -4,6 +4,7 @@
  */
 import { Modal } from '../ui/Modal'
 import { donate } from '../brand/copy'
+import { t as t } from '../i18n'
 
 /**
  * adj731（用户报「插件里『支持』里的微信赞赏码不见了」，附破图截图）：
@@ -21,7 +22,7 @@ function donateImageSrc(): string {
 
 export function DonateDialog() {
   return (
-    <Modal title="支持作者">
+    <Modal title={t('支持作者')}>
       <div style={{ textAlign: 'center', padding: '4px 8px 12px' }}>
         <div
           style={{
@@ -31,11 +32,12 @@ export function DonateDialog() {
             color: 'var(--jp-text-primary)',
           }}
         >
-          爱记谱 iJipu
+          
+          {t('爱记谱 iJipu')}
         </div>
         <img
           src={donateImageSrc()}
-          alt="微信赞赏码"
+          alt={t('微信赞赏码')}
           width={260}
           height={260}
           style={{

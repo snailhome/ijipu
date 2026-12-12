@@ -21,6 +21,8 @@
  * 所以这里**不另写一套载入逻辑**，只负责"把源码从 URL 里取出来 / 用完把参数抹掉"。
  */
 
+import { t } from '../i18n'
+
 /** 查询串里承载源码的键名 */
 export const JPS_PARAM = 'jps'
 
@@ -136,14 +138,14 @@ export function isAllowedJpsSrc(raw: string, baseHref: string): boolean {
  */
 export async function fetchJpsFromUrl(raw: string, baseHref?: string): Promise<string> {
   const base = baseHref ?? window.location.href
-  if (!isAllowedJpsSrc(raw, base)) throw new Error('链接必须是站内地址或 https 地址')
+  if (!isAllowedJpsSrc(raw, base)) throw new Error(t('链接必须是站内地址或 https 地址'))
   const url = new URL(raw, base)
   const res = await fetch(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer' })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const declared = Number(res.headers.get('content-length') ?? '0')
-  if (Number.isFinite(declared) && declared > SRC_MAX_BYTES) throw new Error('文件超过 512KB')
+  if (Number.isFinite(declared) && declared > SRC_MAX_BYTES) throw new Error(t('文件超过 512KB'))
   const text = await res.text()
-  if (text.length > SRC_MAX_BYTES) throw new Error('文件超过 512KB')
-  if (text.trim() === '') throw new Error('文件是空的')
+  if (text.length > SRC_MAX_BYTES) throw new Error(t('文件超过 512KB'))
+  if (text.trim() === '') throw new Error(t('文件是空的'))
   return text
 }

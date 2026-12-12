@@ -5,7 +5,17 @@
  * 品牌主色调：深空蓝 #1E2A5E（音乐的深邃与严谨）+ 霓虹青 #00F0FF（代码与科技感）
  * 界面采用 VS Code 风格的深色主题，乐谱预览区保持纸张白色。
  */
-export const brand = {
+import { localized } from '../i18n'
+
+/**
+ * 品牌信息。
+ *
+ * adj1333：外面包一层 `localized()` —— 其中**会显示给用户**的几句（`taglineMain` /
+ * `taglineFooter` / `userTitle`）在读到那一刻才查英文目录，切语言跟着变；
+ * 品牌名（`iJipu` / `爱记谱`）按 `docs/I18N.md` §二·9 **不翻译**（目录里没有对应条目，
+ * 查不到就原样回落中文）。模块顶层直接调 `t()` 会把当时的中文冻结，所以用 `localized`。
+ */
+export const brand = localized({
   /** 英文名 */
   name: 'iJipu',
   /** 中文名 */
@@ -68,7 +78,7 @@ export const brand = {
   releasesUrl: 'https://github.com/snailhome/ijipu/releases',
   /** Obsidian 社区插件市场页（插件 id 见 obsidian-ijipu/manifest.json 的 `id`） */
   obsidianMarketUrl: 'https://obsidian.md/plugins?id=ijipu',
-} as const
+} as const)
 
 /** 品牌色板 */
 export const palette = {

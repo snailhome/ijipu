@@ -14,6 +14,7 @@
  */
 import { buildPlaySequence, parseJps, layoutScore, schedulePlay, createPlaybackClock, mergeJpsConfig, defaultPageConfig, type PageConfig, type ParseResult, type ScoreLayout } from '@ijipu/engine'
 import { SpessaSynthBackend } from './spessaSynthBackend'
+import { t } from '../i18n'
 
 /**
  * 入参：**源码字符串** 或 **已解析的 `{ parsed, layout }`** ✓。
@@ -65,7 +66,7 @@ export async function playHeadless(
   let layout: ScoreLayout
   if (typeof input === 'string') {
     parsed = parseJps(input)
-    if (parsed.errors.length > 0) return { ok: false, error: `${parsed.errors.length} 个语法错误（先修好再播放）` }
+    if (parsed.errors.length > 0) return { ok: false, error: t('{n} 个语法错误（先修好再播放）', { n: parsed.errors.length }) }
     const cfg = mergeJpsConfig(input, { ...defaultPageConfig, ...(opts.pageConfig ?? {}) } as PageConfig)
     layout = layoutScore(parsed, cfg)
   } else {
@@ -73,7 +74,7 @@ export async function playHeadless(
     layout = input.layout
     if (typeof opts.pageConfig !== 'undefined') {
       // 传对象时页面配置已被排版消费过 ⇒ 忽略并如实说明（避免"改了配置却没生效"的困惑 ✗）
-      return { ok: false, error: '传入 { parsed, layout } 时不能再指定 pageConfig（配置已在排版阶段生效）' }
+      return { ok: false, error: t('传入 { parsed, layout } 时不能再指定 pageConfig（配置已在排版阶段生效）') }
     }
   }
   const seq = buildPlaySequence(parsed, layout, opts.bpm ?? 60, opts.startNoteId ?? null, undefined, opts.instrumentOverride)
@@ -98,7 +99,7 @@ export async function playHeadless(
   try {
     // 就绪（可选方法 ✓，与对话框同一调用方式 ✓）
     await (backend as unknown as { ready?: () => Promise<void> }).ready?.()
-    if (stopped) return { ok: false, error: '已被停止' }
+    if (stopped) return { ok: false, error: t('已被停止') }
     const job = schedulePlay(seq, backend, undefined, undefined, 0)
     const totalMs = (job as { totalMs?: number }).totalMs ?? 0
     // 进度：用引擎时钟（与插件共用同一套 ✓），只**回调**不写 store ✓
@@ -122,6 +123,6 @@ export async function playHeadless(
     return { ok: true, handle: { totalMs, stop: cleanup } }
   } catch (e) {
     cleanup()
-    return { ok: false, error: `播放失败：${e instanceof Error ? e.message : String(e)}` }
+    return { ok: false, error: t('播放失败：{msg}', { msg: e instanceof Error ? e.message : String(e) }) }
   }
 }

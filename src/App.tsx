@@ -6,6 +6,7 @@
  *   EditorFootBar（合并原脚本编辑器顶栏 + 状态栏）+ 模态框
  */
 import { Suspense, lazy, useEffect, useRef, useSyncExternalStore } from 'react'
+import { useLocale } from './i18n/react'
 import { TopBar } from './ui/TopBar'
 // adj1301/adj1320：顶栏「试听」按钮下方那三个按钮的小工具条（开关由顶栏按钮控制）
 import { PlaybackMiniBar } from './ui/PlaybackMiniBar'
@@ -47,6 +48,7 @@ import { nextThemeMode } from './brand/themes'
 import { appTitleOf } from './brand/version'
 // adj954：`__TAURI__` 的读取收敛到品牌层唯一出处（本文件原先自己写了一段类型体操）
 import { tauriInvokeOrNull } from './brand/env'
+import { t as t } from './i18n'
 // adj350：对话框懒加载（React.lazy）——首屏不加载它们，显著减小主包、加快首屏显示
 // adj492：「关于」已迁入底栏 dock（见 ui/ToolDock），此处不再需要弹窗版懒加载
 const SamplesDialog = lazy(() => import('./dialogs/SamplesDialog').then((m) => ({ default: m.SamplesDialog })))
@@ -70,6 +72,12 @@ const ScorePackageDialog = lazy(() =>
 )
 
 function App() {
+  /**
+   * adj1333：语言是**根节点 key** 的一部分 ⇒ 切换语言时整棵树重挂载。
+   * 打开着的设置面板不会因此关掉（`modal` 在 uiStore 里，重挂载后照旧渲染），
+   * 但所有渲染期读到的 `t()` 文案都会换成新语言；模块顶层冻结的常量由迁移规则另行排除。
+   */
+  const locale = useLocale()
   const viewType = useDocStore((s) => s.viewType)
   const modal = useUiStore((s) => s.modal)
   // adj928：两栏源码差异框（与 `modal` 分开：它是在确认条之上叠一层，关掉它确认条还在）
@@ -143,7 +151,7 @@ function App() {
         if (!alive) return
         useUiStore
           .getState()
-          .showNotice(`打不开链接里的谱：${e instanceof Error ? e.message : String(e)}`, 'error')
+          .showNotice(t('打不开链接里的谱：{msg}', { msg: e instanceof Error ? e.message : String(e) }), 'error')
       })
     return () => {
       alive = false
@@ -671,7 +679,7 @@ function App() {
       <div className="split-pane split-pane-h" style={{ flex: `0 0 ${splitPct}%` }}>
         {previewOnLeft ? <PreviewPane /> : editorWithDock}
       </div>
-      <div className="split-divider split-divider-h" onPointerDown={startSplitDrag('h')} title="拖动调整左右窗格宽度" />
+      <div className="split-divider split-divider-h" onPointerDown={startSplitDrag('h')} title={t('拖动调整左右窗格宽度')} />
       <div className="split-pane split-pane-h">
         {previewOnLeft ? editorWithDock : <PreviewPane />}
       </div>
@@ -698,7 +706,7 @@ function App() {
   }, [theme, effectiveMode, previewSoften])
 
   return (
-    <div className="app" data-theme={theme} data-mode={effectiveMode} data-soften={previewSoften}>
+    <div key={locale} className="app" data-theme={theme} data-mode={effectiveMode} data-soften={previewSoften}>
       <TopBar />
       {/* adj1301/adj1320/adj1321：顶栏「试听」按钮控制的小工具条（操作栏收起时显示；两种壳都行） */}
       <PlaybackMiniBar />
@@ -716,7 +724,7 @@ function App() {
               <div className="split-pane" style={{ flex: `0 0 ${splitPct}%` }}>
                 <PreviewPane />
               </div>
-              <div className="split-divider" onPointerDown={startSplitDrag('v')} title="拖动调整上下窗格高度" />
+              <div className="split-divider" onPointerDown={startSplitDrag('v')} title={t('拖动调整上下窗格高度')} />
               <div className="split-pane">
                 <EditorPane />
               </div>

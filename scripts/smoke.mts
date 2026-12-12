@@ -427,6 +427,48 @@ function readDockSrc(): string {
   return String(readFileSync('src/ui/ToolDock.tsx', 'utf8')) + String(readFileSync('src/ui/dock/dockPanels.tsx', 'utf8'))
 }
 
+/**
+ * adj1333：文案包 t() 后的新形态。
+ * 界面多语言化后，用户可见中文被包成 `t('中文')`（名字冲突时 `tt('中文')`）；
+ * 文案数据本身搬到了 `copyRaw.ts`（`copy.ts` 只剩 `localized()` 包装层）。于是：
+ *  · `readCopySrc()` —— "文案里必须有这句话"的断言**两份都读**（包装层 + 原文层）；
+ *  · `plainCopy()` —— 把组件里被 `t()` / `tt()` 包起来的中文**还原成旧字面形态**再断言，
+ *    中文原文一字不动 ⇒ 判据仍然是"这段中文必须存在"，不是"包含任意部分即可"。
+ */
+function readCopySrc(): string {
+  return (
+    String(readFileSync('src/brand/copy.ts', 'utf8')) +
+    '\n' +
+    String(readFileSync('src/brand/copyRaw.ts', 'utf8'))
+  )
+}
+/** adj1333：文案包 t() 后的新形态——`tools/copy.ts` 同理，原文在 `tools/copyRaw.ts`，两份都读 */
+function readToolsCopySrc(): string {
+  const r = (rel: string) => String(readFileSync(join(root, rel), 'utf8'))
+  return r('src/tools/copy.ts') + '\n' + r('src/tools/copyRaw.ts')
+}
+
+/**
+ * adj1333：文案包 t() 后的新形态——组件源码的"还原视图"。
+ *
+ * 组件里的用户可见中文现在一律是 `t('中文')` / `tt('中文')`（英文目录键值同形）。
+ * 一堆位置断言原来是按 `label: '中文'`、`>中文<` 这类**旧字面形态**写的；
+ * 这里只把 **t()/tt() 这层包裹拆掉**（中文原文一字不动，也不放宽任何子串匹配），
+ * 让旧断言按原口径继续成立：
+ *  · 属性 / 参数位置的 `label={t('中文')}` → `label='中文'`
+ *  · JSX 表达式 / 文本节点位置的 `{t('中文')}` / `>{t('中文')}` → `中文`
+ *  · 其余 `t('中文')` / `tt('中文')` → `'中文'`
+ * 判据依旧是"这段中文必须出现在标注的位置上"，只是不再因为多一层 t() 就判红。
+ */
+function plainCopy(src: string): string {
+  const str = `'(?:[^'\\\\\\n]|\\\\.)*'`
+  const inner = `'((?:[^'\\\\\\n]|\\\\.)*)'`
+  return src
+    .replace(new RegExp(`([=(,:]\\s*)\\{\\s*tt?\\(\\s*(${str})\\s*\\)\\s*\\}`, 'g'), '$1$2')
+    .replace(new RegExp(`\\{\\s*tt?\\(\\s*${inner}\\s*\\)\\s*\\}`, 'g'), '$1')
+    .replace(new RegExp(`\\btt?\\(\\s*(${str})\\s*\\)`, 'g'), '$1')
+}
+
 function check(name: string, cond: boolean, detail?: string) {
   if (cond) {
     console.log(`  ✓ ${name}`)
@@ -464,7 +506,7 @@ function check(name: string, cond: boolean, detail?: string) {
   const pluginHtml = String(readFileSync('plugin/index.html', 'utf8'))
   const css = String(readFileSync('src/index.css', 'utf8'))
   const themeCss = String(readFileSync('src/styles/theme.css', 'utf8'))
-  const top = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const top = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   check(
     'adj1306/adj1311 页面用 `color-scheme: only light` 拒绝安卓 Chrome 自动深色（首页/应用壳/插件壳三处；`dark light` 不够）',
     /<meta name="color-scheme" content="only light"\s*\/?>/.test(html) &&
@@ -2964,7 +3006,7 @@ console.log('[16b] reset-to-default clears optional config fields (adj629s)')
   check('adj629x 恢复默认后保存走真实路径 ⇒ 设置行清空为 `{}`（用户复报的这一条）',
     writeJpsConfig(codeX, mergeConfigEdits(codeX, baseX, afterReset)).split('\n').filter((l) => l.startsWith(JPS_CONFIG_PREFIX)).join('|') === `${JPS_CONFIG_PREFIX}{}`)
   // 源码级：按钮必须调 `resetDraft`（整份替换），不得再回到 `updateDraft(defaultConfigForReset())`
-  const pcfgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const pcfgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   check('adj629x 源码级：面板「恢复默认」按钮调 `resetDraft`（整份替换），不再用 `updateDraft(defaultConfigForReset())`',
     /onClick=\{resetDraft\}/.test(pcfgSrc) && !/updateDraft\(defaultConfigForReset\(\)\)/.test(pcfgSrc) && /draftAfterReset\(draft\)/.test(pcfgSrc))
 }
@@ -8997,7 +9039,7 @@ console.log('[95] PWA update mechanism & mobile open hint (adj400/adj401)')
   // adj562：粘贴源码导入迁入底栏「导入」页签（原弹窗入口下线）。
   // 注意：本块的变量只到 `normalizePastedSource`，故这里**就地读文件**（避免引用别处的 const）。
   {
-    const top = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+    const top = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
     const app = String(readFileSync('src/App.tsx', 'utf8'))
     const store = String(readFileSync('src/store/uiStore.ts', 'utf8'))
     check('adj562 「粘贴源码导入」菜单项改为**开关底栏**（不再是 openModal 弹窗）',
@@ -9719,7 +9761,7 @@ async function runAdj953HostBankPrefetchTests() {
     }
     // ⑤ 源码闸门：两个**预取调用点**必须把宿主地址传进去（否则本修法在真机上等于没生效）
     {
-      const panelSrc = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+      const panelSrc = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
       const dlgSrc = String(readFileSync(join(root, 'src', 'dialogs', 'PlaybackDialog.tsx'), 'utf8'))
       const cacheSrc = String(readFileSync(join(root, 'src', 'playback', 'spessaCache.ts'), 'utf8'))
       check(
@@ -9877,7 +9919,9 @@ console.log('[103] icons live in public/icons and only the used ones (adj417)')
   //   · 导出借「下载」（字面像"从网上下载"，实际做的是"导出到文件"）；
   //   · 编码借「文件」、预览借「查看」、输入条借「键盘」。
   // 全部改为各自的专属图标后，用一张表把「图标键 → 期望 PNG → 该按钮在源码里的定位」钉住。
-  const topBarSrc = readFileSync(join(root, 'src', 'ui', 'TopBar.tsx'), 'utf8')
+  // adj1333：文案包 t() 后的新形态——VIEWS 的 `label: '编码'` 现在是 `label: t('编码')`，
+  // 这里用 plainCopy 只拆掉 t() 包裹（中文原文不动），viewIconOf 仍按 `label: '<中文>'` 定位。
+  const topBarSrc = plainCopy(readFileSync(join(root, 'src', 'ui', 'TopBar.tsx'), 'utf8'))
   /** 取顶栏 VIEWS 里某个 label 紧跟着的 ToolIcon name（按源码顺序取首次出现） */
   const viewIconOf = (label: string): string => {
     const at = topBarSrc.indexOf(`label: '${label}'`)
@@ -11594,7 +11638,7 @@ console.log('[adj433] segment beats align with melody beats (within-note interpo
     check('adj1314 **负向**：片段解析不出时明确报错（不静默退成整曲）',
       /if \(!sliced\) throw new Error\(exportCopy\.markInvalid\)/.test(expSrc),
       '')
-    const copySrc1314 = String(readFileSync('src/brand/copy.ts', 'utf8'))
+    const copySrc1314 = readCopySrc()
     check('adj1314 文案集中在 `exportCopy`（标记段 / 整曲 / 说明 / 空列表提示 / 报错）',
       copySrc1314.includes("markLabel: '标记段'") &&
         copySrc1314.includes("markWhole: '整曲（不切段）'") &&
@@ -13311,7 +13355,7 @@ console.log('[109] score self-containment: no local page-config layer (adj480)')
     check('adj480 docStore 的生效配置改吃 null 兜底（只看谱面与默认）', storeSrc.includes('mergeJpsConfig(code, null)'), '')
     check('adj480 docStore 保留旧缓存键的一次性清理', storeSrc.includes('removeItem(PAGE_CONFIG_KEY)'), '')
     check('adj480 迁移会提示用户（不静默丢弃旧设置）', storeSrc.includes('已停用「本机页面设置」缓存'), '')
-    const dlgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+    const dlgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
     check(
       'adj480 设置面板已移除「固化到谱面」按钮（保存即自包含）',
       !dlgSrc.includes('persistFullConfig') && !storeSrc.includes('persistFullConfig') && !/>\s*固化到谱面\s*</.test(dlgSrc),
@@ -13395,7 +13439,7 @@ function runAdj526NumberScrubTests() {
     '')
 
   // —— 结构护栏：这些是"手机端能改数字"的必需件，缺一件就会回到原问题 ——
-  const pageSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const pageSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   const cssAll = String(readFileSync('src/index.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   check('adj526 数值输入改为"本地草稿 + 失焦/回车才钳制"（输入过程中不钳制）',
     /const \[draft, setDraft\] = useState<string \| null>\(null\)/.test(pageSrc) &&
@@ -13412,7 +13456,7 @@ function runAdj526NumberScrubTests() {
     /\.num-step \{ display: none; \}/.test(cssAll) &&
       /@media \(pointer: coarse\) \{[\s\S]{0,400}?\.num-step \{/.test(cssAll),
     '')
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   // adj526：工具条上的"预览比率 / 编辑器字号"两处值都可按住上下拖；
   // adj529：又给「更多」下拉里的比率补了一处（同一组件），故断言为"至少 2 处"，
   // 具体的 3 处由 adj529 那条断言钉住。
@@ -13436,7 +13480,7 @@ function runAdj526NumberScrubTests() {
   // 所以这里改为守住「新的形态」本身：入口、默认收起、ESC 让路、高度收口、旧文件已删。
   const uiSrc1290 = String(readFileSync('src/store/uiStore.ts', 'utf8'))
   const dockSrc1290 = String(readFileSync('src/ui/ToolDock.tsx', 'utf8'))
-  const footSrc1290 = String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8'))
+  const footSrc1290 = plainCopy(String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8')))
   const appSrc1290 = String(readFileSync('src/App.tsx', 'utf8'))
   const drawerSrc1290 = String(readFileSync('src/ui/ProblemsDrawer.tsx', 'utf8'))
 
@@ -13526,7 +13570,7 @@ function runAdj529PreviewFitTests() {
 
   // —— 接线护栏 ——
   const storeSrc529 = String(readFileSync('src/store/uiStore.ts', 'utf8'))
-  const topSrc529 = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc529 = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const previewSrc = String(readFileSync('src/preview/PreviewPane.tsx', 'utf8'))
   const scrubSrc = String(readFileSync('src/ui/ScrubValue.tsx', 'utf8'))
 // adj723z：「最近…」的登记点在「工作区」面板（从工作区打开文件时登记）
@@ -13729,7 +13773,7 @@ function runAdj530TopBarLayoutTests() {
     join2(foldKeys({ ...noEdit, totalW: 309 })))
 
   // —— ② 组件接线 ——
-  const top = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const top = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const cssFlat = String(readFileSync('src/index.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   /** 取源码里某个 `readonly ToolKey[]` 常量数组的内容（去空白/引号/尾随逗号，便于逐项比对顺序） */
   const orderOf = (name: string): string => {
@@ -13777,15 +13821,18 @@ function runAdj530TopBarLayoutTests() {
       /\.topbar-settings \{[\s\S]{0,300}?border: 1px solid var\(--jp-border\);[\s\S]{0,200}?border-radius: 7px;[\s\S]{0,120}?padding: 2px;/.test(cssFlat),
     '')
   check('adj530 视图/主题由顶栏独立项并入功能组（renderBtn 各有一个分支，两边都不再常驻 JSX）',
-    /if \(t\.kind === 'view'\) \{/.test(top) &&
-      /if \(t\.kind === 'theme'\) \{/.test(top) &&
+    // adj1333：文案包 t() 后的新形态——renderBtn 的形参从 `t` 改名 `def`（`t` 现指翻译函数），
+    // 两个 kind 分支仍在，判据不变。
+    /if \(def\.kind === 'view'\) \{/.test(top) &&
+      /if \(def\.kind === 'theme'\) \{/.test(top) &&
       /FN_ORDER\.filter\(\(k\) => shownKeys\.has\(k\)\)/.test(top) &&
       /EDIT_ORDER\.filter\(\(k\) => shownKeys\.has\(k\)\)/.test(top) &&
       !/<div className="topbar-views" ref=\{viewRef\}>/.test(top),
     '')
   check('adj530 按钮文字/图标不变（renderBtn 仍是同一套结构：iconOf + tool-label + toolDefs 表）',
     /const toolDefs: Record<ToolKey, ToolDef>/.test(top) &&
-      /<span className="tool-label">\{t\.label\}<\/span>/.test(top) &&
+      // adj1333：文案包 t() 后的新形态——`{t.label}` 随形参改名为 `{def.label}`，结构判据不变
+      /<span className="tool-label">\{def\.label\}<\/span>/.test(top) &&
       /const iconOf = \(key: string\)/.test(top),
     '')
   check('adj530 「支持」独立成组但同样参与折叠（优先级里第 2 + 更多下拉里能出现）',
@@ -13829,7 +13876,8 @@ function runAdj530TopBarLayoutTests() {
   check('adj573（用户要求）「字体」沉进「更多」后**不再列为菜单项**（仍保留显式 null 分支防"死条目"复发）',
     /const OVERFLOW_EXCLUDE: readonly ToolKey\[\] = \['font'\]/.test(topCode) &&
       /hiddenList = OVERFLOW_ORDER\.filter\([\s\S]{0,160}?!OVERFLOW_EXCLUDE\.includes\(k\)/.test(topCode) &&
-      /if \(t\.kind === 'font'\) \{[\s\S]{0,500}?return null/.test(topCode) &&
+      // adj1333：文案包 t() 后的新形态——`t.kind` 随形参改名 `def.kind`，判据（显式 null 分支仍在）不变
+      /if \(def\.kind === 'font'\) \{[\s\S]{0,500}?return null/.test(topCode) &&
       // 前提：折叠顺序末两位是 `font, fontSize` ⇒ 字号**先**被收走，字体沉下去时「更多」里还有字号，
       // 按钮不会消失、入口不会断（把 font 挪到 fontSize 之后就会断）
       /font,fontSize\]?\]?$/.test(orderOf('TOOL_PRIORITY')) &&
@@ -14486,7 +14534,7 @@ function runAdj965OverlayTests() {
       // 用户实报"背景没有显示" ⇒ 补一条：**开关关着但已填内容时必须给出说明**（不是错误，是提示），
       // 否则"填了路径 + 没勾开关"在界面上就是静默不显示，看起来像功能坏了 ✗
       /draft\.bgEnabled !== true && draft\.bgImage\.trim\(\) !== ''/.test(
-        String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')),
+        plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))),
       ),
     '',
   )
@@ -14920,12 +14968,12 @@ function runAdj965dOverlayGestureTests() {
 
 function runAdj963NewAndSaveTests() {
   console.log('[196] adj963 new/save behaviour across three shells')
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const storeSrc = String(readFileSync('src/store/docStore.ts', 'utf8'))
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
   const uiSrc = String(readFileSync('src/store/uiStore.ts', 'utf8'))
   const dlg = String(readFileSync('src/dialogs/SaveAsDialog.tsx', 'utf8'))
-  const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+  const copySrc = readCopySrc()
 
   // ---- ① 新建：解绑口径（用户要求 ①）----
   check('adj963 新建断开一切文件连接：句柄 / 桌面路径 / 工作区绑定 / 待恢复绑定 / 草稿来源（新文档＝缓存里的无主之物）',
@@ -15054,8 +15102,8 @@ function runAdj534to537UiTests() {
   const padLayoutSrc = String(readFileSync('src/editor/padLayout.ts', 'utf8'))
   const padSrc = String(readFileSync('src/editor/ScriptToolbar.tsx', 'utf8'))
   const editorSrc = String(readFileSync('src/editor/EditorPane.tsx', 'utf8'))
-  const pageSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
-  const top = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const pageSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
+  const top = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
 
   // ---- adj534：按钮高度单一来源 ----
   check('adj534 界面按钮统一高度有单一来源（`--jp-btn-h`，取自顶栏按钮实测 24px）',
@@ -15423,14 +15471,14 @@ async function runAdj540WorkspaceTests() {
     '')
   const ui = String(readFileSync('src/store/uiStore.ts', 'utf8'))
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const dockSrc = readDockSrc()
   const panelSrc = String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8'))
   // adj590：索引的落盘格式（按工作区各存一份）也在这个作用域里断言
   const fhSrc = String(readFileSync('src/store/fileHandleDb.ts', 'utf8'))
   // adj585：可点击展开的 `?` 徽标（工作区选择界面与导入页签共用）
   const badgeSrc = String(readFileSync('src/ui/HelpBadge.tsx', 'utf8'))
-  const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+  const copySrc = readCopySrc()
   // 断言 CSS 前先剥注释：注释里**故意写了**要禁用的写法（同 E-2026-237 的坑）
   const cssAll = String(readFileSync('src/index.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   check('adj540/adj562 工作区是底栏 dock 的页签 + **排第一**（手机端文件操作主入口），「导入」紧随其后',
@@ -15669,8 +15717,9 @@ async function runAdj540WorkspaceTests() {
     '')
   check('adj581/adj1012/adj1016（用户要求）底栏内容标题统一成**谱面页的行标题样式**（`.pcfg-group-title`，即「纸张与边距」那种）：选择工作区 / 粘贴源码 / 深浅模式 / 主题配色 / 音色库 / 选音色',
     (() => {
-      const panelDlg = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
-      const bank = String(readFileSync('src/dialogs/SoundBankPanel.tsx', 'utf8'))
+      const panelDlg = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
+      // adj1333：文案包 t() 后的新形态——组标题现在是 `{t('音色库')}`，拆掉 t() 后仍按 `>音色库` 定位
+      const bank = plainCopy(String(readFileSync('src/dialogs/SoundBankPanel.tsx', 'utf8')))
       const paste = String(readFileSync('src/dialogs/PasteImportDialog.tsx', 'utf8'))
       const wsPanel = String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8'))
       // 六处标题都用同一个类名——任何一处改回自带样式都会在这里断掉
@@ -16769,7 +16818,7 @@ function runAdj607Tests() {
   console.log('[135] 工作区索引：未授权不许扫 + 空结果不许装进索引 + 进目录提速（adj607）')
   const panel = String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8'))
   const wsSrc = String(readFileSync('src/store/workspace.ts', 'utf8'))
-  const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+  const copySrc = readCopySrc()
 
   // ---- ① 权限门槛：扫描前先查权限，未授权一律不扫（不装、不存、不谎报"完成"）----
   check(
@@ -16875,7 +16924,7 @@ function runAdj608Tests() {
   console.log('[136] 焦点在底栏里按 ESC ⇒ 最小化底栏 + 档位状态同步（adj608）')
   const dockSrc = readDockSrc()
   const wsPanel = String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8'))
-  const cfgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const cfgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   const scSrc = String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8'))
 
   // ---- ① ESC 的处理路径（adj612 起：**window 冒泡**上的全局监听，不再要求焦点在底栏里）----
@@ -17177,7 +17226,7 @@ function runAdj612613Tests() {
   )
   check(
     'adj613 设置里的数字框（`NumInput`）本来就会 blur ⇒ 与"两次 ESC"口径一致（见 [136] 的断言）',
-    /skipCommitRef\.current = true[\s\S]{0,120}?e\.currentTarget\.blur\(\)/.test(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))),
+    /skipCommitRef\.current = true[\s\S]{0,120}?e\.currentTarget\.blur\(\)/.test(plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))),
     '',
   )
 }
@@ -17196,7 +17245,7 @@ function runAdj612613Tests() {
 function runAdj614Tests() {
   console.log('[140] 四个新快捷键：Ctrl+L 折行 / Ctrl+K 输入条 / Ctrl+T 深浅模式 / Ctrl+M 视图循环（adj614）')
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const scSrc = String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8'))
 
   // ---- ① 四条快捷键的接线：都 preventDefault + stopPropagation（capture 阶段先吃下）----
@@ -17311,9 +17360,12 @@ function runAdj614Tests() {
   check(
     'adj614 顶栏「视图」下拉的**选项顺序 == `VIEW_CYCLE`**（同一份顺序，两处不可能漂移）',
     (() => {
-      const m = topSrc.match(/const VIEWS: \{[^}]*\}\[\] = \[([\s\S]*?)\n\]/)
+      // adj1333：文案包 t() 后的新形态——视图表从模块常量 `VIEWS` 改成函数 `viewOptions()`
+      // （顶层调 t() 会把语言冻结，见 docs/I18N.md §二·7），label 变成 `t('编码')`。
+      // 判据不变：**键序必须逐一等于 `VIEW_CYCLE`**（同一份顺序，两处不可能漂移）。
+      const m = topSrc.match(/const viewOptions = \(\): \{[^}]*\}\[\] => \[([\s\S]*?)\n\]/)
       const keys = [...(m?.[1] ?? '').matchAll(/key: '([a-zA-Z]+)'/g)].map((x) => x[1])
-      return keys.join(',') === VIEW_CYCLE.join(',')
+      return keys.length > 0 && keys.join(',') === VIEW_CYCLE.join(',')
     })(),
     '',
   )
@@ -17343,7 +17395,7 @@ function runAdj614Tests() {
 function runAdj615Tests() {
   console.log('[141] 打印（菜单「打印」+ Ctrl+P）+ 键位最终口径（Ctrl+O 打开 / Ctrl+Y 导出）（adj615/619b）')
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const storeSrc = String(readFileSync('src/store/docStore.ts', 'utf8'))
   const printSrc = String(readFileSync('src/export/print.ts', 'utf8'))
   const cssSrc = String(readFileSync('src/index.css', 'utf8'))
@@ -17477,7 +17529,7 @@ function runAdj615Tests() {
  */
 function runAdj617Tests() {
   console.log('[142] 快捷键提示落到菜单项 / 顶栏 / 底栏 / 浮动栏（adj617）')
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const dockSrc = readDockSrc()
   const edSrc = String(readFileSync('src/editor/EditorPane.tsx', 'utf8'))
   const scSrc = String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8'))
@@ -17543,7 +17595,7 @@ function runAdj618Tests() {
   console.log('[143] Ctrl+` 告警开关 + 补上菜单里写着却没绑的 Ctrl+~ 速查（adj618）')
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
   const dockSrc = readDockSrc()
-  const footSrc = String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8'))
+  const footSrc = plainCopy(String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8')))
   const scSrc = String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8'))
   const kbdSrc = String(readFileSync('src/brand/shortcuts.ts', 'utf8'))
 
@@ -17576,7 +17628,10 @@ function runAdj618Tests() {
   check(
     'adj618/adj1290 提示落位：告警已不在页签里，状态栏告警按钮的 title 用 `withKbd(..., KBD.problems)`',
     !/key: 'problems'/.test(dockSrc) &&
-      /title=\{withKbd\(`\$\{dotTitle\}（点击\$\{problemsShown \? '收起' : '展开'\}告警抽屉）`, KBD\.problems\)\}/.test(footSrc),
+      // adj1333：文案包 t() 后的新形态——原来是一整条模板串，现在拆成「收起 / 展开」两条
+      // `t('{title}（点击收起告警抽屉）', { title: dotTitle })`（占位符承载 dotTitle），
+      // 判据不变：title **整条**由 withKbd(…, KBD.problems) 包住，且两种状态**各有一句**中文提示。
+      /title=\{withKbd\(\s*problemsShown\s*\?\s*t\('\{title\}（点击收起告警抽屉）', \{ title: dotTitle \}\)\s*:\s*t\('\{title\}（点击展开告警抽屉）', \{ title: dotTitle \}\),\s*KBD\.problems,?\s*\)\}/.test(footSrc),
     '',
   )
 }
@@ -17651,7 +17706,7 @@ function runAdj619Tests() {
  */
 function runAdj620Tests() {
   console.log('[145] 菜单去掉「视图」分组（adj620）')
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
 
   check(
     'adj620 菜单渲染里不再有「视图」组（`viewEntries` 与其 MenuPanel 一并删除），三组仍在：文件 / 设置 / 帮助',
@@ -17675,7 +17730,10 @@ function runAdj620Tests() {
   )
   check(
     'adj620 视图下拉与 `Ctrl+M` 循环**不受影响**（`VIEWS` / `renderViewEntries` 仍在，顺序仍等于 `VIEW_CYCLE`）',
-    /const renderViewEntries = \(\)/.test(topSrc) && /const VIEWS: \{ key: ViewType; label: string; icon: React\.ReactNode \}\[\]/.test(topSrc),
+    // adj1333：文案包 t() 后的新形态——视图表由模块常量 `VIEWS` 改成函数 `viewOptions()`
+    // （顶层调 t() 会冻结语言），`renderViewEntries` 不变；判据仍是"两处都在"。
+    /const renderViewEntries = \(\)/.test(topSrc) &&
+      /const viewOptions = \(\): \{ key: ViewType; label: string; icon: React\.ReactNode \}\[\] => \[/.test(topSrc),
     '',
   )
   check(
@@ -17705,7 +17763,7 @@ function runAdj621Tests() {
   console.log('[146] 应用标题（文件名 + 应用名）+ 版本移到状态栏/首页（adj971）')
   const versionSrc = String(readFileSync('src/brand/version.ts', 'utf8'))
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
-  const footSrc = String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8'))
+  const footSrc = plainCopy(String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8')))
   const appCssSrc = String(readFileSync('src/index.css', 'utf8'))
   const indexSrc = String(readFileSync(join(root, 'app', 'index.html'), 'utf8'))
   const homeSrc = String(readFileSync(join(root, 'index.html'), 'utf8'))
@@ -17889,10 +17947,11 @@ function runAdj621Tests() {
  */
 function runAdj622Tests() {
   console.log('[147] 状态栏文件名 + 试听热键 + 工作区右栏顺序（adj622）')
-  const footBarSrc = String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8'))
+  const footBarSrc = plainCopy(String(readFileSync('src/ui/EditorFootBar.tsx', 'utf8')))
   const docLocSrc = String(readFileSync('src/ui/docLocation.ts', 'utf8'))
   const playbackSrc = String(readFileSync('src/dialogs/PlaybackDialog.tsx', 'utf8'))
-  const wsPanelSrc = String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8'))
+  // adj1333：文案包 t() 后的新形态——`joinPath(want) || tt('根目录')` 拆掉 t() 后仍是 `|| '根目录'`
+  const wsPanelSrc = plainCopy(String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8')))
 
   // ----- ① 状态栏文件名 -----
   check(
@@ -17932,7 +17991,10 @@ function runAdj622Tests() {
     //   · line 79 的 `title` 是 **JSX attribute 里的 template literal**（反引号）⇒ 用 `${...}`
     //   · line 80 的正文是 **JSX 文本节点**（不是字符串）⇒ 用裸 `{...}`，**不加 `$`**
     //     （写 `${...}` 会让 `$` 变成字面字符，渲染出 `[$5,$10/123]`）
-    /className="footer-cursor"\s+title=\{`\u884c \$\{cursor\.line\} \/ \u5217 \$\{cursor\.col \+ 1\} \/ \u5171 \$\{totalLines\} \u884c`\}/.test(footBarSrc) &&
+    // adj1333：文案包 t() 后的新形态——title 从「模板串」改成「i18n 占位符串」：
+    // `t('行 {line} / 列 {col} / 共 {total} 行', { line: cursor.line, col: cursor.col + 1, total: totalLines })`。
+    // 判据不变：**同一句话的三个数仍在**（中文原文一字不差），只是数值改由占位符传入。
+    /className="footer-cursor"\s+title=\{t\('行 \{line\} \/ 列 \{col\} \/ 共 \{total\} 行', \{ line: cursor\.line, col: cursor\.col \+ 1, total: totalLines \}\)\}/.test(footBarSrc) &&
       // JSX 文本：`[{cursor.line},{cursor.col + 1}/{totalLines}]`（裸花括号，无 `$`）
       /\[\{cursor\.line\},\{cursor\.col \+ 1\}\/\{totalLines\}\]/.test(footBarSrc) &&
       // 反向 ①：JSX 文本里**不许**出现 `${`（会渲染成字面 `$`）
@@ -17953,10 +18015,13 @@ function runAdj622Tests() {
       return (
         // 1) 渲染处用了 problemsBadge（不再直调 problemCopy.title()）
         /const problemsBadge[\s\S]{0,800}?problems\.total === 0[\s\S]{0,200}?problemCopy\.clean/.test(code) &&
-        /\$\{problems\.errorCount\}\u9519\u8bef/.test(code) &&
-        /\$\{problems\.warnCount\}\u544a\u8b66/.test(code) &&
-        // 两等级形式：「N问题 (N错误/N告警)」—— join 的实参 `'/'` 是引号+斜杠+引号三个字符
-        /\$\{problems\.total\}\u95ee\u9898 \(\$\{parts\.join\(['"`]\/['"`]\)\}\)/.test(code) &&
+        // adj1333：文案包 t() 后的新形态——`${problems.errorCount}错误` 这层模板串变成
+        // `t('{n}错误', { n: problems.errorCount })`；判据不变：**该档位 + 该计数同现**。
+        /\{n\}错误'[\s\S]{0,60}?n: problems\.errorCount/.test(code) &&
+        /\{n\}告警'[\s\S]{0,60}?n: problems\.warnCount/.test(code) &&
+        // 两等级形式：「N问题 (N错误/N告警)」——现在是 `t('{n}问题 ({parts})', { n: problems.total, parts: parts.join('/') })`，
+        // join 的实参 `'/'` 仍是引号+斜杠+引号三个字符
+        /\{n\}问题 \(\{parts\}\)'[\s\S]{0,120}?n: problems\.total[\s\S]{0,80}?parts\.join\(['"`]\/['"`]\)/.test(code) &&
         // 单等级形式：**只输出 `parts[0]`**（它已含数字，如「5告警」）——
         // 不能再前缀 `${problems.total}`，否则「总数 == 该档数」会渲染成「55告警」（真机实测踩到）
         /return parts\.length === 1\s*\?\s*parts\[0\]/.test(code) &&
@@ -18064,7 +18129,7 @@ function runAdj622Tests() {
 
 function runAdj600Tests() {
   console.log('[129] settings panel reseeds when the score config changes (adj600)')
-  const src = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const src = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   const store = String(readFileSync('src/store/docStore.ts', 'utf8'))
   check(
     'adj600 `pageConfig` 变化时面板**重新取种子**（draft + snapRef + committedRef 一起更新）',
@@ -18179,9 +18244,9 @@ function runAdj601BlockBarAlignTests() {
 function runAdj603Tests() {
   console.log('[131] settings split into 全局 / 谱面 dock tabs (adj603)')
   const dockSrc = readDockSrc()
-  const cfgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
-  const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+  const cfgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
+  const copySrc = readCopySrc()
   const storeSrc = String(readFileSync('src/store/uiStore.ts', 'utf8'))
   check(
     'adj603 底栏「全局」+「谱面」两个页签（页签表里 settings 之后紧跟 score，图标用 谱面设置）',
@@ -18236,7 +18301,9 @@ function runAdj603Tests() {
     /label: '全局',\s*title: '全局设置'/.test(topSrc) &&
       /label: '谱面',\s*title: '谱面设置'/.test(topSrc) &&
       /case 'scoreConfig':[\s\S]{0,120}?<ToolIcon name="scoreSettings" \/>/.test(topSrc) &&
-      /title=\{t\.title \?\? t\.label\}/.test(topSrc),
+      // adj1333：文案包 t() 后的新形态——renderBtn 的形参已从 `t` 改名 `def`（`t` 现在指翻译函数），
+      // 提示仍取「title 优先、缺省退回 label」，判据不变。
+      /title=\{def\.title \?\? def\.label\}/.test(topSrc),
     '',
   )
   // adj641：`DockPanelKey` 改成多行联合类型后，"单行接续"的写法不再匹配 ⇒ 逐个成员判断（只锁语义）
@@ -18247,7 +18314,7 @@ function runAdj603Tests() {
 
 function runAdj606Tests() {
   console.log('[134] 可选布尔字段：取消勾选 = 未设置（adj606）')
-  const cfgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const cfgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   // 用户报："乐器显示 复选框点击时 * 没有变化"——根因：取消勾选写 `false`，而可选字段的默认是
   // `undefined`，`false ≠ undefined` ⇒ 永远算"非默认"（`*` 不熄灭，还会往文件里写冗余 `false`）。
   check(
@@ -18287,7 +18354,7 @@ function runAdj606Tests() {
 
 function runAdj605Tests() {
   console.log('[133] 设置项"非默认"红色 * 标记 (adj605)')
-  const cfgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const cfgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   const cssSrc = String(readFileSync('src/index.css', 'utf8'))
   // ---- 引擎判据：与"差量写出"是同一份口径 ----
   check('adj605 默认配置本身没有任何「非默认」字段（空标记）', nonDefaultConfigKeys(defaultPageConfig).length === 0, JSON.stringify(nonDefaultConfigKeys(defaultPageConfig)))
@@ -18343,7 +18410,9 @@ function runAdj605Tests() {
   check(
     'adj1304 谱面设置新增「描述头」组 + 「作者两端对齐」行（勾选写入 `author_justify`）',
     cfgNoComment.includes('className="pcfg-group-title">描述头') &&
-      cfgNoComment.includes('label="作者两端对齐"') &&
+      // adj1333：文案包 t() 后的新形态——`label="作者两端对齐"` 变成 `label={tt('作者两端对齐')}`，
+      // plainCopy 拆掉包裹后是 `label='…'`；判据不变：这一行的标签一字不差。
+      cfgNoComment.includes("label='作者两端对齐'") &&
       cfgNoComment.includes('author_justify'),
     '',
   )
@@ -18391,14 +18460,22 @@ function runAdj605Tests() {
    *
    * 覆盖范围：`src/**` 的单引号字符串字面量（剥注释后）；**模板串暂不覆盖**（保底声明）。
    * 唯一豁免：`src/help/markdown.ts` —— 它是 Markdown **解析器**本身，`'**'` 是它的语法标记。
+   *
+   * adj1333：文案多语言化后新增 `src/i18n/en/*` 语言目录 —— 那里是**译文/键数据**
+   * （键 = 中文原文、值 = 英文），不是渲染文案；它的 `**` 是原文键的一部分，
+   * 界面上看到的是译文，所以把**语言目录**排除出这条渲染文案扫描（判据本身不变，
+   * `src/dialogs/*` 等真实渲染文案照旧全扫）。
    */
   const mdScanned: string[] = []
+  // adj1333：语言目录 = `src/i18n/<语言>`（en 现在有，以后加别的语言同样排除）；只用于**目录**，文件照常扫
+  const isI18nLangDir = (dir: string): boolean => /^src\/i18n\/[^/]+$/.test(dir)
   const walkTs = (dir: string): string[] => {
     const out: string[] = []
     for (const e of readdirSync(dir, { withFileTypes: true })) {
       const p = `${dir}/${e.name}`
       if (e.isDirectory()) {
-        if (e.name !== 'gen') out.push(...walkTs(p))
+        // adj1333：语言目录是译文/键数据，不是渲染文案 ⇒ 不往里扫
+        if (e.name !== 'gen' && !isI18nLangDir(p)) out.push(...walkTs(p))
       } else if (/\.tsx?$/.test(e.name)) out.push(p)
     }
     return out
@@ -18431,7 +18508,7 @@ function runAdj605Tests() {
  */
 function runAdj604Tests() {
   console.log('[132] dock 设置面板内容不可见：JSX 裸块注释 + 面板受限高度链 (adj604)')
-  const cfgSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const cfgSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   const cssSrc = String(readFileSync('src/index.css', 'utf8'))
   const lintCfg = String(readFileSync('.oxlintrc.json', 'utf8'))
   check(
@@ -18466,9 +18543,10 @@ async function runAdj541DockToggleTests() {
   const editorSrc = String(readFileSync('src/editor/EditorPane.tsx', 'utf8'))
   const dockSrc = readDockSrc()
   const cssSrc = String(readFileSync('src/index.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
-  const copySrc2 = String(readFileSync('src/brand/copy.ts', 'utf8'))
+  const copySrc2 = readCopySrc()
   const iconSrc = String(readFileSync('src/ui/toolIcons.ts', 'utf8'))
-  const wsPanelSrc = String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8'))
+  // adj1333：文案包 t() 后的新形态——`joinPath(want) || tt('根目录')` 拆掉 t() 后仍是 `|| '根目录'`
+  const wsPanelSrc = plainCopy(String(readFileSync('src/ui/dock/WorkspacePanel.tsx', 'utf8')))
   // adj544：绑定/持久化断言要读这几份源码（copy 文案用上面的 copySrc2）
   const wsSrc = String(readFileSync('src/store/workspace.ts', 'utf8'))
   const fhSrc = String(readFileSync('src/store/fileHandleDb.ts', 'utf8'))
@@ -18497,7 +18575,7 @@ async function runAdj541DockToggleTests() {
       !/expandWithProblems/.test(editorSrc) &&
       // 顶栏/菜单那几条**点名**的入口：试听已改为小工具条开关（adj1320），其余仍直开（导出/设置/关于）
       (() => {
-        const top = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+        const top = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
         return (
           /onPick: toggleTryoutBar/.test(top) &&
           /onPick: \(\) => toggleDock\('settings'\)/.test(top) &&
@@ -18945,7 +19023,7 @@ console.log('[110] dock settings fields align by longest label (adj482)')
   const css = String(readFileSync('src/index.css', 'utf8'))
   // 去掉注释再断言（规则之间常夹着"为什么"的中文注释，直接正则匹配会被注释长度绊住）
   const cssFlat = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  const dlg = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const dlg = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
   check('adj482 字段网格按变量排（标签列 + 等宽格 + 跨格）',
     /\.tool-dock \.pcfg-fields \{[\s\S]{0,160}grid-template-columns: repeat\(auto-fill, minmax\(var\(--pcfg-field-w/.test(css) &&
       /\.pcfg-fields \.pcfg-row \{[\s\S]{0,220}grid-template-columns: var\(--pcfg-label-w/.test(css) &&
@@ -19007,7 +19085,7 @@ console.log('[112] dock tab icons & theme-mode buttons (adj486/adj484)')
   const dockSrc = readDockSrc()
   const css2 = String(readFileSync('src/index.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   // adj556：本块也用到文案键（tabsLeftTitle / tabsRightTitle），局部读一次
-  const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+  const copySrc = readCopySrc()
   // adj564：图标清单（toolIcons.ts）与输入条源码（ScriptToolbar.tsx）——本块局部读
   const iconsSrc = String(readFileSync('src/ui/toolIcons.ts', 'utf8'))
   const toolSrc = String(readFileSync('src/editor/ScriptToolbar.tsx', 'utf8'))
@@ -19189,7 +19267,7 @@ console.log('[112] dock tab icons & theme-mode buttons (adj486/adj484)')
       btn.replace(/\s+/g, ' ').slice(0, 120))
   }
   check('adj484 浅深模式按钮图标用 14（对话框口径，与 12px 文本同高）',
-    /<ToolIcon name=\{m\.icon\} size=\{14\} \/>/.test(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))),
+    /<ToolIcon name=\{m\.icon\} size=\{14\} \/>/.test(plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))),
     '')
 }
 
@@ -19377,7 +19455,7 @@ console.log('[116] settings 6 rows, About in dock, divider touch hit-area (adj49
   const css = String(readFileSync('src/index.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '')
   const aboutSrc = String(readFileSync('src/dialogs/AboutDialog.tsx', 'utf8'))
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const storeSrc = String(readFileSync('src/store/uiStore.ts', 'utf8'))
 
   // adj492：设置面板默认高度 = 内容 6 行（adj521：`settingsDefaultH` 多了一个 `chromeH` 参数
@@ -21730,7 +21808,7 @@ async function runAdj1011Tests() {
   // ---------- ② 接线：三处取音源都改成"当前库" ----------
   const dlgSrc = String(readFileSync(join(root, 'src', 'dialogs', 'PlaybackDialog.tsx'), 'utf8'))
   const expSrc = String(readFileSync(join(root, 'src', 'ui', 'dock', 'ExportPanel.tsx'), 'utf8'))
-  const panelSrc = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+  const panelSrc = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
   const backendSrc = String(readFileSync(join(root, 'src', 'playback', 'spessaSynthBackend.ts'), 'utf8'))
   /**
    * 只看**代码行**：注释里出现 `getHqLibrary()` 是在说明"以前怎么错的"，不该判红。
@@ -21797,7 +21875,7 @@ async function runAdj1011Tests() {
   }
 
   // ---------- ④ 提示文案里的库名必须是当前库 ----------
-  const copySrc = String(readFileSync(join(root, 'src', 'brand', 'copy.ts'), 'utf8'))
+  const copySrc = readCopySrc()
   check('adj1011 `builtinBankHint` 改成按文件名生成（不再钉死 generaluser_gs.sf2）',
     /builtinBankHint:\s*\(fileName: string\)/.test(copySrc) && !/builtinBankHint:\s*'[^']*generaluser_gs\.sf2/.test(copySrc))
 }
@@ -21875,7 +21953,7 @@ async function runAdj1012Tests() {
     extraView.source === '' && extraView.autoDownload === false && extraView.id === extraRec.id)
 
   // ---------- ③ 源码闸门：界面确实改成了多库 ----------
-  const panelSrc = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+  const panelSrc = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
   const pickerSrc = String(readFileSync(join(root, 'src', 'dialogs', 'VoicePickerDialog.tsx'), 'utf8'))
   const storeSrc = String(readFileSync(join(root, 'src', 'store', 'uiStore.ts'), 'utf8'))
   check('adj1012 面板：用 `buildBankRows` 出列表、有「添加音色库…」、能切库',
@@ -22124,7 +22202,7 @@ async function runAdj1016Tests() {
     JSON.stringify({ gu: gu?.autoDownload, fluid: fluid?.autoDownload }))
 
   // 源码闸门：页面确实按四层排，且接上了"发现"
-  const panel = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+  const panel = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
   check('adj1016 页面接上"发现"：打开时扫描、按钮可重扫、能显示三个位置各扫到几个',
     /scanAndRegister\(\)/.test(panel) && /重新扫描/.test(panel) &&
       /counts\.install/.test(panel) && /counts\.appdata/.test(panel) && /counts\.cache/.test(panel))
@@ -22251,8 +22329,8 @@ async function runAdj1019Tests() {
     `${instrumentToProgram('长笛')}/${instrumentToProgram('小提琴')}`)
 
   const picker = String(readFileSync(join(root, 'src', 'dialogs', 'VoicePickerDialog.tsx'), 'utf8'))
-  const panel = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
-  const copy = String(readFileSync(join(root, 'src', 'brand', 'copy.ts'), 'utf8'))
+  const panel = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
+  const copy = readCopySrc()
   check('adj1019 选择器把对应关系摊开给用户看，且用 `ethnicLabel`（带「（拟）」）',
     /ETHNIC_ALIASES/.test(picker) && /ethnicLabel\(a\)/.test(picker) && /ethnicTitle/.test(copy))
   check('adj1019 音色库面板的「使用」说明也写明是「拟声、不是真实采样」',
@@ -22301,7 +22379,7 @@ async function runAdj1028Tests() {
 
   const storeSrc = String(readFileSync(join(root, 'src', 'store', 'uiStore.ts'), 'utf8'))
   const pickerSrc = String(readFileSync(join(root, 'src', 'dialogs', 'VoicePickerDialog.tsx'), 'utf8'))
-  const panelSrc = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+  const panelSrc = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
   check('adj1028 store：键 `ijipu.ethnicVoices`、`setEthnicVoicesEnabled` 落盘并**同步引擎**',
     /'ijipu\.ethnicVoices'/.test(storeSrc) && /setEthnicVoicesEnabled: \(names\)/.test(storeSrc) &&
       /setEnabledEthnicVoices\(next\)/.test(storeSrc) && /saveEthnicVoices\(next\)/.test(storeSrc))
@@ -22339,7 +22417,7 @@ async function runAdj1021Tests() {
   console.log('[209] desktop soundfont download via system curl (adj1021)')
   const rs = String(readFileSync(join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8'))
   const ts = String(readFileSync(join(root, 'src', 'playback', 'bankDiscovery.ts'), 'utf8'))
-  const panel = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+  const panel = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
 
   check('adj1021 Rust 命令 `sf_soundfont_download` 存在并已注册',
     /fn sf_soundfont_download\(/.test(rs) && /\n\s*sf_soundfont_download,/.test(rs))
@@ -22379,8 +22457,8 @@ function runAdj1017Tests() {
    * 扫描登记过但没解析的库会静默回退成 GM 128 个中文名，看起来和别的库一模一样。
    */
   const picker = String(readFileSync(join(root, 'src', 'dialogs', 'VoicePickerDialog.tsx'), 'utf8'))
-  const copy = String(readFileSync(join(root, 'src', 'brand', 'copy.ts'), 'utf8'))
-  const panel = String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8'))
+  const copy = readCopySrc()
+  const panel = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
   check('adj1017 选择器按 `presetsKnown === true` 判"本库音色"，不再只看 `record` 存在',
     /const presetsKnown = !!record && record\.presetsKnown === true/.test(picker) &&
       // 负对照：旧写法（只判 record 就拿来当本库音色）必须已消失
@@ -23062,7 +23140,7 @@ function runAdj1324Tests() {
   }
 
   // 接线：顶栏按钮 + 文件菜单 + 对话框挂载（源码级；真交互另在 verify:app-ui）
-  const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
   const reflowDialogSrc = String(readFileSync('src/dialogs/ReflowDialog.tsx', 'utf8'))
   check('adj1324 顶栏/文件菜单都有重排入口，且 App 挂载 ReflowDialog',
@@ -23273,13 +23351,13 @@ function runAdj979Tests() {
   {
     const authSrc = String(readFileSync('src/store/assetDirAuth.ts', 'utf8'))
     const storeSrc = String(readFileSync('src/store/docStore.ts', 'utf8'))
-    const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+    const copySrc = readCopySrc()
     check(
       'adj979 接线：桌面壳"原生打开"那条路（`openExternalFiles`，有真实路径、没有 `AssetFileRef`）会调 `askSensitiveDirOnNativeOpen`；设置页签按钮也把路径传下去',
       /export function askSensitiveDirOnNativeOpen\(/.test(authSrc) &&
         /askSensitiveDirOnNativeOpen\(localAssetRefs\(resolveConfig\(primary\.code\)\)\.length > 0, name, primary\.path\)/.test(storeSrc) &&
         /requestAssetDirNow\(localAssetRefs\(draft\)\.length > 0, await refOfHandle\(assetFile\), assetNativePath\)/.test(
-          String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')),
+          plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))),
         ),
       '',
     )
@@ -25055,8 +25133,8 @@ function runAdj626Tests() {
     /key: 'pdfImg',[\s\S]{0,320}exportPdf\(getPages\(\), baseName, imgScale, bgOf\('pdf'\)\)/.test(panelSrc),
     '')
   check('adj626 文案讲清两条 PDF 路径（打印=矢量/不开新窗口；图片=位图按清晰度）',
-    /pdfPrintHint:[\s\S]{0,400}另存为 PDF/.test(String(readFileSync('src/brand/copy.ts', 'utf8'))) &&
-      /pdfPrintHint:[\s\S]{0,400}无弹窗拦截/.test(String(readFileSync('src/brand/copy.ts', 'utf8'))),
+    /pdfPrintHint:[\s\S]{0,400}另存为 PDF/.test(readCopySrc()) &&
+      /pdfPrintHint:[\s\S]{0,400}无弹窗拦截/.test(readCopySrc()),
     '')
   check('adj626 面板把提示渲染出来（否则用户不知道要在打印对话框里选「另存为 PDF」）',
     /\{exportCopy\.pdfPrintHint\}/.test(panelSrc), '')
@@ -26993,7 +27071,7 @@ console.log('[121] find & replace (adj641)')
     /findCopy\.findLabel/.test(findSrc641) && /findCopy\.replaceLabel/.test(findSrc641) &&
       /find-stats/.test(findSrc641) && /findCopy\.prev/.test(findSrc641) && /findCopy\.next/.test(findSrc641) &&
       /findCopy\.replaceOne\b/.test(findSrc641) && /findCopy\.replaceAll\b/.test(findSrc641) &&
-      /区分大小写/.test(String(readFileSync('src/brand/copy.ts', 'utf8'))),
+      /区分大小写/.test(readCopySrc()),
     '')
   check('adj641 面板把结果写回 store（setSelection + jumpCursor + setCode），不自己另存一份"当前项"',
     /setSelection\(m\.start, m\.end\)/.test(findSrc641) &&
@@ -28602,7 +28680,7 @@ function runAdj966Tests() {
   }
   check(
     'adj966g **负向**：「打开…」里不按"设过工作区"走面板（`(await getWorkspace())` 那一支不在 TopBar）',
-    !String(readFileSync('src/ui/TopBar.tsx', 'utf8')).includes('(await getWorkspace())'),
+    !plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8'))).includes('(await getWorkspace())'),
     '',
   )
 
@@ -28861,7 +28939,7 @@ function runAdj1294Tests() {
     const bridgeSrc = String(readFileSync('src/store/playbackBridge.ts', 'utf8'))
     const pdSrc = String(readFileSync('src/dialogs/PlaybackDialog.tsx', 'utf8'))
     const miniSrc = String(readFileSync('src/ui/PlaybackMiniBar.tsx', 'utf8'))
-    const topbarSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+    const topbarSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
     const cssCss = String(readFileSync('src/index.css', 'utf8'))
     check(
       'adj1301 播放控制桥：状态 + 两个动作（toggle/stop）都有 get/subscribe，`PlaybackDialog` 挂载登记、卸载清空',
@@ -28896,7 +28974,9 @@ function runAdj1294Tests() {
     )
     check(
       'adj1301 小工具条**锚在顶栏「试听」按钮正下方**：真实按钮带 `data-tool-key`，量不到（被折叠）时退化贴顶栏右下角',
-      topbarSrc.includes('data-tool-key={t.key}') &&
+      // adj1333：文案包 t() 后的新形态——renderBtn 的形参从 `t` 改名 `def`（`t` 现指翻译函数），
+      // 锚点仍然是"真实按钮的 data-tool-key"，判据不变。
+      topbarSrc.includes('data-tool-key={def.key}') &&
         miniSrc.includes('.topbar-toolbar button[data-tool-key="playback"]') &&
         miniSrc.includes("anchor: 'center'") &&
         miniSrc.includes("anchor: 'right'"),
@@ -28935,7 +29015,7 @@ function runAdj1294Tests() {
   // ================= ④c adj1320：顶栏「试听」按钮 = 小工具条开关键 =================
   {
     const uiSrc = String(readFileSync('src/store/uiStore.ts', 'utf8'))
-    const topbarSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+    const topbarSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
     const previewSrc = String(readFileSync('src/preview/PreviewPane.tsx', 'utf8'))
     const appSrcNow = String(readFileSync('src/App.tsx', 'utf8'))
     check(
@@ -29110,7 +29190,7 @@ function runAdj1294Tests() {
         够宽: foldKeys({ ...foldBase, rightDockW: 30, totalW: 305 }).length,
       }),
     )
-    const topSrc = String(readFileSync('src/ui/TopBar.tsx', 'utf8'))
+    const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
     const topCode = topSrc.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
     check(
       'adj1295 顶栏那个按钮**常驻**：不在折叠链里（不进 `TOOL_PRIORITY`/`OVERFLOW_ORDER`），且有隐形测量副本',
@@ -29134,7 +29214,7 @@ function runAdj1294Tests() {
 
   // ================= ⑦ 设置里的「操作方式」 =================
   {
-    const pcd = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+    const pcd = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
     const pcdCode = pcd.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
     check(
       'adj1294 「版面」页签里有**操作方式**下拉（三项 = 底栏 / 右侧栏 / 右侧浮动栏）',
@@ -29229,7 +29309,7 @@ function runAdj1294Tests() {
           !rdSrc.includes('dockRightCopy.modeShort'),
         JSON.stringify({ 图标按钮数: (rdSrc.match(/<ToolIcon name=\{BAR_ICONS\./g) ?? []).length }),
       )
-      const copySrc = String(readFileSync('src/brand/copy.ts', 'utf8'))
+      const copySrc = readCopySrc()
       check(
         'adj1298 那两个单字映射（`tabsPosShort` / `modeShort`）从 copy.ts 删除（状态改由图标 + title 承载）',
         !copySrc.includes('tabsPosShort') && !copySrc.includes('modeShort'),
@@ -29350,12 +29430,14 @@ function runAdj1294Tests() {
     // ⑯ 阶段 E 追加（adj1300，用户 2026-11-16 要求）：两个最长设置标签改短。
     //    右栏 320 档标签列 96px：原来 9 字（118px）/ 10 字（130px）的两个标签改成 8 字（106px）。
     {
-      const pcd1300 = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
-      const copy1300 = String(readFileSync('src/brand/copy.ts', 'utf8'))
+      const pcd1300 = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
+      const copy1300 = readCopySrc()
       check(
         'adj1300 两个最长设置标签改短：`两端对齐最少小节`（原 9 字）/ `替谱下至词行间距`（原 10 字），旧文案不在渲染处',
-        pcd1300.includes('label="两端对齐最少小节"') &&
-          !pcd1300.includes('label="两端对齐最小小节数"') &&
+        // adj1333：文案包 t() 后的新形态——`label="…"` 变成 `label={tt('…')}`，
+        // plainCopy 拆掉包裹后是 `label='…'`；判据不变：**新标签一字不差**、旧标签不再出现在渲染处。
+        pcd1300.includes("label='两端对齐最少小节'") &&
+          !pcd1300.includes("label='两端对齐最小小节数'") &&
           copy1300.includes("segmentRowGapTpLabel: '替谱下至词行间距'") &&
           !copy1300.includes("segmentRowGapTpLabel: '替谱行与下方歌词间距'"),
         '',
@@ -29404,7 +29486,7 @@ function runAdj1294Tests() {
       JSON.stringify({ 恢复默认: ICON_FILES.reset, 保存: ICON_FILES.save }),
     )
     {
-      const pcdSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+      const pcdSrc = plainCopy(String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8')))
       check(
         'adj1298 谱面页签底部两枚按钮**图标 + 文字都在**（用户要的是"添加图标"，不是换成纯图标）',
         /<ToolIcon name="reset" size=\{14\} \/>\s*恢复默认/.test(pcdSrc) &&
@@ -30216,7 +30298,9 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
   const strip873 = (p: string): string => readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
   const panel873 = strip873('src/ui/dock/ExportPanel.tsx')
   const glue873 = strip873('src/export/exportRange.ts')
-  const copy873 = strip873('src/brand/copy.ts')
+  // adj1333：文案包 t() 后的新形态——文案原文搬到 `copyRaw.ts`（`copy.ts` 只剩 localized() 包装层），
+  // 「文案里必须有这句话」的判据两份都读，中文原文与匹配口径不变。
+  const copy873 = strip873('src/brand/copy.ts') + strip873('src/brand/copyRaw.ts')
   const appGate873 = (panel: string, glue: string, copy: string): boolean =>
     // 几何只走引擎那一份：调 rangeBox 算盒 + applyRangeToSvg 改外框（缺一不可）
     /rangeBox\(\{ range: 'score'/.test(panel) && /applyRangeToSvg\(/.test(panel) &&
@@ -30555,9 +30639,9 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
     toolsSrcFiles.length >= 8 && toolsSrcFiles.every((f) => !codeOnlyOf(f).includes('@ijipu/engine')),
     `${toolsSrcFiles.length} 个文件`)
   check('adj1316 三个页签的文案在 `tools/copy.ts`（合并 / 拆分 / 片段截取）',
-    /merge: '音视频合并'/.test(readSrc('src/tools/copy.ts')) &&
-      /split: '有声视频拆分'/.test(readSrc('src/tools/copy.ts')) &&
-      /clip: '音频片段截取'/.test(readSrc('src/tools/copy.ts')))
+    /merge: '音视频合并'/.test(readToolsCopySrc()) &&
+      /split: '有声视频拆分'/.test(readToolsCopySrc()) &&
+      /clip: '音频片段截取'/.test(readToolsCopySrc()))
   check('adj1316 片段截取链路齐备（波形抽样 / 切片 / 播放器 / 导出编码）',
     // adj1318：抽样函数搬到 `wavePeaks.ts`（从爱出片搬过来的那份），`waveform.ts` 只负责画
     readSrc('src/tools/wavePeaks.ts').includes('export function peaksOf(') &&
@@ -30582,7 +30666,7 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
     clipSrc.includes('dropAtHead(\'start\')') &&
       clipSrc.includes('dropAtHead(\'end\')') &&
       clipSrc.includes("const dropAtHead = (side: 'start' | 'end'): void =>") &&
-      readSrc('src/tools/copy.ts').includes('headStart: \'起点＝播放头\''))
+      readToolsCopySrc().includes('headStart: \'起点＝播放头\''))
   check('adj1317 选区两端可抓：`edgeAt` 命中后按边拖（另一端不动），波形上画抓手',
     /const edgeAt = \(e: PointerEventOf<HTMLCanvasElement>, at: number\)/.test(clipSrc) &&
       clipSrc.includes("dragRef.current = { mode: edge, from: t, to: t, moved: false, prev: sel }") &&
@@ -30591,7 +30675,7 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
   check('adj1317 标记段能单独播放：列表里有「播放」按钮，点了把这一段交给播放器',
     clipSrc.includes('onPlay={playMark}') &&
       clipSrc.includes('player.play(mark.start, mark.end)') &&
-      readSrc('src/tools/copy.ts').includes('playMark: \'播放\''))
+      readToolsCopySrc().includes('playMark: \'播放\''))
   /**
    * adj1318（用户 2026-11-18）：「就不能直接把 cp 里的这一套搬过来吗？…一直重复造轮子耶」
    * ⇒ 播放/试听/定位/标记这一套**从爱出片搬**，不再自己写第二份。这几条钉住"来源"与"搬了哪些"：
@@ -30618,7 +30702,7 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
   check('adj1318 复听口径同爱出片：当前时点前 3 秒到后 5 秒循环',
     clipSrc.includes('const from = Math.max(0, at - 3)') &&
       clipSrc.includes('const to = Math.min(duration, at + 5)') &&
-      readSrc('src/tools/copy.ts').includes('audition: \'复听（前 3 秒 / 后 5 秒）\''))
+      readToolsCopySrc().includes('audition: \'复听（前 3 秒 / 后 5 秒）\''))
   // adj1319（用户 2026-11-19）：放大后有滚动条 / 波形上空格能播放 / 复听留一根临时定位虚线
   check('adj1319 放大后有滚动条：`scrollThumb` 从爱出片搬来，面板画了滑块与轨道', () => {
     const ruler = readSrc('src/tools/waveRuler.ts')
@@ -30638,7 +30722,7 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
       clipSrc.includes("if (e.key !== ' ' && e.key !== 'Spacebar') return") &&
       clipSrc.includes('onTogglePlay') &&
       clipSrc.includes('const togglePlay = (): void =>') &&
-      readSrc('src/tools/copy.ts').includes('spaceHint')
+      readToolsCopySrc().includes('spaceHint')
     )
   })
   check('adj1319 复听在按下那一刻的位置留一根金色虚线，正常播放时收掉', () => {
@@ -30649,7 +30733,7 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
       wave.includes('ctx.setLineDash([3, 3])') &&
       clipSrc.includes('setAnchor(at)') &&
       clipSrc.includes('setAnchor(null)') &&
-      readSrc('src/tools/copy.ts').includes('anchorHint')
+      readToolsCopySrc().includes('anchorHint')
     )
   })
   check('adj948 文档页页脚仍能到命令行手册 / 插件手册',
@@ -33722,7 +33806,7 @@ function runAdj945CliManualTests() {
   // ---- ⑦ 界面接线：设置里的「查看 CLI 手册」按钮 + 关于里的**源码地址** ----
   const dialog = readOrEmpty('src/dialogs/PageConfigDialog.tsx')
   const store = readOrEmpty('src/store/cliPath.ts')
-  const copyTs = readOrEmpty('src/brand/copy.ts')
+  const copyTs = readCopySrc()
   /**
    * 只用于"组件里有没有硬编码文案"这条判据：**先把注释去掉** ——
    * 注释里提一句按钮名不算硬编码（判据要盯的是**会被渲染出来的字面量** ✓）。
@@ -33753,7 +33837,9 @@ function runAdj945CliManualTests() {
   )
   /** ---- ⑨ adj957：命令行手册的**新出口** —— 帮助菜单 + `DocDialog`（与另外两本同路）---- */
   {
-    const topbar = readOrEmpty('src/ui/TopBar.tsx')
+    // adj1333：文案包 t() 后的新形态——菜单项现在是 `label: t('命令行手册(&C)')`，
+    // plainCopy 只拆掉 t() 包裹（中文原文不动），`CLI_MENU` 仍按原完整写法判定。
+    const topbar = plainCopy(readOrEmpty('src/ui/TopBar.tsx'))
     const doc = readOrEmpty('src/dialogs/DocDialog.tsx')
     const app = readOrEmpty('src/App.tsx')
     /** 帮助菜单里那条「命令行手册」的**完整写法**（负对照就是把它改坏） */
@@ -34208,7 +34294,7 @@ async function runAdj946ShimTests() {
     )
 
     // ② 界面文案：口径改成 bin 目录，且旧形态要能被看见（文案只在 copy.ts ✓）
-    const copySrc = readOrEmpty('src/brand/copy.ts')
+    const copySrc = readCopySrc()
     const dialog = readOrEmpty('src/dialogs/PageConfigDialog.tsx')
     const stripTsComments = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '')
     check(
@@ -34307,7 +34393,7 @@ function runAdj947CliPrefixTests() {
   const cliSrc = readOrEmpty('packages/ijipu-cli/src/cli.ts')
   const manual = readOrEmpty('docs/CLI-手册.md')
   const cliDoc = readOrEmpty('docs/CLI.md')
-  const copyTs = readOrEmpty('src/brand/copy.ts')
+  const copyTs = readCopySrc()
   /** 已知子命令集合：**从源码里读**（`const known = new Set([...])`），不写死名单 ✓ */
   const known = (() => {
     const m = cliSrc.match(/const known = new Set\(\[([^\]]*)\]\)/)

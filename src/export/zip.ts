@@ -10,6 +10,7 @@
  *  - 读中央目录 + 本地头；遇到 deflate 条目给出明确错误，不静默失败。
  */
 import { crc32 } from '@ijipu/engine'
+import { t } from '../i18n'
 
 const ENC = new TextEncoder()
 const DEC = new TextDecoder()
@@ -119,7 +120,7 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
       break
     }
   }
-  if (eocd < 0) throw new Error('不是有效的 zip 文件')
+  if (eocd < 0) throw new Error(t('不是有效的 zip 文件'))
 
   const count = dv.getUint16(eocd + 10, true)
   const cdOffset = dv.getUint32(eocd + 16, true)
@@ -127,7 +128,7 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
   let p = cdOffset
 
   for (let n = 0; n < count; n += 1) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('zip 中央目录损坏')
+    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error(t('zip 中央目录损坏'))
     const method = dv.getUint16(p + 10, true)
     const compressed = dv.getUint32(p + 20, true)
     const nameLen = dv.getUint16(p + 28, true)
@@ -140,7 +141,7 @@ export function readZip(bytes: Uint8Array): Map<string, Uint8Array> {
     const localExtraLen = dv.getUint16(localOffset + 28, true)
     const dataStart = localOffset + 30 + localNameLen + localExtraLen
     if (method !== 0) {
-      throw new Error(`zip 条目 ${name} 用了压缩（${method}），请用本应用重新导出`)
+      throw new Error(t('zip 条目 {name} 用了压缩（{method}），请用本应用重新导出', { name, method }))
     }
     out.set(name, bytes.slice(dataStart, dataStart + compressed))
     p += 46 + nameLen + extraLen + commentLen

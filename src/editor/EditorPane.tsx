@@ -23,6 +23,7 @@ import { ToolIcon } from '../ui/ToolIcon'
 import { dockCopy } from '../brand/copy'
 // adj617（用户要求）：浮动栏「展开底栏」按钮的提示后面带快捷键（键名一处定义）
 import { KBD, withKbd } from '../brand/shortcuts'
+import { t as tt } from '../i18n'
 import type { PadGroup, PadKey } from './padLayout'
 
 /** adj165：自动提示浮层状态（null = 不显示）
@@ -225,7 +226,13 @@ export function EditorPane() {
       arr.push({
         col: e.col,
         severity: e.severity,
-        msg: `${e.severity === 'error' ? '错误' : '警告'}[第${e.line}行 第${e.col}列] ${e.message}`,
+        // adj1333：行号悬浮提示是用户可见文案 ⇒ 整句走 t()（`e.message` 是引擎给的原文，原样透传）
+        msg: tt('{severity}[第{line}行 第{col}列] {message}', {
+          severity: e.severity === 'error' ? tt('错误') : tt('警告'),
+          line: e.line,
+          col: e.col,
+          message: e.message,
+        }),
       })
       map.set(e.line, arr)
     }
