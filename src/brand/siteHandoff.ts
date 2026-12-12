@@ -115,7 +115,12 @@ export function installOutboundHandoff(): void {
       const a = target.closest<HTMLAnchorElement>('a[href]')
       if (!a) return
       const tagged = a.dataset.l === 'scoresUrl' || a.dataset.l === 'bpUrl'
-      if (!tagged && !hosts.has(a.host)) return
+      /**
+       * adj1350：**同源**的 `/app/` 也补参数。同源时 storage 本来是通的，但两边的深浅键不同、
+       * 且浏览器可能对站点分区存储；地址上带着 `?lang=&theme=` 最稳，也顺便覆盖"从文档页点进应用"。
+       */
+      const sameApp = a.origin === location.origin && /^\/app\//.test(a.pathname)
+      if (!tagged && !sameApp && !hosts.has(a.host)) return
       a.href = withHandoff(a.href)
     },
     true,

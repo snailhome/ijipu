@@ -21427,6 +21427,7 @@ runAdj927ExternalChangeTests()
       .then(() => runScoreIrTests())
       // 视频/对拍/卡片/连续谱已迁到爱出片；本仓库不再跑相关冒烟
       .then(() => runAdj1335LocaleTests())
+      .then(() => runAdj1350SiteHandoffTests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
         process.exit(failed === 0 ? 0 : 1)
@@ -35513,4 +35514,35 @@ function runAdj1335LocaleTests(): void {
     /'[^']*\\n我们致力于/.test(String(readFileSync('src/i18n/en/app.ts', 'utf8'))))
   check('adj1336 提示条渲染时**再查一次目录**（启动早期弹出的中文提示也会跟着语言变）',
     /t\(notice\.text\)/.test(String(readFileSync('src/ui/Toast.tsx', 'utf8'))))
+}
+
+/**
+ * adj1350（用户 2026-12-12 实报「首页点到应用，颜色主题和语言设置没有跟过来」）：
+ * 站点与**同源**的应用共用 `localStorage`，但深浅**键不同**（站点 `ijipu.site.theme`、应用
+ * `ijipu.themeMode`）⇒ 首页切了深色进应用还是浅色。语言本来同一个键，不需要搬，但断言要钉住
+ * "两边确实是同一个键"，防止以后谁改了站点键。
+ */
+function runAdj1350SiteHandoffTests(): void {
+  console.log('[137] 首页 → 应用：深浅色与语言接力（adj1350）')
+  const bridge = String(readFileSync('src/brand/themeBridge.ts', 'utf8'))
+  check('adj1350 站点深浅只有一个键：`readSiteThemeChoice` 读 `SITE_THEME_KEY`、只认 light/dark',
+    /SITE_THEME_KEY/.test(bridge) && /raw === 'light' \|\| raw === 'dark'/.test(bridge))
+  check('adj1350 回写只在网页端做（桌面/嵌入版没有站点页，别凭空多出站点键）',
+    /isTauriShell\(\) \|\| isHostFrame\(\)/.test(bridge))
+
+  const ui = String(readFileSync('src/store/uiStore.ts', 'utf8'))
+  check('adj1350 应用里切主题会回写给站点键（回首页不弹回旧色）',
+    /writeSiteThemeChoice\(m, get\(\)\.systemLight\)/.test(ui))
+
+  const main = String(readFileSync('src/main.tsx', 'utf8'))
+  check('adj1350 应用启动时采纳站点深浅（没有 `?theme=` 时读站点键，再 `setThemeMode`）',
+    /readSiteThemeChoice\(\)[\s\S]{0,240}?setThemeMode\(siteTheme\)/.test(main))
+  check('adj1350 别的标签页切了语言，本页跟着换（`storage` 事件 → `setLocale`）',
+    /e\.key !== 'ijipu\.locale'[\s\S]{0,200}?setLocale\(normalizeLocale\(e\.newValue\)\)/.test(main))
+
+  // 语言是**同一个键**才谈得上"跟过来"：站点与 i18n 必须写着同一个字符串
+  const siteLocale = String(readFileSync('src/brand/siteLocale.ts', 'utf8'))
+  const i18n = String(readFileSync('src/i18n/index.ts', 'utf8'))
+  check('adj1350 站点与应用的界面语言键**逐字相同**（`ijipu.locale`）',
+    /SITE_LOCALE_KEY = 'ijipu\.locale'/.test(siteLocale) && /LOCALE_KEY = 'ijipu\.locale'/.test(i18n))
 }

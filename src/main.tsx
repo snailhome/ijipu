@@ -179,14 +179,35 @@ void (async () => {
   // 从乐谱库带进来的深浅色也落到**应用自己**的主题上（站点键与应用主题键是两套）
   {
     const handoff = applyIncomingHandoff()
+    const { useUiStore } = await import('./store/uiStore')
     if (handoff.mode) {
-      const { useUiStore } = await import('./store/uiStore')
       useUiStore.getState().setThemeMode(handoff.mode === 'light' ? 'light' : 'dark')
+    } else if (!isTauriShell() && !isHostFrame()) {
+      /**
+       * adj1350（用户实报「首页点到应用，颜色主题和语言设置没有跟过来」）：
+       * 同源时 storage 是通的，但**键不同**——站点写 `ijipu.site.theme`，应用读 `ijipu.themeMode`。
+       * 站点是入口，进应用就采纳它；应用每次切主题也会回写站点键，两边保持一致。
+       * 语言本来就用同一个 `ijipu.locale`（见 `i18n` 的 `LOCALE_KEY`），无需在这里搬。
+       */
+      const { readSiteThemeChoice } = await import('./brand/themeBridge')
+      const siteTheme = readSiteThemeChoice()
+      if (siteTheme) useUiStore.getState().setThemeMode(siteTheme)
     }
   }
   {
     const { initLocale } = await import('./i18n')
     await initLocale()
+    /**
+     * adj1350：别的标签页（官网/乐谱库）切了语言，本页开着也跟着换。
+     * `storage` 事件只在**别的**窗口改动时触发，所以不会和本页自己的 `setLocale` 互相回声。
+     */
+    window.addEventListener('storage', (e) => {
+      if (e.key !== 'ijipu.locale' || !e.newValue) return
+      void (async () => {
+        const { normalizeLocale, setLocale } = await import('./i18n')
+        await setLocale(normalizeLocale(e.newValue))
+      })()
+    })
   }
   const { default: App } = await import('./App.tsx')
   createRoot(document.getElementById('root')!).render(

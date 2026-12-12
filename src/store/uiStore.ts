@@ -10,6 +10,8 @@ import { setEnabledEthnicVoices } from '@ijipu/engine/playback/ethnicVoices'
 import { DEFAULT_THEME, DEFAULT_THEME_MODE, type ThemeMode } from '../brand/themes'
 // adj954：运行环境/设备判据统一走品牌层唯一出处（原先本文件自己写了一份 matchMedia）
 import { getRuntimeEnv, isCoarsePointerDevice } from '../brand/env'
+// adj1350：切主题时回写首页的站点键（站点与应用原来各存一套深浅）
+import { writeSiteThemeChoice } from '../brand/themeBridge'
 // adj966g：底栏默认页按**本端能力档**决定（要权限的那一档展开在工作区，PC/插件收起）
 import { defaultDockMode, defaultDockWidth, hostProfile, shouldOpenWorkspaceDock } from './fileHost'
 // adj1294：底栏 / 右侧栏「壳」的类型与按端默认判据（纯函数，smoke 有闸门）
@@ -1014,6 +1016,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
       /* 忽略 */
     }
     set({ themeMode: m })
+    // adj1350：回写给首页的站点键，回官网不会弹回旧深浅（桌面/插件端内部会自己跳过）
+    writeSiteThemeChoice(m, get().systemLight)
   },
   setSystemLight: (b) => set({ systemLight: b }),
   setSplitPct: (pct) => {
