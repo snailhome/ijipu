@@ -1,3 +1,65 @@
+## [0.87.0] — 未发版（**官网/文档/命令行/工具页双语 + 主题语言同步**；`adj1337`~`adj1341`。**本版为 MINOR**）
+
+> 本轮只改"网站 + 命令行 + 文档 + 工具页"，桌面应用与插件界面无逻辑变化；
+> 用户口径：**先不提交、不发布**，确认后再走提交/发版流程。
+> **版本判定**：新增"工具页双语、主题/语言跨页同步、README 双语、提交说明双语约定" ⇒ **MINOR**。
+
+### 新增
+
+- **官网全站中英切换**（`adj1337`）：顶栏与文档页右上角新增语言按钮（按钮字写"点它之后切到哪种语言"），
+  选择存 `site.locale`；首页文案走 `src/i18n/en/landing.ts` 词典、文档页读 `docs/en/*.en.md`。
+  首页与文档页都会先把 i18n 目录语言对齐站点语言（示例谱的「预览 / 源码」「正在渲染…」不再留中文），页签文字随后补刷。
+- **六份文档英文版**（`adj1337`）：`docs/en/` 下 USER-GUIDE / SYNTAX / PLUGIN-GUIDE / CLI-手册 / SOUNDFONTS / 首页词典；
+  代码块与命令逐字保留。新增 `node scripts/i18n-check-docs.mjs` 查"行数 / 围栏数 / 标题数 / 表格行数 / 命令行代码块"对等。
+- **命令行双语**（`adj1337`）：`packages/ijipu-cli/src/cliI18n.ts` 按 `IJIPU_LANG` → 系统 `Intl` → `LANG`/`LC_ALL` 定语言；
+  所有 `io.out`/`io.err`/错误信息/补全脚本都过 `tr(中文, English)`，`--help` 用独立的 `helpEn.ts`（与中文 HELP 逐行对应）。
+- **验证**：新增 `npm run verify:site`（headless Chrome，四页中文 + 六页英文：`<html lang>`、`<title>`、
+  右上角有语言按钮、正文无漏翻、清偏好能回中文）。本轮结果 **261 通过 / 4 失败**，4 条均为既有「jps 块默认停在脚本」断言冲突（中文页同样复现）。
+- **音视频工具页双语**（`adj1338`）：`/tools/` 页签、按钮、说明与全部提示（合并/拆分/截取）都可切英文；
+  语言与官网共用 `site.locale`，按钮位置与官网一致。构建期 `<title>` 在英文时同步改写。
+  **语言按钮文字口径**（用户 2026-12-12 定）：写"点它会切到哪种语言"——中文界面显示 `EN`、英文界面显示「中文」，
+  首页、文档页、工具页三处统一。
+- **首页与工具页的主题、语言互相同步**（`adj1341`，用户要求"在首页/某工具内设置后，其它页面一致"）：
+  主题共用 `ijipu.site.theme`（`data-site-mode` 立即生效），语言共用 `site.locale`；两页都监听 `storage`，
+  主题就地重刷、语言整页重载，跨标签页也一致。**顶栏三件套位置与顺序统一为「语言 → 主题 → 打开应用」**
+  （用户要求），`verify:site` 新增两条量坐标的断言盯着（首页与工具页各一条）。
+- **撤掉首页的「爱扒谱」入口**（`adj1340`，用户要求"功能还不完善，先不挂链接"）：顶栏与入口卡各删一条，
+  冒烟与 `verify:site` 改成**反向断言**（不许再出现 BP 链接）。
+- **仓库首页双语**：`README.md` 与新增 `README.en.md` 互链；插件仓库同样处理。
+- **提交与更新说明双语约定**（`AGENTS.md` 九）：commit 正文追加英文段，CHANGELOG / Release 正文加 `### English` 节。
+
+### 修复
+
+- 首页「爱扒谱」链接没翻译（`adj1338`）：词典补 `'爱扒谱': 'iJipu BP'`。
+- 首页顶栏链接悬浮没有背景色（`adj1338`，用户要求）：`.nav a` 加内边距与圆角，hover 用 `--site-panel-hover`。
+- 文档页静态壳层漏翻（`adj1337`）：页脚五条链接、CLI 页首 `.doc-intro` 整段（含 `<code>`）都进 `docsShell.ts` 的替换表。
+
+### English
+
+- The whole website is now bilingual (zh/en): the landing page, all six documents under `docs/en/`, and the CLI messages/`--help`. The language button sits at the top right; the choice is stored in `site.locale`.
+- `/tools/` (audio & video tools) is bilingual too: tabs, buttons, hints and every status message. It shares the same language key as the website.
+- Theme and language now stay in sync between the landing page and tool pages (shared `ijipu.site.theme` and `site.locale`, with `storage` listeners across tabs). The top bar of every site page follows one order: **language → theme → open app**, and `verify:site` now measures it.
+- The "iJipu BP" link was removed from the landing page at the user's request (feature not ready).
+- Both repositories now ship `README.md` + `README.en.md` with cross links, and a bilingual commit/release-note convention is documented in `AGENTS.md`.
+- Verification: `npm run smoke` all green; `npm run build` OK; `npm run verify:site` 266 passed / 4 failed (all four are pre-existing assertions about the JPS preview default, reproducible on Chinese pages too).
+
+## [0.86.1] — 2026-12-12（**多语言收尾修补**：关于页整段、显示模式短词、提示条、首次启动按系统语言；`adj1334`~`adj1336`。**本版为 PATCH**）
+
+> **版本判定**：修的是 i18n 的漏翻/回落缺陷，无新功能 ⇒ **PATCH**，已升 **0.86.1**；嵌入版同步重出。
+> 验证：`npm run smoke` **ALL SMOKE TESTS PASSED**、`npm run build` ✓；插件 `npm run smoke` **852 / 0** + `npm run build` ✓；
+> `node scripts/i18n-check.mjs` 源码键 **1594**、目录 **1836**、缺英文 **0**。
+
+### 修复
+
+- **关于页整段回落中文**（`adj1335`）：`aboutCopy.body` 是两段 `.join('\n')` 拼成的**整串**，目录里只登记了第一段 ⇒ 整段查不到、回落中文。现在目录里的键与原串**逐字一致（含换行）**，并加冒烟断言守住"目录里必须有带 `\n` 的那条键"。
+- **显示模式短词漏翻**（`adj1336`）：工具条的「整页 / 满宽 / 谱面」是**动态键**（`MODE_LABEL[mode]`），提取脚本抓不到；应用与插件目录都显式补了三条，插件冒烟加了断言。
+- **提示条（右上角 Toast）**（`adj1336`）：启动早期（英文目录尚未装载）弹出的提示会把中文原句存进 store。`ui/Toast.tsx` 改成**渲染时再查一次目录**（`t(notice.text)`；已是英文/带变量的句子原样返回），这样提示也会跟着语言变。
+- **首次启动的语言缺省按系统语言**（`adj1335`，用户要求）：没存过 `ijipu.locale` 时，中文系统 ⇒ 中文，其它系统 ⇒ 英文；用户显式选过的值优先。`initLocale` 不再"无值即中文"。
+
+### 说明
+
+- 插件侧同批：设置页诊断（最近运行记录 / 完整诊断报告）也已英文化（0.53.1）。
+
 ## [0.86.0] — 2026-12-12（**多语言（i18n）基础 + 英文界面**：键=中文原文的 gettext 式目录、全局设置加「语言」、插件与嵌入版共用 `ijipu.locale`；`adj1333`。**本版为 MINOR**）
 
 > **版本判定**：新增用户可见功能（界面语言切换）⇒ **MINOR**，已升 **0.86.0**；嵌入版同步重出。
