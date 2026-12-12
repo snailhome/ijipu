@@ -12927,6 +12927,21 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：跨源页面之间任何"用户偏好"都必须走 URL 或显式握手，不能假设 `localStorage` 能读到；
   新增跨站链接一律用 `withHandoff()` 包一层，别手写 href。
 
+## E-2026-627 插件 Release 的 tag 带了 `v`，社区目录说"没有对应版本"（用户 2026-12-12 贴回审核提示）
+
+- **现象**：`community.obsidian.md` 报 `No release matches your manifest version`，提示
+  "release 名不要带 `v`，应是 `1.0.0` 而不是 `v1.0.0`"。
+- **根因**：0.53.4 / 0.53.5 我用 `git tag v0.53.5` + `gh release create v0.53.5` 发布；
+  目录是**按 `manifest.json` 的版本号找同名 tag/Release**，`v0.53.5 ≠ 0.53.5`。
+  之前的版本（0.53.3 及更早）都是裸版本号，所以一直没暴露——**是我这两版手工命令写错了**。
+- **解决**：这两版都补建裸版本号的 tag + Release（0.53.4 从原 `v0.53.4` 的附件原样搬过来，
+  0.53.5 用现成 `main.js`），删除 `v0.53.4` / `v0.53.5` 两个 tag 与 Release，并把 0.53.5 设回 Latest。
+  新增 `obsidian-ijipu/scripts/release.mjs`（`npm run release`）：tag 名强制等于 `manifest.version`、
+  推 tag、建/更新 Release、传三个附件；`docs/SUBMIT-TO-COMMUNITY.md` 补了这条流程。
+- **预防**：**发版命令一律走 `npm run release`，不要手敲 `git tag` / `gh release create`**；
+  tag 与 `manifest.json` 逐字相同（无 `v`、无额外后缀）。应用仓库仍用 `v`（那是 GitHub 惯例，
+  与 Obsidian 无关），两个仓库的规则不同，别混。
+
 ## E-2026-626 构建信息退化成 `dev` / 未知日期（本轮做 adj1345 时撞到，adj1346）
 
 - **现象**：状态栏显示 `v0.87.3 (未知日期 @dev)`；`src/gen/buildInfo.ts` 每次 `gen:info` 都写成
