@@ -1,3 +1,33 @@
+## [0.87.5] — 2026-12-13（**右栏三个按钮改成「图标显示下一档」**；`adj1351`。**本版为 PATCH**）
+
+> 用户报回：「右栏顶栏三个按钮（宽度档 / 页签位置 / 插入⇄浮动）图标显示的是当前状态，跟首页语言按钮相反，
+> 要求对调图标并调整提示文本」；补一句「提示信息里不要加『点击：』」。
+
+### 修复
+
+- **右栏三个按钮的图标与提示都改成"点下去会变成什么"**（`adj1351`）：宽栏时画"窄栏"的图标、
+  页签在底部时画"移到右侧"、浮动时画"插入"。与首页语言按钮（显示另一门语言）的口径统一；
+  原来画"当前状态"，宽栏时看起来像"点了还是宽栏"。
+- 提示文本从「宽度（当前宽栏，480px）」改成「**宽度变窄栏**（当前宽栏，480px）」「页签移到右侧（当前在底部）」
+  「切换为插入（当前浮动）」——**先说结果、再说当前**，且**不带"点击："前缀**（用户要求）。
+- 宽度档名从单字「宽/窄」改成「宽栏/窄栏」：单字在英文目录里撞上通用的 `宽 → Width`，
+  实测提示读成 "Width becomes Width"，改成 `Wide` / `Narrow` 后正常。
+- 冒烟新增 2 条断言（图标取下一档、文案先说结果且不含"点击："），带负向判据；
+  `verify:app-ui` 181 项全过，中英文两种界面都实机核对了三条提示。
+
+### English
+
+- **The three buttons at the top of the right dock now show the next state** (`adj1351`): the icon
+  says what clicking will do (wide → narrow icon, bottom tabs → right tabs, floating → insert),
+  matching the language toggle on the website. Previously they showed the current state, which read
+  like "clicking does nothing".
+- Tooltips now read "Width becomes Narrow (now Wide, 480px)" — result first, current state in
+  parentheses, **without a "Click:" prefix**.
+- Dock width labels changed from single characters (宽/窄) to 宽栏/窄栏 so English shows
+  `Wide`/`Narrow`; the single 宽 mapped to `Width` and produced "Width becomes Width".
+- Two smoke assertions added (next-state icons; no "点击：" prefix); `verify:app-ui` passes all 181
+  checks, and both Chinese and English tooltips were verified in a real browser.
+
 ## [0.87.4] — 2026-12-12（**谱面页进应用也带上主题与语言**；`adj1350`。**本版为 PATCH**）
 
 > 用户报回：「谱面进应用也要考虑到这点 —— 即打开乐谱的时候」，指乐谱库谱面页的「在应用里编辑」。

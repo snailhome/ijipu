@@ -549,6 +549,8 @@ const app: Catalog = {
   '快捷键速查': 'Keyboard shortcut cheat sheet',
   '快捷键速查(&K)': 'Keyboard shortcut cheat sheet(&K)',
   '宽': 'Width',
+  '宽栏': 'Wide',
+  '窄栏': 'Narrow',
   '宽度(%)': 'Width (%)',
   '宽度不足时压缩文字宽度': 'Compress text width when space is insufficient',
   '来源': 'Source',

@@ -44,8 +44,8 @@ const toasts: Catalog = {
   "匹配 {v0} 个": "{v0} matches",
   "匹配项很多，先显示前 {v0} 个（输入更具体的关键词可缩小范围）": "Many matches; showing the first {v0} (type a more specific keyword to narrow it down)",
   "原文件 {v0} 已不在工作区里（可能被移动或删除）——请用「操作 → 另存」确认保存位置": "The original file {v0} is no longer in the workspace (it may have been moved or deleted) — use \"Actions → Save as\" to confirm where to save it",
-  "右栏宽度：{v0}（{v1}px，点击 → {v2}）": "Right panel width: {v0} ({v1}px, click → {v2})",
-  "右栏模式：{v0}（点击 → {v1}）": "Right panel mode: {v0} (click → {v1})",
+  "宽度变{next}（当前{cur}，{px}px）": "Width becomes {next} (now {cur}, {px}px)",
+  "切换为{next}（当前{cur}）": "Switch to {next} (now {cur})",
   "图片解码失败（可能不是有效图片）：{v0}": "Failed to decode image (it may not be a valid image): {v0}",
   "图片超过 {v0}MB 上限：{v1}": "Image exceeds the {v0}MB limit: {v1}",
   "导入乐谱包失败：{v0}": "Failed to import score package: {v0}",
@@ -142,7 +142,7 @@ const toasts: Catalog = {
   "连续动态谱已导出：{v0}": "Continuous scrolling score exported: {v0}",
   "选「载入外部」会用文件里的新内容替换当前编辑；选「保留本地」则保留你正在编辑的这份，下次保存会写回文件。{v0}两边都改过时，可以点「查看差异」逐块选「用左 / 用右」，或直接接受自动合好的结果。": "\"Load external\" replaces what you are editing with the new content from the file; \"Keep local\" keeps the version you are editing, and the next save writes it back to the file. {v0} When both sides changed, click \"View diff\" to choose \"Use left / Use right\" block by block, or accept the auto-merge result.",
   "重排后约 {v0} 行 / {v1} 小节": "About {v0} lines / {v1} measures after reflow",
-  "页签位置：{v0}（点击 → {v1}）": "Tab position: {v0} (click → {v1})",
+  "页签移到{next}（当前在{cur}）": "Tabs move to {next} (now {cur})",
   "（另有 {v0} 个 .jps 未打开；一次拖放只打开第一个）": "({v0} other .jps files not opened; only the first one is opened per drop)",
 }
 

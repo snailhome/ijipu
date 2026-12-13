@@ -624,15 +624,17 @@ export const dockRightCopy = {
    * 模式 = 既有「左右」（插入：内容被分成两栏）/ 新画的「浮动」（两张面板叠着）。
    * 这里只留**提示文本**要用的名字——图标不带文字，状态就靠 `title` 念出来。
    */
-  widthName: { narrow: '窄', wide: '宽' } as const,
-  /** 宽度档提示：当前档的实际像素 + 点一下到哪一档（像素随视口变，故做成函数） */
-  widthTitle: (cur: string, px: number, next: string): string => t('右栏宽度：{v0}（{v1}px，点击 → {v2}）', { v0: cur, v1: px, v2: next }),
+  /** 宽度档名：用「宽栏/窄栏」而不是单字「宽/窄」——单字在英文里撞上通用的 `宽 → Width`，
+      提示会读出 "Width becomes Width"（adj1351 实测）。 */
+  widthName: { narrow: '窄栏', wide: '宽栏' } as const,
+  /** 宽度档提示：**先说要变成什么**（与图标同口径，adj1351），当前档与实际像素放括号里 */
+  widthTitle: (cur: string, px: number, next: string): string => t('宽度变{next}（当前{cur}，{px}px）', { cur, px, next }),
   /** 页签组位置（底部横排 / 右侧竖排） */
   tabsPosName: { bottom: '底部', right: '右侧' } as const,
-  tabsPosTitle: (cur: string, next: string): string => t('页签位置：{v0}（点击 → {v1}）', { v0: cur, v1: next }),
+  tabsPosTitle: (cur: string, next: string): string => t('页签移到{next}（当前在{cur}）', { cur, next }),
   /** 模式：插入（挤窄内容）/ 浮动（盖住内容、点栏外关闭） */
   modeName: { insert: '插入', float: '浮动' } as const,
-  modeTitle: (cur: string, next: string): string => t('右栏模式：{v0}（点击 → {v1}）', { v0: cur, v1: next }),
+  modeTitle: (cur: string, next: string): string => t('切换为{next}（当前{cur}）', { cur, next }),
   /** 竖排页签条的溢出箭头（上/下）与横排（左/右）——横排复用 `dockCopy` 那两条 */
   tabsUpTitle: '向上翻看页签',
   tabsDownTitle: '向下翻看页签',

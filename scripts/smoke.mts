@@ -29347,6 +29347,28 @@ function runAdj1294Tests() {
         !copySrc.includes('tabsPosShort') && !copySrc.includes('modeShort'),
         '',
       )
+      /**
+       * adj1351（用户 2026-12-13）：三个按钮的图标**显示点按后的下一档**（与首页语言按钮同口径）。
+       * 反例就是刚修的那个：宽栏时画"宽栏"，读起来像"点了还是宽栏"。
+       */
+      check(
+        'adj1351 右栏三个按钮的图标取**下一档**（`BAR_ICONS.width[nextWidth]` / `tabs[nextTabsPos]` / `mode[nextMode]`）',
+        /BAR_ICONS\.width\[nextWidth\]/.test(rdSrc) &&
+          /BAR_ICONS\.tabs\[nextTabsPos\]/.test(rdSrc) &&
+          /BAR_ICONS\.mode\[nextMode\]/.test(rdSrc) &&
+          !/BAR_ICONS\.width\[width\]/.test(rdSrc),
+        '',
+      )
+      check(
+        'adj1351 三条提示文本**先说结果、再说当前**（`宽度变{next}` / `页签移到{next}` / `切换为{next}`；不带"点击："前缀）',
+        copySrc.includes('宽度变{next}（当前{cur}，{px}px）') &&
+          copySrc.includes('页签移到{next}（当前在{cur}）') &&
+          copySrc.includes('切换为{next}（当前{cur}）') &&
+          !copySrc.includes('点击：宽度变') &&
+          !copySrc.includes('点击：页签移到') &&
+          !copySrc.includes('点击：切换为'),
+        '',
+      )
     }
     check(
       'adj1298 CSS：顶部工具条按钮**右对齐**（`justify-content: flex-end`）',

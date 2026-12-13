@@ -411,8 +411,10 @@ export function RightDock() {
       data-dock-open={active ? '1' : '0'}
     >
       {/* 顶部工具条：三个按钮（宽度档 / 页签位置 / 插入⇄浮动）——
-          全部**显示当前状态**，提示里写"点击 → 下一档"（与底栏那个"显示下一步"的档位按钮不同：
-          这里三个都是**二态**，显示当前态更不容易误读）。
+          **图标表示"点一下会变成什么"**（adj1351，用户 2026-12-13 拍板）：
+          原来画的是**当前状态**，用户在宽栏时看到"宽栏"图标，读起来像"点了还是宽栏"，
+          与首页语言按钮（显示另一门语言）的口径相反。现在一律取**下一档**的图标，
+          提示文本也改成"点击 → 下一档（当前…）"。
           adj1298：按钮文字换成图标（映射见文件头的 `BAR_ICONS`），按钮右对齐（`.right-dock-bar` 的
           `justify-content: flex-end`）——左端留空是为了与下面的面板内容区分开，不挤在一起。 */}
       <div className="right-dock-bar" role="toolbar" aria-label={dockRightCopy.wrapLabel}>
@@ -420,31 +422,34 @@ export function RightDock() {
           type="button"
           className="right-dock-btn"
           data-right-dock-width={width}
+          data-right-dock-next-width={nextWidth}
           title={dockRightCopy.widthTitle(dockRightCopy.widthName[width], px, dockRightCopy.widthName[nextWidth])}
           aria-label={dockRightCopy.widthTitle(dockRightCopy.widthName[width], px, dockRightCopy.widthName[nextWidth])}
           onClick={() => setDockWidth(nextWidth)}
         >
-          <ToolIcon name={BAR_ICONS.width[width]} />
+          <ToolIcon name={BAR_ICONS.width[nextWidth]} />
         </button>
         <button
           type="button"
           className="right-dock-btn"
           data-right-dock-tabs={tabsPos}
+          data-right-dock-next-tabs={nextTabsPos}
           title={dockRightCopy.tabsPosTitle(dockRightCopy.tabsPosName[tabsPos], dockRightCopy.tabsPosName[nextTabsPos])}
           aria-label={dockRightCopy.tabsPosTitle(dockRightCopy.tabsPosName[tabsPos], dockRightCopy.tabsPosName[nextTabsPos])}
           onClick={() => setDockTabsPos(nextTabsPos)}
         >
-          <ToolIcon name={BAR_ICONS.tabs[tabsPos]} />
+          <ToolIcon name={BAR_ICONS.tabs[nextTabsPos]} />
         </button>
         <button
           type="button"
           className="right-dock-btn"
           data-right-dock-mode={mode}
+          data-right-dock-next-mode={nextMode}
           title={dockRightCopy.modeTitle(dockRightCopy.modeName[mode], dockRightCopy.modeName[nextMode])}
           aria-label={dockRightCopy.modeTitle(dockRightCopy.modeName[mode], dockRightCopy.modeName[nextMode])}
           onClick={() => setDockFloat(nextMode === 'float')}
         >
-          <ToolIcon name={BAR_ICONS.mode[mode]} />
+          <ToolIcon name={BAR_ICONS.mode[nextMode]} />
         </button>
       </div>
       {/* 内容区 + （竖排时）右侧竖条：`right-dock-main` 是横向 flex，DOM 顺序 = 视觉顺序 */}
