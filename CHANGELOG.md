@@ -1,3 +1,39 @@
+## [0.88.0] — 2026-12-20（**格式化/重排给歌词补空格 + 菜单快捷键 + 桌面版本机字体**；`adj1352`~`adj1354`。**本版为 MINOR**）
+
+> 用户要求三条：「如果加空格更优，那么在格式化时同步进行这个操作，使得整体更为统一」；
+> 菜单加「格式化(&L)」Ctrl+L，「重排脚本(&L)」改「重排脚本(&R)」Ctrl+R（先查快捷键）；
+> 「桌面版，谱面，字体，添加选择本机字体的支持，其它端保持当前的可选字体，
+> 当其它端无桌面选择的本地字体时，使用默认字体替代」。
+
+### 新增
+
+- **格式化与重排按歌词槽位补空格**（`adj1352`）：C 行歌词的解析/格式化/重排共用同一套
+  槽位口径（`parseLyricContent` + `lyricSlotSourceOf`），格式化与重排都会在相邻歌词字之间补空格，
+  让源码和谱面逐字对齐；只改空白、不改歌词文字与播放，示例谱与语法文档同步。
+- **文件菜单新增「格式化(&L)」Ctrl+L，重排脚本改为 Ctrl+R**（`adj1353`）：新增整篇格式化菜单项与
+  快捷键；「重排脚本(&R)」助记键从 L 改 R 并加 Ctrl+R；原来的自动折行 Ctrl+L 让位，改为
+  Ctrl+Shift+L；菜单、提示、快捷键窗口与用户指南同步，并补了快捷键查重断言。
+- **桌面版「谱面 → 字体」可选本机字体**（`adj1354`）：6 个谱面字体下拉新增「本机字体」分组，
+  通过桌面壳的 `list_system_fonts` 读取本机字体；选中后存为「本机字体族 + 默认系统字体栈」，
+  其它端或没装该字体的机器自动回落默认字体，其它端仍只显示原有内置字体选项。全局「字体覆盖」不改。
+
+### English
+
+- **Formatting and reflow now insert spaces between lyric characters** (`adj1352`): C-line lyric
+  parsing, formatting and reflow share the same slot rules (`parseLyricContent` +
+  `lyricSlotSourceOf`). Formatting or reflowing adds spaces between adjacent lyric characters so
+  source and score line up character by character; only whitespace changes, not the lyric text or
+  playback. Sample scores and the syntax guide were updated.
+- **New File menu item and shortcuts** (`adj1353`): a "Format (&L)" item with Ctrl+L and a
+  "Reflow script (&R)" item with Ctrl+R; the old auto-wrap shortcut moves from Ctrl+L to
+  Ctrl+Shift+L. Menus, tooltips, the shortcuts dialog and the user guide were updated, with a
+  shortcut-conflict smoke test.
+- **Desktop score fonts can use local system fonts** (`adj1354`): the six score font dropdowns
+  gained a "local fonts" group loaded through the desktop shell's `list_system_fonts`. A selection
+  is stored as the local family followed by the default system font stack, so other platforms or
+  machines without that font fall back automatically. Other platforms still show only the
+  built-in options, and the global font override is unchanged.
+
 ## [0.87.5] — 2026-12-13（**右栏三个按钮改成「图标显示下一档」**；`adj1351`。**本版为 PATCH**）
 
 > 用户报回：「右栏顶栏三个按钮（宽度档 / 页签位置 / 插入⇄浮动）图标显示的是当前状态，跟首页语言按钮相反，

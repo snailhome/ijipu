@@ -56,7 +56,7 @@ Open a new terminal and run, in order:
 
 ```text
 > ijipu cli --version
-iJipu 0.87.5
+iJipu 0.88.0
 ```
 
 ```text
@@ -219,7 +219,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i 错谱.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.87.5",
+  "generator": "ijipu 0.88.0",
   "input": "错谱.jps",
   "ok": false,
   …
@@ -233,7 +233,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i samples -r --json
 {
   "schema": 1,
-  "generator": "ijipu 0.87.5",
+  "generator": "ijipu 0.88.0",
   "files": [
 ```
 
@@ -334,7 +334,7 @@ Two rules:
 > ijipu cli info -i samples\ershenbu.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.87.5",
+  "generator": "ijipu 0.88.0",
   …
   "groups": 3,
 ```
@@ -702,7 +702,7 @@ Add `--json` for scripts to read:
 > ijipu cli doctor --json
 {
   "schema": 1,
-  "generator": "ijipu 0.87.5",
+  "generator": "ijipu 0.88.0",
   "capabilities": {
     "svg": true,
     "midi": true,
