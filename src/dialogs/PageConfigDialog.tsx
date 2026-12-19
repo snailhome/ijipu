@@ -32,6 +32,8 @@ import { cliPathCopy as cliPathCopyRaw, overlayCopy as overlayCopyRaw } from '..
 // adj944：桌面版判定（网页版没有读写 PATH 的能力 ⇒ 界面如实禁用并说明）
 // adj954：环境判定统一走 brand/env.ts（原 brand/platform.ts 已合并删除）
 import { isCoarsePointerDevice, isDesktopShell } from '../brand/env'
+// adj1354：桌面版「谱面 → 字体」可选本机字体（写完整字体栈，其它端缺字体时回落默认）
+import { loadDesktopLocalFonts, localFontFamilyOf, localFontStack } from '../store/localFonts'
 // adj944：注册/解除 iJipu CLI（IO 接线在 store/cliPath.ts；**纯逻辑与命令行共用一份** ✓）
 import { applyCliPath, readCliPathStatus } from '../store/cliPath'
 import { PATH_MAX_CHARS, type CliPathStatus } from '../../packages/ijipu-cli/src/envPath'
@@ -245,6 +247,8 @@ export function PageConfigDialog({
   // adj603：默认子页签取本 section 的第一个（全局 → 版面、谱面 → 布局）
   // adj955：走 `visibleTabs`（非桌面端没有「命令行」，不能把它当默认值选出来）
   const [tab, setTab] = useState<TabId>(() => visibleTabs(section)[0]?.id ?? 'global')
+  // adj1354：桌面壳的系统字体表（其它端恒为空 ⇒ 不渲染「本机字体」分组）
+  const [localFonts, setLocalFonts] = useState<string[]>([])
   /**
    * adj728（用户要求）：**"跳到某个页签"的一次性意图**（`uiStore.openSettings(tab)`）。
    *
@@ -263,6 +267,17 @@ export function PageConfigDialog({
     setTab(settingsTabRequest)
     consumeSettingsTab()
   }, [settingsTabRequest, section, consumeSettingsTab])
+
+  useEffect(() => {
+    if (tab !== 'font') return
+    let alive = true
+    void loadDesktopLocalFonts().then((fonts) => {
+      if (alive) setLocalFonts(fonts)
+    })
+    return () => {
+      alive = false
+    }
+  }, [tab])
 
   /**
    * adj944：**注册 iJipu CLI** 的状态与动作。
@@ -1002,19 +1017,19 @@ export function PageConfigDialog({
         return (
           <>
             <Row label={tt('描述头')} mark={isNonDefault('miaoshu_font') || isNonDefault('miaoshu_size')}>
-              <FontSelect value={draft.miaoshu_font} onChange={(v) => updateDraft({ miaoshu_font: v })} />
+              <FontSelect value={draft.miaoshu_font} onChange={(v) => updateDraft({ miaoshu_font: v })} localFonts={localFonts} />
               <NumInput label={tt('字号')} value={draft.miaoshu_size} onChange={(v) => updateDraft({ miaoshu_size: v })} />
             </Row>
             <Row label={tt('标题')} mark={isNonDefault('biaoti_font') || isNonDefault('biaoti_size')}>
-              <FontSelect value={draft.biaoti_font} onChange={(v) => updateDraft({ biaoti_font: v })} />
+              <FontSelect value={draft.biaoti_font} onChange={(v) => updateDraft({ biaoti_font: v })} localFonts={localFonts} />
               <NumInput label={tt('字号')} value={draft.biaoti_size} onChange={(v) => updateDraft({ biaoti_size: v })} />
             </Row>
             <Row label={tt('副标题')} mark={isNonDefault('fubiaoti_font') || isNonDefault('fubiaoti_size')}>
-              <FontSelect value={draft.fubiaoti_font} onChange={(v) => updateDraft({ fubiaoti_font: v })} />
+              <FontSelect value={draft.fubiaoti_font} onChange={(v) => updateDraft({ fubiaoti_font: v })} localFonts={localFonts} />
               <NumInput label={tt('字号')} value={draft.fubiaoti_size} onChange={(v) => updateDraft({ fubiaoti_size: v })} />
             </Row>
             <Row label={tt('音符')} mark={isNonDefault('shuzi_font') || isNonDefault('note_size')}>
-              <FontSelect value={draft.shuzi_font} onChange={(v) => updateDraft({ shuzi_font: v })} />
+              <FontSelect value={draft.shuzi_font} onChange={(v) => updateDraft({ shuzi_font: v })} localFonts={localFonts} />
               <NumInput label={tt('字号')} value={draft.note_size} onChange={(v) => updateDraft({ note_size: v })} />
             </Row>
             {/* adj303：显示乐器名——@乐器名 / @@ 切换后的下一个音符正上方标注乐器名（默认不显示）
@@ -1032,7 +1047,7 @@ export function PageConfigDialog({
               </label>
             </Row>
             <Row label={tt('歌词')} mark={isNonDefault('geci_font') || isNonDefault('geci_size')}>
-              <FontSelect value={draft.geci_font} onChange={(v) => updateDraft({ geci_font: v })} />
+              <FontSelect value={draft.geci_font} onChange={(v) => updateDraft({ geci_font: v })} localFonts={localFonts} />
               <NumInput label={tt('字号')} value={draft.geci_size} onChange={(v) => updateDraft({ geci_size: v })} />
             </Row>
             {/* adj292：歌词宽度不足时压缩字宽（默认不压缩允许重叠，选中才压缩）
@@ -1050,7 +1065,7 @@ export function PageConfigDialog({
             </Row>
             {/* adj154：说明（S 行）字体独立于描述头 */}
             <Row label={tt('说明')} mark={isNonDefault('notes_font') || isNonDefault('notes_size')}>
-              <FontSelect value={draft.notes_font ?? draft.miaoshu_font} onChange={(v) => updateDraft({ notes_font: v })} />
+              <FontSelect value={draft.notes_font ?? draft.miaoshu_font} onChange={(v) => updateDraft({ notes_font: v })} localFonts={localFonts} />
               <NumInput label={tt('字号')} value={draft.notes_size ?? draft.miaoshu_size} onChange={(v) => updateDraft({ notes_size: v })} />
             </Row>
             {tabNonDefaultCount > 0 && (
@@ -1319,8 +1334,12 @@ const SEGMENT_ROW_GAP_MIN = 10
 const SEGMENT_ROW_GAP_MAX = 80
 const clampGap = (v: number): number => Math.max(SEGMENT_ROW_GAP_MIN, Math.min(SEGMENT_ROW_GAP_MAX, Math.round(v)))
 
-function FontSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const opts = value && !FONT_OPTIONS.some((o) => o.value === value) ? [{ label: value, value }, ...FONT_OPTIONS] : FONT_OPTIONS
+function FontSelect({ value, onChange, localFonts = [] }: { value: string; onChange: (v: string) => void; localFonts?: string[] }) {
+  const localFamily = localFontFamilyOf(value)
+  const known = FONT_OPTIONS.some((o) => o.value === value) || (localFamily !== null && localFonts.includes(localFamily))
+  const opts: { label: string; value: string; translate?: boolean }[] = value && !known
+    ? [{ label: localFamily ?? value, value, translate: localFamily === null }, ...FONT_OPTIONS]
+    : FONT_OPTIONS
   return (
     <select
       value={value}
@@ -1329,9 +1348,18 @@ function FontSelect({ value, onChange }: { value: string; onChange: (v: string) 
     >
       {opts.map((o) => (
         <option key={o.value} value={o.value}>
-          {tt(o.label)}
+          {o.translate === false ? o.label : tt(o.label)}
         </option>
       ))}
+      {localFonts.length > 0 && (
+        <optgroup label={tt('本机字体')}>
+          {localFonts.map((family) => (
+            <option key={family} value={localFontStack(family)}>
+              {family}
+            </option>
+          ))}
+        </optgroup>
+      )}
     </select>
   )
 }

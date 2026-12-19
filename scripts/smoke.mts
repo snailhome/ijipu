@@ -36,6 +36,14 @@ import {
 // adj927：提示文案（不再笼统说"外部变更"）
 import { externalChangeCopy, persistPermissionCopy, workspaceCopy } from '../src/brand/copy'
 import { detectSystemLocale } from '../src/i18n/index.ts'
+// adj1354：桌面版「谱面 → 字体」本机字体（拼字体栈 / 认回字体族 / 读系统字体表）
+import {
+  localFontStack,
+  localFontFamilyOf,
+  normalizeLocalFontList,
+  fetchDesktopLocalFonts,
+  loadDesktopLocalFonts,
+} from '../src/store/localFonts'
 // adj876：官网文档页与应用内帮助共用同一个 Markdown 渲染器（纯函数，可在 Node 里直接断言）
 // adj882：` ```jps ` 块的显示参数解析（`m=` / `z=`，口径沿用 Obsidian 插件）
 // adj913：行内解析的**反引号转义**（`inlineMd` 也导出，好直接断言行为）
@@ -21451,6 +21459,7 @@ runAdj927ExternalChangeTests()
       .then(() => runAdj1335LocaleTests())
       .then(() => runAdj1350SiteHandoffTests())
       .then(() => runAdj1353Tests())
+      .then(() => runAdj1354LocalFontTests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
         process.exit(failed === 0 ? 0 : 1)
@@ -35646,4 +35655,51 @@ function runAdj1353Tests(): void {
     /\| `Ctrl\+L` \| 整篇格式化脚本/.test(guide) &&
       /\| `Ctrl\+R` \| 重排脚本/.test(guide) &&
       /\| `Ctrl\+Shift\+L` \| 自动折行开关/.test(guide))
+}
+
+/**
+ * adj1354（用户 2026-12-19）：桌面版「谱面 → 字体」可选本机字体。
+ * 口径：本机字体写**完整字体栈**（族名 + 默认系统栈），别的端缺字体时由 CSS 回落默认；
+ * 本机字体列表只在桌面壳读，其它端保持原预设。用户后来明确「只做谱面 → 字体」。
+ */
+async function runAdj1354LocalFontTests(): Promise<void> {
+  console.log('[139] 谱面字体：桌面版本机字体与缺字体回落（adj1354）')
+  const family = "O'Brien\\Mono"
+  const stack = localFontStack(family)
+  check('adj1354 本机字体写完整字体栈：单引号包族名 + 默认系统栈兜底',
+    stack === `'O\\'Brien\\\\Mono', ${SYS_FONT}`, stack)
+  check('adj1354 从字体栈认回本机字体族名（撇号/反斜杠不丢）',
+    localFontFamilyOf(stack) === family, String(localFontFamilyOf(stack)))
+  check('adj1354 引擎 normalizeFontStack 保留本机字体栈（含通用族，不改写）',
+    normalizeFontStack(stack) === stack, normalizeFontStack(stack))
+  check('adj1354 空名/含逗号的名字不能拼进样式串，回落默认',
+    localFontStack('') === SYS_FONT && localFontStack('A, B') === SYS_FONT, localFontStack('A, B'))
+  check('adj1354 普通字体栈不会被误认成本机字体',
+    localFontFamilyOf(SYS_FONT) === null && localFontFamilyOf("'Foo', sans-serif") === null)
+  check('adj1354 系统字体表过滤非字符串/空/分隔符，去重排序',
+    normalizeLocalFontList(['B', ' A ', 'A', '', 'X,Y', 3, null, 'A\rB']).join('|') === 'A|B',
+    normalizeLocalFontList(['B', ' A ', 'A', '', 'X,Y', 3, null, 'A\rB']).join('|'))
+  let cmd = ''
+  const got = await fetchDesktopLocalFonts(async (c) => {
+    cmd = c
+    return ['B', 'A', 'A']
+  })
+  check('adj1354 读桌面本机字体走 list_system_fonts 命令', cmd === 'list_system_fonts' && got.join(',') === 'A,B')
+  const failed = await fetchDesktopLocalFonts(async () => {
+    throw new Error('denied')
+  })
+  check('adj1354 桌面命令失败按读不到处理（空表，不打断设置）', failed.length === 0)
+  check('adj1354 非桌面壳不读系统字体（本机分组不出现）', (await loadDesktopLocalFonts()).length === 0)
+
+  const dialogSrc = String(readFileSync('src/dialogs/PageConfigDialog.tsx', 'utf8'))
+  const localSrc = String(readFileSync('src/store/localFonts.ts', 'utf8'))
+  check('adj1354 字体页加载本机字体；非桌面 loader 直接空表',
+    /if \(tab !== 'font'\) return[\s\S]{0,180}?loadDesktopLocalFonts\(\)/.test(dialogSrc) &&
+      /if \(!isTauriShell\(\)\) return Promise\.resolve\(\[\]\)/.test(localSrc) &&
+      !/queryLocalFonts/.test(localSrc))
+  const localProps = dialogSrc.match(/localFonts=\{localFonts\}/g) ?? []
+  check('adj1354 只给谱面字体 6 个下拉传本机字体（全局字体覆盖不动）',
+    localProps.length === 6, String(localProps.length))
+  check('adj1354 本机字体在「本机字体」分组，选项值是带默认回落的字体栈',
+    /<optgroup label=\{tt\('本机字体'\)\}>[\s\S]{0,240}?value=\{localFontStack\(family\)\}/.test(dialogSrc))
 }

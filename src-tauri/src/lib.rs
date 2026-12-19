@@ -1049,7 +1049,7 @@ async fn pick_audio_file(app: tauri::AppHandle) -> Option<String> {
 }
 
 /// adj1181（用户 2026-11-02 追问「本机字体列表依据什么选、为什么没有我要的字体」）：
-/// 列出系统已安装字体族，供卡片风格「本机字体」下拉使用。
+/// 列出系统已安装字体族，供卡片风格与谱面字体的「本机字体」下拉使用。
 ///
 /// 为什么走 GDI 而不是只靠 WebView 的 `queryLocalFonts()`：后者是实验性 API，
 /// 在部分 WebView2 里不可用/被拒绝；GDI 是系统自带、无需新增 crate
@@ -1102,7 +1102,7 @@ fn list_system_fonts() -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// 非 Windows 目标（Android 等）没有 GDI：返回空表，前端会退回浏览器 `queryLocalFonts`/手打。
+/// 非 Windows 目标（Android 等）没有 GDI：返回空表，前端保留预设字体、不显示「本机字体」分组。
 #[cfg(not(windows))]
 #[tauri::command]
 fn list_system_fonts() -> Result<Vec<String>, String> {
