@@ -1140,7 +1140,25 @@ check('描述头行不变', fmt.includes('B: t'))
 }
 // adj110：formatLine 单行格式化（编辑器光标离开行时按行格式化，其余行原样）
 check('formatLine 格式化单行 Q 行', formatLine('Q: 1 2 3|4') === 'Q: 1 2 3 | 4', formatLine('Q: 1 2 3|4'))
-check('formatLine 不改非 Q 行（歌词原样）', formatLine('C: 一 二 三') === 'C: 一 二 三', '')
+check('formatLine 歌词行也按槽位补空格', formatLine('C: 一二三') === 'C: 一 二 三', formatLine('C: 一二三'))
+// adj1352：歌词槽位之间统一一个空格——@ 占位、标点跟字、~ 连字、引号注释都不拆不丢
+check('adj1352 歌词格式化：@ 占位与后缀标点跟字',
+  formatLine('C: 好一朵美@丽的茉莉@花，好一朵') === 'C: 好 一 朵 美 @ 丽 的 茉 莉 @ 花， 好 一 朵',
+  formatLine('C: 好一朵美@丽的茉莉@花，好一朵'))
+check('adj1352 歌词格式化：~ 连字保持在同一槽（五~六七 → 五~六 七）',
+  formatLine('C: 五~六七') === 'C: 五~六 七', formatLine('C: 五~六七'))
+check('adj1352 歌词格式化：引号注释仍挂后面那个槽（空格写回 _）',
+  formatLine('C: 一"副歌_部分"二hello') === 'C: 一 "副歌_部分" 二hello',
+  formatLine('C: 一"副歌_部分"二hello'))
+check('adj1352 歌词格式化：替谱段前后歌词也补空格、段内按曲行规则',
+  formatLine('C2: 有人{tp 4/3/6|1}借一') === 'C2: 有 人 {tp 4/ 3/ 6 | 1} 借 一',
+  formatLine('C2: 有人{tp 4/3/6|1}借一'))
+{
+  const once = formatLine('C: 一二三 {tp 4/3/6|1} 四五')
+  check('adj1352 歌词格式化幂等', formatLine(once) === once, once)
+}
+check('adj1352 歌词行有告警（引号未闭合）时不改写、不丢内容',
+  formatLine('C: 一 "未闭合') === 'C: 一 "未闭合', formatLine('C: 一 "未闭合'))
 check('formatLine 保留行首命令头格式', formatLine('Q2: 1 2|3') === 'Q2: 1 2 | 3', formatLine('Q2: 1 2|3'))
 // adj165：& 修饰符自动分隔（修饰符与后续音符之间补空格；(y 连音组不受影响）
 check('adj165 &修饰符后音符补空格（1&yc2）', formatLine('Q: 1&yc2') === 'Q: 1&yc 2', formatLine('Q: 1&yc2'))
@@ -15603,7 +15621,7 @@ async function runAdj540WorkspaceTests() {
     // adj963（**用户要求**）：改回**窄屏常驻** —— 因为嵌入版又隐藏了「工作区」项（adj724b
     // "文件操作交给 Obsidian"），两者叠加 ⇒ 窄的插件面板里**一个文件操作入口都没有**。
     // adj615：末尾有平台无关的「打印」；adj723z：中间有「最近…」（打开历史二级菜单）
-    /const fileEntries: \(MenuEntry \| 'sep'\)\[\] = isNarrow\s*\?\s*\[entryNew, entrySave, entrySaveAs, entryWorkspace, entrySamples, entryPaste, entryReflow, entryRecent, entryTryout, entryExport, entryPrint\]/.test(
+    /const fileEntries: \(MenuEntry \| 'sep'\)\[\] = isNarrow\s*\?\s*\[entryNew, entrySave, entrySaveAs, entryWorkspace, entrySamples, entryPaste, entryFormat, entryReflow, entryRecent, entryTryout, entryExport, entryPrint\]/.test(
       topSrc,
     ) &&
       // **负对照**：把「新建」从窄屏那组里去掉（＝退回 adj540 的写法）⇒ 同一判据判红
@@ -17261,7 +17279,8 @@ function runAdj612613Tests() {
 }
 
 /**
- * adj614（用户要求）：四个新快捷键——`Ctrl+L` 折行、`Ctrl+K` 输入条、`Ctrl+T` 深浅模式、`Ctrl+M` 视图循环。
+ * adj614（用户要求）：四个新快捷键——`Ctrl+Shift+L` 折行（adj1353 由 Ctrl+L 改）、`Ctrl+K` 输入条、
+ * `Ctrl+T` 深浅模式、`Ctrl+M` 视图循环。
  *
  * 两条设计口径（都是"同一份顺序/同一处实现"的老教训）：
  *  · 视图顺序与"下一个是谁"放 `ui/viewCycle.ts`，顶栏「视图」下拉按它排、`Ctrl+M` 按它切；
@@ -17272,7 +17291,7 @@ function runAdj612613Tests() {
  * 桌面壳（WebView2 没有标签页 UI）四条都可用。
  */
 function runAdj614Tests() {
-  console.log('[140] 四个新快捷键：Ctrl+L 折行 / Ctrl+K 输入条 / Ctrl+T 深浅模式 / Ctrl+M 视图循环（adj614）')
+  console.log('[140] 四个新快捷键：Ctrl+Shift+L 折行 / Ctrl+K 输入条 / Ctrl+T 深浅模式 / Ctrl+M 视图循环（adj614/adj1353）')
   const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
   const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
   const scSrc = String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8'))
@@ -17280,12 +17299,13 @@ function runAdj614Tests() {
   // ---- ① 四条快捷键的接线：都 preventDefault + stopPropagation（capture 阶段先吃下）----
   check(
     'adj614 四条快捷键都注册在全局 handler 里且都 `preventDefault + stopPropagation`',
-    (appSrc.match(/if \(e\.ctrlKey && e\.key\.toLowerCase\(\) === '[lktm]'\) \{\s*\n\s*e\.preventDefault\(\)\s*\n\s*e\.stopPropagation\(\)/g) ?? []).length === 4,
+    (appSrc.match(/if \(e\.ctrlKey && e\.key\.toLowerCase\(\) === '[ktm]'\) \{\s*\n\s*e\.preventDefault\(\)\s*\n\s*e\.stopPropagation\(\)/g) ?? []).length === 3 &&
+      /if \(e\.ctrlKey && e\.shiftKey && e\.key\.toLowerCase\(\) === 'l'\) \{\s*\n\s*e\.preventDefault\(\)\s*\n\s*e\.stopPropagation\(\)[\s\S]{0,160}?ui\.setAutoWrap\(!ui\.autoWrap\)/.test(appSrc),
     '',
   )
   check(
-    'adj614 Ctrl+L / Ctrl+K 直接翻顶栏那两个开关的**同一个 store 字段**（`autoWrap` / `showScriptPad`）',
-    /ui\.setAutoWrap\(!ui\.autoWrap\)/.test(appSrc) &&
+    'adj614/adj1353 Ctrl+Shift+L / Ctrl+K 直接翻顶栏那两个开关的**同一个 store 字段**（`autoWrap` / `showScriptPad`）',
+    /if \(e\.ctrlKey && e\.shiftKey && e\.key\.toLowerCase\(\) === 'l'\)[\s\S]{0,160}?ui\.setAutoWrap\(!ui\.autoWrap\)/.test(appSrc) &&
       /onPick: \(\) => setAutoWrap\(!autoWrap\)/.test(topSrc) &&
       /ui\.setShowScriptPad\(!ui\.showScriptPad\)/.test(appSrc) &&
       /onPick: \(\) => setShowScriptPad\(!showScriptPad\)/.test(topSrc),
@@ -17401,9 +17421,11 @@ function runAdj614Tests() {
 
   // ---- ④ 可发现性 + 平台限制的记录 ----
   check(
-    'adj614 快捷键速查登记四条，并写明浏览器里 Ctrl+L/K/T 被内核占用',
+    'adj614/adj1353 快捷键速查登记折行/输入条/主题/视图/格式化/重排，并写明浏览器会占用部分组合键',
     // adj617：键名改引 `KBD.*`（一处定义）
-    /\[KBD\.wrap, '折行开关'\]/.test(scSrc) &&
+    /\[KBD\.format, '格式化脚本'\]/.test(scSrc) &&
+      /\[KBD\.reflow, '重排脚本'\]/.test(scSrc) &&
+      /\[KBD\.wrap, '折行开关'\]/.test(scSrc) &&
       /\[KBD\.pad, '输入条开关'\]/.test(scSrc) &&
       /\[KBD\.theme, '深浅模式/.test(scSrc) &&
       /\[KBD\.view, '视图循环/.test(scSrc) &&
@@ -21428,6 +21450,7 @@ runAdj927ExternalChangeTests()
       // 视频/对拍/卡片/连续谱已迁到爱出片；本仓库不再跑相关冒烟
       .then(() => runAdj1335LocaleTests())
       .then(() => runAdj1350SiteHandoffTests())
+      .then(() => runAdj1353Tests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
         process.exit(failed === 0 ? 0 : 1)
@@ -22821,6 +22844,15 @@ function runAdj1324Tests() {
   const slurReflowLine = slurReflow.source.split('\n').find((l) => l.startsWith('Q')) ?? ''
   check('adj1324 重排后连音线收尾带空格（7) --!）', slurReflowLine === 'Q: 7[6/]<+++ --- | 7) --! 0 0 |', slurReflow.source)
   check('adj1324 重排输出的 Q 行再经 formatLine 不变（两处同口径）', formatLine(slurReflowLine) === slurReflowLine, `${slurReflowLine} vs ${formatLine(slurReflowLine)}`)
+  // adj1352：重排与格式化共用槽位写法——没有空格的 C 行重排后槽位间也各有一个空格
+  const noSpaceLyric = reflowJps(H + 'Q: 1 2 3 4 | 5 6 7 1 |\nC: 一二三四五六七八\n', { maxMeasuresPerLine: 2 })
+  const noSpaceCLine = noSpaceLyric.source.split('\n').find((l) => l.startsWith('C:')) ?? ''
+  check('adj1352 重排的 C 行与格式化同口径（槽位间一个空格，再格式化不变）',
+    noSpaceCLine === 'C: 一 二 三 四 五 六 七 八' && formatLine(noSpaceCLine) === noSpaceCLine,
+    noSpaceLyric.source)
+  const tildeLyric = reflowJps(H + 'Q: 1 2 3 4 |\nC: 五~六 七 八\n', { maxMeasuresPerLine: 8 })
+  check('adj1352 重排保留 ~ 连字（五~六 不被拆成两个字）',
+    tildeLyric.source.includes('C: 五~六 七 八'), tildeLyric.source)
 
   const r3 = reflowJps(src, { targetLineCount: 3 })
   check('adj1324 目标 3 行 → 正好 3 行', countQ(r3.source) === 3, r3.source)
@@ -25636,10 +25668,10 @@ function runAdj629Tests() {
   check('adj629h 格式化：`{tp … }` 段内按曲行规则补空格，歌词文字原样（`4/3/6` → `4/ 3/ 6`）',
     formatLine('C2: 有 人 {tp 4/3/6|1} 借 一') === 'C2: 有 人 {tp 4/ 3/ 6 | 1} 借 一',
     formatLine('C2: 有 人 {tp 4/3/6|1} 借 一'))
-  check('adj629h 格式化：没有替谱段的歌词行**原样不动**（不会被动到字距）',
+  check('adj1352 格式化：没有替谱段的歌词行也按槽位补空格（不丢字）',
     formatLine('C2: 有 人 唱 情 歌') === 'C2: 有 人 唱 情 歌' &&
-      formatLine('C: 一 二 三') === 'C: 一 二 三',
-    formatLine('C2: 有 人 唱 情 歌'))
+      formatLine('C: 一二三') === 'C: 一 二 三',
+    formatLine('C: 一二三'))
   check('adj629h 格式化：`C…:` 行头后统一一个空格，段内多个空格收敛',
     formatLine('C2:   有 人 {tp   4  3  }  借') === 'C2: 有 人 {tp 4 3} 借',
     formatLine('C2:   有 人 {tp   4  3  }  借'))
@@ -35567,4 +35599,51 @@ function runAdj1350SiteHandoffTests(): void {
   const i18n = String(readFileSync('src/i18n/index.ts', 'utf8'))
   check('adj1350 站点与应用的界面语言键**逐字相同**（`ijipu.locale`）',
     /SITE_LOCALE_KEY = 'ijipu\.locale'/.test(siteLocale) && /LOCALE_KEY = 'ijipu\.locale'/.test(i18n))
+}
+
+/**
+ * adj1353（用户 2026-12-19）：菜单加「格式化(&L)」Ctrl+L；「重排脚本(&R)」Ctrl+R；
+ * 原 Ctrl+L 折行让位到 Ctrl+Shift+L。改键前先查重（KBD 表 + 全局 handler + 菜单助记键）。
+ */
+function runAdj1353Tests(): void {
+  console.log('[138] 菜单快捷键：格式化 Ctrl+L / 重排脚本 Ctrl+R / 折行 Ctrl+Shift+L（adj1353）')
+  const kbdSrc = String(readFileSync('src/brand/shortcuts.ts', 'utf8'))
+  const appSrc = String(readFileSync('src/App.tsx', 'utf8'))
+  const topSrc = plainCopy(String(readFileSync('src/ui/TopBar.tsx', 'utf8')))
+  const storeSrc = String(readFileSync('src/store/docStore.ts', 'utf8'))
+  const copySrc = String(readFileSync('src/brand/copyRaw.ts', 'utf8'))
+  const scSrc = String(readFileSync('src/dialogs/ShortcutsDialog.tsx', 'utf8'))
+  const guide = String(readFileSync('docs/USER-GUIDE.md', 'utf8'))
+
+  check('adj1353 KBD 表：format=Ctrl+L、reflow=Ctrl+R、wrap 改 Ctrl+Shift+L',
+    /format: 'Ctrl\+L'/.test(kbdSrc) && /reflow: 'Ctrl\+R'/.test(kbdSrc) && /wrap: 'Ctrl\+Shift\+L'/.test(kbdSrc))
+  const combos = [...kbdSrc.matchAll(/^\s+(\w+): '(Ctrl\+[^']+)'/gm)]
+    .map((m) => ({ name: m[1], key: m[2].toLowerCase() }))
+  const dup = combos.filter((c, i) => combos.findIndex((x) => x.key === c.key) !== i)
+  check('adj1353 组合键查重：KBD 表里 Ctrl 组合键没有重复', dup.length === 0, dup.map((d) => `${d.name}:${d.key}`).join(','))
+  check('adj1353 查重负对照：三键都在（改回 Ctrl+L 折行时 Ctrl+L 会重复 ⇒ 上面判红）',
+    combos.some((c) => c.name === 'format' && c.key === 'ctrl+l') &&
+      combos.some((c) => c.name === 'reflow' && c.key === 'ctrl+r') &&
+      combos.some((c) => c.name === 'wrap' && c.key === 'ctrl+shift+l'))
+
+  check('adj1353 App：Ctrl+L=formatDocument、Ctrl+Shift+L=折行开关、Ctrl+R=打开重排对话框',
+    /if \(e\.ctrlKey && !e\.shiftKey && e\.key\.toLowerCase\(\) === 'l'\)[\s\S]{0,160}?st\.formatDocument\(\)/.test(appSrc) &&
+      /if \(e\.ctrlKey && e\.shiftKey && e\.key\.toLowerCase\(\) === 'l'\)[\s\S]{0,160}?ui\.setAutoWrap\(!ui\.autoWrap\)/.test(appSrc) &&
+      /if \(e\.ctrlKey && !e\.shiftKey && e\.key\.toLowerCase\(\) === 'r'\)[\s\S]{0,160}?ui\.openModal\('reflow'\)/.test(appSrc))
+  check('adj1353 store：formatDocument 调引擎 formatJps，内容不变不动历史，变了走 breakHistory',
+    /formatDocument: \(\) => \{[\s\S]{0,260}?formatJps\(s\.code\)[\s\S]{0,120}?if \(formatted === s\.code\) return[\s\S]{0,120}?setCode\(formatted, true\)/.test(storeSrc))
+  check('adj1353 菜单：新增 entryFormat（Ctrl+L / hotkey l），entryReflow 改 Ctrl+R / hotkey r，最近改 hotkey z 让位',
+    /const entryFormat: MenuEntry = \{ label: '格式化\(&L\)', kbd: KBD\.format, hotkey: 'l', onPick: \(\) => useDocStore\.getState\(\)\.formatDocument\(\) \}/.test(topSrc) &&
+      /const entryReflow: MenuEntry = \{ label: reflowCopy\.menuLabel, kbd: KBD\.reflow, hotkey: 'r'/.test(topSrc) &&
+      /const entryRecent: MenuEntry = \{ label: '最近…', hotkey: 'z'/.test(topSrc) &&
+      /entryPaste, entryFormat, entryReflow, entryRecent/.test(topSrc))
+  check('adj1353 重排菜单文案改为「重排脚本(&R)…」，顶栏重排提示带 Ctrl+R，速查表同步',
+    /menuLabel: '重排脚本\(&R\)…'/.test(copySrc) &&
+      /title: withKbd\(reflowCopy\.toolTitle, KBD\.reflow\)/.test(topSrc) &&
+      /\[KBD\.format, '格式化脚本'\]/.test(scSrc) &&
+      /\[KBD\.reflow, '重排脚本'\]/.test(scSrc))
+  check('adj1353 用户指南同步：Ctrl+L 格式化、Ctrl+R 重排、Ctrl+Shift+L 折行',
+    /\| `Ctrl\+L` \| 整篇格式化脚本/.test(guide) &&
+      /\| `Ctrl\+R` \| 重排脚本/.test(guide) &&
+      /\| `Ctrl\+Shift\+L` \| 自动折行开关/.test(guide))
 }

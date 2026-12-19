@@ -4,7 +4,7 @@
  */
 import './localStorageMigration'
 import { create } from 'zustand'
-import { parseJps, defaultPageConfig, applyFontOverride, mergeJpsConfig, mergeConfigEdits, writeJpsConfig, layoutScore, renderScoreToSvg, localAssetRefs } from '@ijipu/engine'
+import { parseJps, formatJps, defaultPageConfig, applyFontOverride, mergeJpsConfig, mergeConfigEdits, writeJpsConfig, layoutScore, renderScoreToSvg, localAssetRefs } from '@ijipu/engine'
 import type { PageConfig, ParseResult } from '@ijipu/engine'
 // adj647：宿主字体实测（打印与预览共用同一份；见 preview/fontMeta.ts）
 import { measureFontMeta } from '../preview/fontMeta'
@@ -170,6 +170,8 @@ interface DocState {
   historyLimit: number
 
   setCode: (code: string, breakHistory?: boolean) => void
+  /** adj1353（用户要求）：整篇格式化当前脚本（Ctrl+L / 菜单「格式化」），一次离散动作可一步撤销 */
+  formatDocument: () => void
   setViewType: (v: ViewType) => void
   setAutoFormat: (b: boolean) => void
   /**
@@ -655,6 +657,13 @@ export const useDocStore = create<DocState>()((set, get) => ({
     })
     // adj724b：嵌入版 ⇒ 即时落盘到文库里的那个 .jps（撤销/重做历史仍由上面的 recordEdit 维护）
     scheduleEmbedAutosave()
+  },
+  formatDocument: () => {
+    const s = get()
+    const formatted = formatJps(s.code)
+    if (formatted === s.code) return
+    // 与「应用重排」同口径：这里是离散动作，不和 1.2 秒内的连续输入合并成一步
+    get().setCode(formatted, true)
   },
   setViewType: (v) => {
     // adj315：视图持久化——记住顶栏上次设置，重启恢复

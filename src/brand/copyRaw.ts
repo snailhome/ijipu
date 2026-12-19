@@ -1795,7 +1795,7 @@ export const scorePackageCopy = {
 /** adj1324：乐谱重排对话框文案（入口在顶栏「重排」/ 文件菜单） */
 export const reflowCopy = {
   title: '重排脚本',
-  menuLabel: '重排脚本(&L)…',
+  menuLabel: '重排脚本(&R)…',
   toolTitle: '按小节重排分行',
   hint: '先把同一段落的短 Q 行整体合并成连续谱，再按规则断行；多声部按同一小节切块；歌词一起拆；每行末尾缺小节线会补 `|`。',
   modeMax: '每行最多小节数',

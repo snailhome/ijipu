@@ -408,7 +408,7 @@ export function TopBar() {
     reflow: {
       key: 'reflow',
       label: t('重排'),
-      title: reflowCopy.toolTitle,
+      title: withKbd(reflowCopy.toolTitle, KBD.reflow),
       kind: 'btn',
       onPick: () => openModal('reflow'),
     },
@@ -1216,8 +1216,8 @@ export function TopBar() {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [menuOpen])
 
-  // adj423：「格式化脚本」菜单项已取消（用户要求）——脚本格式化现在是**自动**的：
-  // 光标离开某条 Q 行时 EditorPane 会调 formatLine 整理该行，不需要手动触发。
+  // adj423：「格式化脚本」菜单项曾取消（自动逐行格式化保留）；adj1353（用户要求）
+  // 加回手动「格式化(&L)」= 整篇调用引擎 formatJps，与自动逐行整理并存。
   const runOpen = async () => {
     await openFile()
   }
@@ -1279,8 +1279,10 @@ export function TopBar() {
   const entryOpenSystem: MenuEntry = { label: workspaceCopy.openSystemLabel, onPick: runOpen, hidden: isHostEmbedded() }
   const entrySamples: MenuEntry = { label: t('打开示例(&E)…'), hotkey: 'e', onPick: () => openModal('samples') }
   const entryPaste: MenuEntry = { label: pasteImportCopy.menuLabel, kbd: KBD.import, hotkey: 'v', onPick: () => toggleDock('import') }
-  // adj1324：重排脚本（与顶栏「重排」按钮同一对话框）
-  const entryReflow: MenuEntry = { label: reflowCopy.menuLabel, hotkey: 'l', onPick: () => openModal('reflow') }
+  // adj1353（用户要求）：整篇格式化（Ctrl+L）
+  const entryFormat: MenuEntry = { label: t('格式化(&L)'), kbd: KBD.format, hotkey: 'l', onPick: () => useDocStore.getState().formatDocument() }
+  // adj1324：重排脚本（与顶栏「重排」按钮同一对话框）；adj1353 菜单助记键改 R、加 Ctrl+R
+  const entryReflow: MenuEntry = { label: reflowCopy.menuLabel, kbd: KBD.reflow, hotkey: 'r', onPick: () => openModal('reflow') }
   const entrySave: MenuEntry = { label: t('保存(&S)'), kbd: KBD.save, hotkey: 's', onPick: runSaveSmart }
   const entrySaveAs: MenuEntry = { label: t('另存为(&A)…'), hotkey: 'a', onPick: runSaveAsSmart }
   // adj1198：发布信息维护（.jps.meta.json），与导出乐谱包分开
@@ -1329,7 +1331,8 @@ export function TopBar() {
             },
           },
         ]
-  const entryRecent: MenuEntry = { label: t('最近…'), hotkey: 'r', onPick: () => {}, submenu: recentSub }
+  // adj1353：R 让给「重排脚本(&R)」，菜单助记键改 Z（最）
+  const entryRecent: MenuEntry = { label: t('最近…'), hotkey: 'z', onPick: () => {}, submenu: recentSub }
   /**
    * adj963（**用户要求**）：窄屏菜单**恢复「新建 / 保存 / 另存为」**。
    *
@@ -1341,13 +1344,14 @@ export function TopBar() {
    * 因为嵌入版的保存已由专用对话框接管，见 `docStore.requestSave`）。
    */
   const fileEntries: (MenuEntry | 'sep')[] = isNarrow
-    ? [entryNew, entrySave, entrySaveAs, entryWorkspace, entrySamples, entryPaste, entryReflow, entryRecent, entryTryout, entryExport, entryPrint]
+    ? [entryNew, entrySave, entrySaveAs, entryWorkspace, entrySamples, entryPaste, entryFormat, entryReflow, entryRecent, entryTryout, entryExport, entryPrint]
     : [
         entryNew,
         entryOpen,
         entryOpenSystem,
         entrySamples,
         entryPaste,
+        entryFormat,
         entryReflow,
         entryRecent,
         entrySave,

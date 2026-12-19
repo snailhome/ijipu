@@ -4112,6 +4112,122 @@ async function main() {
         )
       }
 
+      // ---- ⑲b adj1353：菜单格式化 Ctrl+L / 重排 Ctrl+R / 折行改 Ctrl+Shift+L ----
+      {
+        const fmtSrc =
+          'V: 1.0\nB: 快捷键测试\nD: C\nP: 4/4\n' +
+          'Q:1 2 3 4|5 6 7 1|\nC: 一二三\n'
+        await evalJs(
+          c,
+          `(() => { const ta = document.querySelector('.editor-main textarea'); ta.focus(); ta.setSelectionRange(0, ta.value.length); return true })()`,
+        )
+        await c.send('Input.insertText', { text: fmtSrc })
+        await waitFor(c, `document.querySelector('.editor-main textarea').value.includes('快捷键测试')`, '快捷键夹具进编辑器')
+        await sleep(300)
+        const beforeFormat = String(await evalJs(c, `document.querySelector('.editor-main textarea').value`))
+        await c.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'l',
+          code: 'KeyL',
+          modifiers: 2,
+          windowsVirtualKeyCode: 76,
+          nativeVirtualKeyCode: 76,
+        })
+        await c.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: 'l',
+          code: 'KeyL',
+          modifiers: 2,
+          windowsVirtualKeyCode: 76,
+          nativeVirtualKeyCode: 76,
+        })
+        await sleep(350)
+        const afterFormat = String(await evalJs(c, `document.querySelector('.editor-main textarea').value`))
+        check(
+          'adj1353 真浏览器：Ctrl+L 格式化整篇（Q 行与歌词补空格）',
+          afterFormat !== beforeFormat &&
+            afterFormat.includes('Q: 1 2 3 4 | 5 6 7 1 |') &&
+            afterFormat.includes('C: 一 二 三'),
+          JSON.stringify({ before: beforeFormat.slice(0, 120), after: afterFormat.slice(0, 120) }),
+        )
+
+        await evalJs(c, `document.querySelector('.topbar-hamburger-btn').click(), true`)
+        await waitFor(c, `!!document.querySelector('.topbar-hamburger.open .menu-dropdown')`, '菜单已打开')
+        const menuInfo = JSON.parse(
+          String(
+            await evalJs(
+              c,
+              `JSON.stringify([...document.querySelectorAll('.topbar-hamburger.open .menu-dropdown .menu-entry')].map((el) => ({ text: el.textContent || '', kbd: el.querySelector('.kbd')?.textContent || '', hotkey: el.getAttribute('data-hotkey') || '' })))`,
+            ),
+          ),
+        )
+        const fmtEntry = menuInfo.find((x) => x.text.includes('格式化(L)'))
+        const reflowEntry = menuInfo.find((x) => x.text.includes('重排脚本(R)'))
+        check(
+          'adj1353 菜单显示「格式化(&L) Ctrl+L」「重排脚本(&R)… Ctrl+R」',
+          fmtEntry?.kbd === 'Ctrl+L' &&
+            fmtEntry?.hotkey === 'l' &&
+            reflowEntry?.kbd === 'Ctrl+R' &&
+            reflowEntry?.hotkey === 'r',
+          JSON.stringify({ fmtEntry, reflowEntry }),
+        )
+        await evalJs(c, `document.querySelector('.topbar-hamburger-btn').click(), true`)
+        await sleep(100)
+
+        await c.send('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          key: 'r',
+          code: 'KeyR',
+          modifiers: 2,
+          windowsVirtualKeyCode: 82,
+          nativeVirtualKeyCode: 82,
+        })
+        await c.send('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          key: 'r',
+          code: 'KeyR',
+          modifiers: 2,
+          windowsVirtualKeyCode: 82,
+          nativeVirtualKeyCode: 82,
+        })
+        await waitFor(
+          c,
+          `[...document.querySelectorAll('.modal-head span')].some((el) => (el.textContent || '').includes('重排脚本'))`,
+          'Ctrl+R 打开重排对话框',
+        )
+        check('adj1353 真浏览器：Ctrl+R 打开重排对话框', true)
+        await evalJs(c, `document.querySelector('.modal-close').click(), true`)
+        await waitFor(c, `!document.querySelector('.modal')`, '重排对话框关闭')
+
+        const wrapActive = () =>
+          evalJs(c, `document.querySelector('.topbar-toolbar button[data-tool-key="autoWrap"]')?.classList.contains('active-guide')`)
+        const wrapBefore = await wrapActive()
+        for (const type of ['keyDown', 'keyUp']) {
+          await c.send('Input.dispatchKeyEvent', {
+            type,
+            key: 'L',
+            code: 'KeyL',
+            modifiers: 10,
+            windowsVirtualKeyCode: 76,
+            nativeVirtualKeyCode: 76,
+          })
+        }
+        await sleep(250)
+        const wrapAfter = await wrapActive()
+        check('adj1353 真浏览器：Ctrl+Shift+L 切换自动折行（Ctrl+L 不再管折行）', wrapAfter !== wrapBefore, JSON.stringify({ wrapBefore, wrapAfter }))
+        for (const type of ['keyDown', 'keyUp']) {
+          await c.send('Input.dispatchKeyEvent', {
+            type,
+            key: 'L',
+            code: 'KeyL',
+            modifiers: 10,
+            windowsVirtualKeyCode: 76,
+            nativeVirtualKeyCode: 76,
+          })
+        }
+        await sleep(150)
+      }
+
       // ---- ⑳ adj1345：英文界面打开帮助 ⇒ 英文正文；切回中文 ⇒ 中文正文（负向判据）----
       //
       // 为什么放在最后：这一段要改语言再重载两次，会打断前面用例的状态；放末尾就不影响它们。
@@ -4161,5 +4277,3 @@ async function main() {
 }
 
 void main()
-
-

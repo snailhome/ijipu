@@ -45,6 +45,9 @@ const SHORTCUTS: [string, string][] = [
   [KBD.dock, '展开 / 收起底栏'],
   [KBD.dockSize, '底栏高度档位（建议 → 最大 → 建议 → 最小）'],
   // adj614（用户要求）：折行 / 输入条 / 深浅模式 / 视图 各配一个快捷键
+  // adj1353（用户要求）：Ctrl+L = 格式化，折行改 Ctrl+Shift+L；Ctrl+R = 重排脚本
+  [KBD.format, '格式化脚本'],
+  [KBD.reflow, '重排脚本'],
   // （注：`Ctrl+T` 在**浏览器**里被内核占用（新标签页）、拦不住 ⇒ 网页版请点顶栏按钮；
   //   桌面端实测四条都可用，见 E-2026-300）
   [KBD.wrap, '折行开关'],

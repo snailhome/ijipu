@@ -480,11 +480,21 @@ function App() {
          * 桌面壳（WebView2 没有标签页 UI）**四条都可用**——含 Ctrl+T 在内已用真机 CDP 验过，见 E-2026-300。
          */
         ui.setThemeMode(nextThemeMode(ui.themeMode))
-      } else if (e.ctrlKey && e.key.toLowerCase() === 'l') {
+      } else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'l') {
         e.preventDefault()
         e.stopPropagation()
-        // adj614（用户要求）：Ctrl+L = 折行开关（与顶栏「折行」按钮同一个 store 字段）
+        // adj1353（用户要求）：Ctrl+L = 整篇格式化（与菜单「格式化(&L)」同一 store action）
+        st.formatDocument()
+      } else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault()
+        e.stopPropagation()
+        // adj614（用户要求）：折行开关；adj1353 改为 Ctrl+Shift+L，原 Ctrl+L 让给格式化
         ui.setAutoWrap(!ui.autoWrap)
+      } else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'r') {
+        e.preventDefault()
+        e.stopPropagation()
+        // adj1353（用户要求）：Ctrl+R = 重排脚本（与菜单「重排脚本(&R)」/顶栏「重排」同一对话框）
+        ui.openModal('reflow')
       } else if (e.ctrlKey && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         e.stopPropagation()

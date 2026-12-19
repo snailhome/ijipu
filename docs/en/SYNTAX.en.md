@@ -227,6 +227,8 @@ Lyrics rules:
 | punctuation such as `，。、！？` | recognized automatically, **takes no note slot**, rendered right after the preceding character |
 | `-` (at an augmentation dash) | no need to write `@`; augmentation dashes never take characters anyway |
 
+Spaces inside a lyrics line are only for readability: **lyric slots** (one character, one syllable, or one `@`) may be separated by spaces or not. Formatting normalizes them to "one space between slots", while `~` stays inside the same slot (so `五~六` is never split apart).
+
 ## 2.4 Notes and symbols
 
 **Note block**: a digit together with every modifier after it (octave dots, accidentals, duration lines, dots, grace-note brackets) counts as **one block**, and **no spaces are written inside a block**.
@@ -1250,6 +1252,8 @@ Related layout rules (adjusted in "Score settings → Layout"):
 
 You do not have to hand-craft spaces while editing: when the cursor leaves a `Q:` line, the editor tidies the spaces between blocks automatically (inserting a space before digits, and so on).
 What formatting targets is the **space between blocks**; the notation inside a block (`1'#`, `3[2/]`) is never split apart.
+
+Lyrics lines (`C…:`) use the same convention: one space between lyric slots, while `@` placeholders, `~` joined characters, quoted annotations, and trailing punctuation are never split or altered. The notation inside a `{tp … }` substitution segment is still formatted by the `Q:` line rules. In short: **reflow and manual formatting now produce the same lyric spacing.**
 
 ---
 

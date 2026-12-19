@@ -12997,6 +12997,20 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：凡是"读 `.git` 文件"的脚本，都要同时支持 ① 松散引用 ② `packed-refs` ③ 工作树
   （`resolveGitDirs` 已覆盖第三点）。判断"构建信息是否可复现"看那两行的**形状**，别只看构建成功。
 
+## E-2026-631 新增快捷键前没查重：Ctrl+L 与菜单助记键 R 都已被占用（用户 2026-12-19 要求加格式化/重排快捷键，adj1353）
+
+- **现象**：用户要求加「格式化(&L)」Ctrl+L、「重排脚本(&R)」Ctrl+R。查重发现 Ctrl+L 原绑定「自动折行」
+  （`KBD.wrap`、`App.tsx` 的 keydown），文件菜单「最近…」原用助记键 `r`，旧「重排脚本(&L)」还占着 L；
+  Ctrl+R 原先没有应用内绑定（`main.tsx` 注释里明确不拦浏览器刷新）。
+- **根因**：快捷键分散在 `brand/shortcuts.ts` 的 `KBD`、`App.tsx` 的全局 keydown 分支、`TopBar.tsx`
+  菜单项的 `hotkey` 与 `kbd`（后者从 KBD 取），没有一处能一眼查重；只加新分支不检查旧绑定必然撞车。
+- **解决**：`formatDocument` 进 `docStore`（调引擎 `formatJps`，与重排同为离散动作、一步撤销）；
+  Ctrl+L → 整篇格式化，原折行改 Ctrl+Shift+L（菜单、提示、快捷键对话框、用户指南同步）；
+  Ctrl+R → 重排对话框；文件菜单重排项助记键改 `&R`，最近项由 `r` 改 `z`；
+  `scripts/smoke.mts` 补菜单/快捷键文案与查重断言，`scripts/verify-app-ui.mjs` 用真浏览器 CDP 验
+  Ctrl+L 格式化、Ctrl+R 开重排、Ctrl+Shift+L 翻折行。
+- **预防**：新增/改快捷键前，先在 `brand/shortcuts.ts` 的 `KBD`、`App.tsx` 的 `e.key` 分支、
+  `TopBar.tsx` 的 `hotkey:` 与菜单文案的 `&字母` 三处查重；只改一处不算改完。
 
 
 

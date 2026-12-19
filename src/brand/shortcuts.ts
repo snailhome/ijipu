@@ -59,8 +59,12 @@ export const KBD = {
   export: 'Ctrl+Y',
   /** adj615：打印 */
   print: 'Ctrl+P',
-  /** adj614：编辑设置组 */
-  wrap: 'Ctrl+L',
+  /** adj1353（用户要求）：整篇格式化脚本——原 Ctrl+L 折行让到 Ctrl+Shift+L */
+  format: 'Ctrl+L',
+  /** adj1353（用户要求）：按小节重排（与顶栏「重排」/菜单同一入口） */
+  reflow: 'Ctrl+R',
+  /** adj614：编辑设置组（adj1353：改 Ctrl+Shift+L，Ctrl+L 让给格式化） */
+  wrap: 'Ctrl+Shift+L',
   pad: 'Ctrl+K',
   /** adj614：深浅模式循环 */
   theme: 'Ctrl+T',
