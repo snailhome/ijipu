@@ -13078,6 +13078,21 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
   且关掉后的文案要告诉用户怎么开。下次再有人报"桌面端开着却说没能力"，先查三处：宿主入口有没有赋值、管道默认开没开、
   `capabilities` 报的是真实值还是占位值。
 
+## E-2026-634 装好新版，命令行仍显示旧版本（`iJipu 0.87.5`）且 wav 仍报没能力（用户 2026-12-24 实报）
+
+- **现象**：修复版 0.88.1 已安装、桌面端也开着，但 cmd 里 `ijipu cli play -t wav` 仍提示「当前环境没有该能力」；
+  `ijipu cli -v` 显示 `iJipu 0.87.5`。直接调用 `%LOCALAPPDATA%\iJipu\bin\ijipu.cmd` 则显示 `iJipu 0.88.1`、doctor 音频 ✓。
+- **根因**：用户 PATH 里有两条：靠前的一条是旧调试版注册的 `D:\Coding\JianpuScript\ijipu\src-tauri\target\debug\bin`
+  （`target\debug\ijipu.exe` 是 2026-12-20 的 0.87.5），最后一条才是安装版 `C:\Users\snail\AppData\Local\iJipu\bin`。
+  `addDirToPath` 是追加式注册：谁先注册谁排在前面；调试版曾执行过注册（`cli register` 或设置里的按钮），
+  安装版后注册只能排在它后面 ⇒ PATH 永远先命中旧调试垫片。与 0.88.1 代码无关。
+- **解决**：备份 `HKCU\Environment\Path` 原值（`.ui-preview\user-path-backup-20261224.json`）后，只摘掉那一条 `target\debug\bin`，
+  其余 24 条逐字保留，类型仍是 ExpandString，广播 WM_SETTINGCHANGE。新 PATH 下 `where ijipu` 只剩安装版，
+  `ijipu cli -v` ⇒ `iJipu 0.88.1`，`cli doctor` ⇒ 音频(wav) ✓；在用户目录用 `ijipu cli play -i 茉莉花.jps -t wav -o …`
+  ⇒ `已写入 …（WAV，9966644 字节）`、退出码 0（9.9 秒，RIFF/WAVE）。已开的旧终端窗口需关掉重开才会拿到新 PATH。
+- **预防**：调试版/开发构建不要长期留在用户 PATH 里；若 PATH 里同时存在 `…\target\debug\bin` 与安装版 `bin`，
+  先看 `where ijipu` / `ijipu cli -v` 命中哪一个。
+
 
 
 
