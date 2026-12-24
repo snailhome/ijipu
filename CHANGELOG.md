@@ -1,3 +1,32 @@
+## [0.88.1] — 2026-12-24（**命令行导出 WAV 接上桌面端合成**。**本版为 PATCH**）
+
+> 用户报回：桌面端开着、播放正常，但 `ijipu cli play -i 谱.jps -t wav -o 谱.wav` 提示
+> 「WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能力」，导不出文件。
+
+### 修复
+
+- **桌面端运行时，命令行 `play -t wav` 经主窗口合成**：CLI 三条入口（内嵌版、Node 包、管道宿主）原本都没有把 `synthesizeToFile` 接上，
+  桌面端的命名管道宿主又默认关闭、`synthesize` 只是占位，所以桌面端开着也必报「没有该能力」。
+  现在内嵌版与 Node 包都把 MIDI 交给运行中的桌面端主窗口，用与界面导出同一条离线合成管线（`renderMidiToAudioBuffer` + `audioBufferToWav`）出 WAV；
+  命名管道宿主默认开启（`IJIPU_CLI_HOST=0`/`false` 可关）。桌面端没开或合成失败时会给出中文原因（退出码 4）。
+- **`doctor` 如实报告音频能力**：注入宿主后 `audio` 为 `true`；`play -t png|jpg|pdf` 仍走原路径（宿主侧 `rasterize` 还没接）。
+- **断言**：`scripts/cli-assert.mts`、`scripts/smoke.mts` 补了「有宿主 ⇒ wav 落盘、宿主失败 ⇒ 中文原因不写文件、内嵌入口调到 `audio.synthesize`」等检查；
+  文档同步 `docs/CLI.md`、`docs/CLI-手册.md`、`docs/en/CLI-手册.en.md`、`docs/CLI-AND-COMMAND-PLAN.md`，排错记 `docs/ERRORS-LOG.md` E-2026-633。
+
+### English
+
+- **`play -t wav` now renders through the running desktop window**: none of the three CLI entry points wired up
+  `synthesizeToFile`, and the desktop pipe host was disabled by default with a placeholder `synthesize` reply, so the CLI
+  always reported "no capability" even with the app open. Both the embedded CLI and the Node package now hand the MIDI
+  to the running primary window, which renders WAV with the same offline pipeline used by the in-app export
+  (`renderMidiToAudioBuffer` + `audioBufferToWav`). The pipe host is on by default (`IJIPU_CLI_HOST=0`/`false` turns it off);
+  if the app is closed or synthesis fails, the CLI prints a Chinese reason and exits with code 4.
+- **`doctor` reports `audio` honestly**: it is `true` when the host is present; `play -t png|jpg|pdf` is unchanged
+  (the host-side `rasterize` is still not wired).
+- **Assertions**: `scripts/cli-assert.mts` and `scripts/smoke.mts` now check that a host produces a WAV file, a failed host
+  exits 4 with a Chinese message and writes no file, and the embedded entry calls `audio.synthesize`. Docs updated:
+  `docs/CLI.md`, `docs/CLI-手册.md`, `docs/en/CLI-手册.en.md`, `docs/CLI-AND-COMMAND-PLAN.md`, and `docs/ERRORS-LOG.md` E-2026-633.
+
 ## [0.88.0] — 2026-12-20（**格式化/重排给歌词补空格 + 菜单快捷键 + 桌面版本机字体**；`adj1352`~`adj1354`。**本版为 MINOR**）
 
 > 用户要求三条：「如果加空格更优，那么在格式化时同步进行这个操作，使得整体更为统一」；
