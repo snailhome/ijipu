@@ -13034,6 +13034,45 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
   要么存带默认兜底的完整值，要么在读入时判定并回落；不能只在桌面端把裸本机名写进谱面。断言按
   `localFontStack` 的最终字符串写，同时守住非桌面不注入「本机字体」分组。
 
+## E-2026-633 桌面端开着、也能播放，`ijipu cli play -t wav` 却说"没有该能力"（用户 2026-12-24 截图报回）
+
+- **现象**：命令行执行 `ijipu cli play -i 茉莉花.jps -t wav -o 茉莉花.wav`，终端报
+  「WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能力。可用：-t midi……或改用桌面端……」；
+  但桌面端明明开着、界面里也能正常播放与导出。
+- **根因（两条叠在一起）**：
+  1. 三端入口只有文本命令接了能力，**没有任何宿主给 `CliIo.synthesizeToFile` 赋值**：
+     内嵌版 `embedEntry.ts` 的 `host` 里根本没有音频这一项；Node 包的 `nodeEntry.ts` 也没有管道客户端。
+     `cli.ts` 里那两行"能力注入"只是接口定义，运行时永远是 `undefined` ⇒ 必然走"没有该能力"分支。
+  2. 应用侧 `cli_host.rs` 的命名管道宿主虽然有，但**默认关**（要 `IJIPU_CLI_HOST=1` 或 `--cli-host`），
+     而且 `synthesize` 只回了"还没接"——`capabilities` 里 `audio:false`。用户即使知道开关也走不通。
+- **解决（2026-12-24）**：
+  - `src-tauri/src/cli_host.rs`：宿主**默认开启**（`IJIPU_CLI_HOST=0|false` 才关，旧 `=1`/`--cli-host` 仍接受）；
+    `synthesize` 把 MIDI 经 Tauri 事件 `ijipu://cli-host-request` 交给**运行中的主窗口**；
+    全部后台线程等待就绪/结果，异步分块把前端回传的 WAV 写进 `std::env::temp_dir()` 的
+    `ijipu-cli-wav-<pid>-<job>.wav`，回 `result.wavPath`；同一时刻只允许一个合成任务。
+  - 新增 `src/playback/cliHost.ts`：监听事件 → 调用 `src/export/audio.ts` 的离线合成
+    （与界面导出 WAV 同一条 SpessaSynth 管线）→ 分块 `invoke('cli_host_audio_chunk')`、结束 `cli_host_audio_done`、
+    失败 `cli_host_audio_fail`；装好监听后 `cli_host_ready`。`src/main.tsx` 在桌面壳启动时 `initCliHost()`。
+  - `packages/ijipu-cli/src/cli.ts`：`play -t wav` 的 `io.synthesizeToFile !== undefined` 分支
+    真正调用宿主合成并输出「已写入 …（WAV，N 字节）」；`doctor` 的 `audio` 能力同源于它。
+  - `cli_embed.rs` 新增 `build_audio_host` → `cli_host::synthesize_blocking`（同为管道客户端：连运行中的
+    桌面端主窗口，拿回 `wavPath` 后复制到 `-o` 并删临时文件）；`embedEntry.ts` 把它接成 `host.audio.synthesize`。
+    `nodeEntry.ts` 接 `hostIo.ts` 的命名管道客户端（连接 `\\.\pipe\ijipu-cli-<USERNAME>`）。
+  - 顺带把 `capabilities` 的 `audio` 改成 `true` 并更新说明；`rasterize` 仍如实 `false`（没接就是没接）。
+- **怎么验**：
+  - `npm run cli:typecheck`、`npx tsc -b`、`cargo check --manifest-path src-tauri/Cargo.toml --lib` 均通过；
+  - `npm run smoke` ⇒ `ALL SMOKE TESTS PASSED ✅` + `CLI 断言全部通过 ✅（193 项）`，其中新增：
+    doctor 注入宿主后 `audio:true`；`play -t wav` 有宿主 ⇒ 0 且输出字节数、无宿主 ⇒ 4；
+    内嵌宿主 `audio.synthesize` 拿到 MThd 开头的 base64 MIDI 并回写到 out.wav；宿主回 `{ok:false}` ⇒ 4 + 中文原因；
+    `smoke.mts` 的嵌入产物断言改为"`host.audio` 存在且调 `synthesize`"、`rasterize` 仍不被注入。
+  - **没验到的（如实写）**：本机 Rust 单测（`cargo test`）因 DLL 入口问题起不来（`0xc0000139`，既有环境问题），
+    真实桌面窗口里"CLI 连管道 → 主窗口合成 → 出 WAV"整链未在本会话跑（需启动打包后的桌面端手动执行一次）；
+    `rasterize`（png/jpg/pdf）仍是未接线状态，不属本次修复。
+- **预防**：能力型接口（`CliIo.xxx?: () => …`）必须在**所有宿主入口**都有落点，并在 smoke 里对"宿主注入后能力为真 + 真调用到"
+  写断言；只写接口不接宿主 = 运行时永远 undefined。"默认关"的开关对用户可见功能等于不能用了——要默认开、显式可关，
+  且关掉后的文案要告诉用户怎么开。下次再有人报"桌面端开着却说没能力"，先查三处：宿主入口有没有赋值、管道默认开没开、
+  `capabilities` 报的是真实值还是占位值。
+
 
 
 

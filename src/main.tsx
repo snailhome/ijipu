@@ -218,6 +218,21 @@ void (async () => {
   trackAppVisit()
 
   /**
+   * 2026-12-24：**命令行 WAV 合成宿主**（`ijipu cli play -t wav`）。
+   *
+   * 为什么放这里：命令行进程没有 AudioContext/音色库，开着的桌面端主窗口有 ⇒
+   * 主进程经命名管道 + 事件把 MIDI 交给本窗口合成（`src/playback/cliHost.ts`），
+   * 注册成功后调 `cli_host_ready` 告诉主进程"可以接了"。
+   * **不 await、不挡首屏**：失败只是命令行那侧如实报"窗口还没准备好"，不影响界面。
+   * 只在桌面壳里接（网页/插件没有命名管道）。
+   */
+  if (isTauriShell()) {
+    void import('./playback/cliHost')
+      .then((m) => m.initCliHost())
+      .catch((e) => console.warn(tt('[iJipu] 命令行合成宿主未接入（不影响界面使用）：'), e))
+  }
+
+  /**
    * adj1010：音色库注册表的**一次性迁移**（v1 的"只有字节" → v2 的元数据表）。
    *
    * 为什么放在 `render()` **之后**、且不 await：迁移要读（并可能搬）一份 32–141 MB 的音源，

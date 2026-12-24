@@ -47,7 +47,7 @@ export default defineConfig({
     },
     rollupOptions: {
       // 只外置 node 内置模块；引擎与 CLI 逻辑全部打进单文件 ✓
-      external: ['node:fs', 'node:fs/promises', 'node:path', 'fs', 'fs/promises', 'path'],
+      external: ['node:fs', 'node:fs/promises', 'node:path', 'node:net', 'fs', 'fs/promises', 'path', 'net'],
       output: {
         // bin 脚本必须有 shebang（POSIX 下由它决定用 node 执行；Windows 由 npm 的 .cmd 垫片负责 ✓）
         banner: '#!/usr/bin/env node',

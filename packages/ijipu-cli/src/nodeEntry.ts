@@ -4,8 +4,9 @@
  * 职责边界：**只做接线**，不含任何命令逻辑 ✗ —— 把 node 的 argv / 文件 IO / stdout / stderr
  * 接给 `cli.ts` 的 `runCli(argv, io)`（命令逻辑与退出码全在那里 ✓）。
  *
- * 宿主能力（位图 `rasterize` / 音频 `synthesize`）：由**桌面端能力通道**注入（见 `hostIo.ts`）；
- * 本入口不注入 ⇒ 用到时 CLI **明确报错（退出码 4）**，不假装成功 ✓。
+ * 宿主能力：位图 `rasterize` 由**桌面端能力通道**注入（本入口不注入 ⇒ 用到时 CLI 明确报错，退出码 4）；
+ * 音频 `synthesizeToFile` 走 `hostIo.ts` 的命名管道客户端（把 MIDI 交给**运行中的桌面端主窗口**合成；
+ * 2026-12-24 起）。桌面端没开 ⇒ 同样明确报错（退出码 4），不假装成功 ✓。
  *
  * 构建：`npm run cli:build` ⇒ `packages/ijipu-cli/dist/ijipu.cjs`
  *   —— 自包含（引擎已打进包内）、**零运行期依赖**、带 shebang，可直接全局安装 ✓。
@@ -19,6 +20,7 @@ import { readFile, writeFile, readdir, access, mkdir } from 'node:fs/promises'
 import { watch } from 'node:fs'
 import { dirname } from 'node:path'
 import { runCli, type CliIo } from './cli'
+import { nodeAudioCapability } from './hostIo'
 
 declare const process: {
   argv: string[]
@@ -82,6 +84,8 @@ const io: CliIo = {
     const watcher = watch(path, () => onChange())
     return () => watcher.close()
   },
+  // 音频合成：Windows 上连运行中桌面端的命名管道（其它平台为空对象 ⇒ 不谎报能力）
+  ...nodeAudioCapability,
   out: (text) => process.stdout.write(text),
   err: (text) => process.stderr.write(`${text}\n`),
 }

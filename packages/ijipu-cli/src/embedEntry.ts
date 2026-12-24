@@ -88,6 +88,18 @@ export type EmbedHost = {
     /** 同步阻塞到子进程出片结束；回 JSON 字符串（失败用 `{ok:false,error}`，不抛） */
     export(reqJson: string): string
   }
+  /**
+   * 2026-12-24：WAV 合成（`play -t wav`）的宿主能力。
+   *
+   * 为什么由宿主提供：合成要音色库 + AudioContext，QuickJS 里没有；真正干活的是
+   * **开着的桌面端主窗口**（`src/playback/cliHost.ts`）—— Rust 宿主经命名管道把 MIDI 交给它，
+   * 再把合成好的 WAV 写到 `output`。接口同 `video`：**字符串进、字符串出**的 JSON。
+   * 旧宿主没有这个对象 ⇒ 用到时 CLI 如实报错（退出码 4），不假装成功。
+   */
+  audio?: {
+    /** 同步阻塞到合成/落盘结束；请求 `{midi, output}`，回 `{ok, bytes}` 或 `{ok:false, error}`（不抛） */
+    synthesize(reqJson: string): string
+  }
   /** 写 stdout（原样，不补换行 —— CLI 自己补，见 `cli.ts` 的 `line()`） */
   out(text: string): void
   /** 写 stderr（CLI 传进来时已带换行；宿主**不要**再补） */
@@ -171,6 +183,7 @@ function installTextEncoderPolyfill(): void {
 function ioOf(host: EmbedHost): CliIo {
   const cliPath = host.cliPath
   const video = host.video
+  const audio = host.audio
   return {
     async readStdin() {
       return host.readStdin()
@@ -223,10 +236,12 @@ function ioOf(host: EmbedHost): CliIo {
             },
           },
     /**
-     * ⚠ `rasterize` / `synthesize` / `watchFile` **刻意不注入** ✗ ——
-     * 位图/音频要应用当能力宿主（命名管道，`docs/CLI.md` §七之三），`--watch` 要长驻监视；
-     * 这三样现在都没有 ⇒ 用到时 CLI **如实报错**（退出码 4 / 1），**不假装成功** ✓。
-     * 视频不同（adj1084）：`video.export` 由 Rust 另起隐藏窗口出片，所以内嵌版**能用**。
+     * ⚠ `rasterize` / `watchFile` **刻意不注入** ✗ ——
+     * 位图渲染还没接入能力宿主；`--watch` 要长驻监视（CLI 跑完就退出，监视不住）。
+     * 用到时 CLI **如实报错**（退出码 4 / 1），**不假装成功** ✓。
+     * 视频（adj1084）：`video.export` 由 Rust 另起隐藏窗口出片，所以内嵌版**能用**。
+     * 音频（2026-12-24）：`audio.synthesize` 把 MIDI 经命名管道交给**运行中的桌面端主窗口**合成
+     * （`src/playback/cliHost.ts`，与界面导出同一套 SpessaSynth 离线渲染）；桌面端没开 ⇒ 如实报错。
      */
     /**
      * adj1084：视频宿主（隐藏窗口出片）。
@@ -248,6 +263,23 @@ function ioOf(host: EmbedHost): CliIo {
               bytes: typeof parsed.bytes === 'number' ? parsed.bytes : 0,
               audio: parsed.audio === true,
             }
+          },
+    /**
+     * 音频宿主（2026-12-24）：字符串进出 —— `toBase64(midi)` 交给 Rust `audio.synthesize`；
+     * 失败**抛异常**（走 CLI 的 `catch` → 退出码 4 + 「WAV 合成失败：…」）。
+     */
+    synthesizeToFile:
+      audio === undefined
+        ? undefined
+        : async ({ midi, output }) => {
+            let parsed: { ok?: boolean; error?: string | null; bytes?: number } = {}
+            try {
+              parsed = JSON.parse(audio.synthesize(JSON.stringify({ midi: toBase64(midi), output }))) as typeof parsed
+            } catch {
+              throw new Error(tr('音频宿主返回的不是合法 JSON（接线异常）', 'The audio host returned invalid JSON (wiring error)'))
+            }
+            if (parsed.ok !== true) throw new Error(parsed.error ?? tr('WAV 合成失败（桌面端没有给出原因）', 'WAV synthesis failed (the desktop app gave no reason)'))
+            return { bytes: typeof parsed.bytes === 'number' ? parsed.bytes : 0 }
           },
     out: (text) => host.out(text),
     err: (text) => host.err(text),

@@ -29,9 +29,10 @@
  *   ③ 输出分流：**控制台句柄**走 `WriteConsoleW`（UTF-16，中文不受代码页影响 ✓）；
  *      **文件/管道**走 `WriteFile`（原始 UTF-8 字节，与 Node 版逐字节同口径 ✓）。
  *
- * ⚠ 已知限制（如实记，见 `docs/CLI.md`）：`rasterize`/`synthesize`/`watchFile` **没有注入** ⇒
- * `render -t png|jpg|pdf`、`play -t wav`、`lint --watch` 会**如实报错**（退出码 4 / 1），
- * 与"独立 Node 环境"完全同一口径 —— 能力通道的接线是另一批（`cli_host.rs` 的文件头有说明）。
+ * ⚠ 已知限制（如实记，见 `docs/CLI.md`）：`rasterize`/`watchFile` 仍**没有注入** ⇒
+ * `render -t png|jpg|pdf`、`lint --watch` 会**如实报错**（退出码 4 / 1）。
+ * `play -t wav` 已接线（2026-12-24）：`build_audio_host` 注入 `audio.synthesize`，
+ * 走 `cli_host::synthesize_blocking` 当管道客户端，请**运行中的主窗口**合成（`cli_host.rs` 文件头有说明）。
  */
 use rquickjs::{Array, Context, Ctx, Exception, FromJs, Function, Object, Runtime, Value};
 use std::ffi::OsString;
@@ -413,6 +414,12 @@ fn build_host<'js>(ctx: &Ctx<'js>, argv: &[String]) -> rquickjs::Result<Object<'
      * 与其它宿主函数同口径（见 `embedEntry.ts` 的 `EmbedHost.video`）。
      */
     host.set("video", build_video_host(ctx)?)?;
+    /*
+     * 2026-12-24：WAV 合成（`play -t wav`）。把 MIDI 经命名管道交给**运行中的主窗口**去合成
+     * （音色库 + AudioContext 只在主窗口里有）。同步阻塞：CLI 一条命令跑完才退出，没有并发要图。
+     * 失败回 `{"ok":false,"error":"…"}`，**不抛异常**（否则上层会当成"接线异常（70）"）。
+     */
+    host.set("audio", build_audio_host(ctx)?)?;
     host.set(
         "out",
         Function::new(ctx.clone(), |text: String| {
@@ -442,6 +449,19 @@ fn build_video_host<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {
         "export",
         Function::new(ctx.clone(), |req_json: String| -> String {
             crate::cli_video::export_blocking(&req_json)
+        }),
+    )?;
+    Ok(obj)
+}
+
+/// 把 `src/cli_host.rs` 的管道客户端接成 JS 侧的 `__ijipuHost.audio`
+/// （字段口径见 `packages/ijipu-cli/src/embedEntry.ts` 的 `EmbedHost.audio`）
+fn build_audio_host<'js>(ctx: &Ctx<'js>) -> rquickjs::Result<Object<'js>> {
+    let obj = Object::new(ctx.clone())?;
+    obj.set(
+        "synthesize",
+        Function::new(ctx.clone(), |req_json: String| -> String {
+            crate::cli_host::synthesize_blocking(&req_json)
         }),
     )?;
     Ok(obj)

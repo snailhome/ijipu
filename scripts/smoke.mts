@@ -33328,7 +33328,7 @@ C2: 歌，@那么我@是想要画你的手。@ {tp 1// 2/.} 你看我多么 {tp 
  * 为什么要有这一段：这条链路上能"悄悄坏掉"的地方很多，而它们**都不是类型系统能拦住的**：
  *   · `embedEntry.ts` 里偷偷 `import 'node:fs'`（QuickJS 里没有 ⇒ 运行期才炸 ✗）；
  *   · `main.rs` 的分流**排在 `ijipu_lib::run()` 之后**（等于没分流：窗口先开出来）；
- *   · 内嵌入口"假装有能力"（注入 rasterize/synthesize ⇒ 位图/音频谎报成功 ✗）；
+ *   · 内嵌入口"假装有能力"（注入 rasterize ⇒ 位图谎报成功 ✗）；
  *   · `npm run build` 忘了串 `cli:embed` ⇒ 干净克隆打包时 `include_bytes!` **直接编不过** ✗；
  *   · `build.rs` 少了"缺产物就写占位"的兜底 ⇒ 裸 `cargo build`/`cargo test` 编不过 ✗；
  *   · 产物没重生成（exe 里冻着旧 CLI）。
@@ -33358,16 +33358,21 @@ function runAdj942EmbedCliTests() {
     !noNodeImport("import fs from 'node:fs'") && noNodeImport(entry),
   )
 
-  // ---- ② 内嵌入口**不许谎报能力**（本地没有的能力就不注入）----
+  // ---- ② 内嵌入口**不许谎报能力**（本地没有的能力就不注入；音频 2026-12-24 起由宿主注入，不在此列）----
   const noCapabilityLie = (src: string): boolean =>
-    !/rasterize\s*:/.test(src) && !/synthesize\s*:/.test(src) && !/watchFile\s*:/.test(src)
+    !/rasterize\s*:/.test(src) && !/watchFile\s*:/.test(src)
   check(
-    'adj942 内嵌入口**不注入** rasterize / synthesize / watchFile（位图/音频/监视在 CLI 形态下如实报"没这能力"）',
+    'adj942 内嵌入口**不注入** rasterize / watchFile（位图/监视在 CLI 形态下如实报"没这能力"）',
     entry.length > 0 && noCapabilityLie(entry),
   )
   check(
     'adj942 负对照②：加一条 `rasterize: async () => []` ⇒ 判据为假（"假装有渲染通道"会被抓住）',
     !noCapabilityLie('const io = { rasterize: async () => [] }') && noCapabilityLie(entry),
+  )
+  check(
+    '2026-12-24 内嵌入口注入音频合成（`host.audio.synthesize` → `synthesizeToFile`），仍由宿主能力把关（无宿主 ⇒ 不注入）',
+    entry.includes('const audio = host.audio') && entry.includes('audio.synthesize(') &&
+      entry.includes('synthesizeToFile:') && entry.includes('audio === undefined'),
   )
 
   // ---- ③ main.rs：分流在**开窗口之前**，并按退出码退出 ----
@@ -34911,7 +34916,7 @@ function runAdj948SiteCopyTests() {
   const embedEntry = readOrEmpty('packages/ijipu-cli/src/embedEntry.ts')
   check('adj948 以代码为准：`--watch` 的能力由宿主注入 —— nodeEntry 注入 `watchFile`、embedEntry 刻意不注入',
     nodeEntry.includes('watchFile: (path, onChange)') && nodeEntry.includes("from 'node:fs'") &&
-      embedEntry.includes('rasterize` / `synthesize` / `watchFile` **刻意不注入**') &&
+      embedEntry.includes('rasterize` / `watchFile` **刻意不注入**') &&
       !/watchFile:\s*\(/.test(embedEntry))
   check('adj948 `docs/CLI.md` 不再把 `--watch` 说成"未实现/后续"，且写明两条路径（Node 包可用 / 内嵌版退出码 1）',
     !/未实现（\*\*会报错\*\*）：`--watch`/.test(cliDoc) && !cliDoc.includes('`--watch`（后续）') &&

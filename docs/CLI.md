@@ -183,7 +183,7 @@ ijipu cli lint -i 我的谱.jps > out.txt # cmd 与 PowerShell 的 > 都写出�
 |---|---|
 | 命令行入口是垫片 `bin\ijipu.cmd`，注册的是 `<安装目录>\bin` | §一之一（可执行段逐字、**为什么注释纯 ASCII**、`start /wait` 的实测对比、**为什么垫片透明**不加 `cli`） |
 | **别直接调 `ijipu.exe`**（输出顺序 / 退出码 / `>` 重定向会坏） | §一之一（GUI 子系统 + `AttachConsole` / `AllocConsole` / `WriteConsoleW` 口径）＋ §一之二（逐条实测对照表） |
-| `-t png` / `-t jpg` / `-t pdf` / `-t wav` 现在不可用（退出码 4） | §七之二 / §七之三（能力通道：**命名管道**协议与当前状态、`rasterize` / `synthesize` 两项注入能力的落地计划） |
+| `-t png` / `-t jpg` / `-t pdf` 现在不可用（退出码 4）；`-t wav` 在新版桌面端主窗口开着时可用 | §七之二 / §七之三（能力通道：**命名管道**协议与当前状态；音频 `synthesize` 已接线、位图 `rasterize` 尚未） |
 | `lint --watch` 内嵌版不可用、独立 Node 包可用 | §二（`nodeEntry.ts` 用 `fs.watch` 注入 `watchFile`；`embedEntry.ts` **刻意不注入**） |
 | 注册写 PATH 的上限 2047 与幂等 | §二之二（`envPath.ts` 单一口径、写前备份 + 回读校验、`WM_SETTINGCHANGE`、旧形态兼容） |
 | 内嵌版 / 独立 Node 包两条路径的差别 | §一 甲 / 乙、§一之二（**内嵌运行时**的体积与耗时实测）、§八（`实现约定` 与其它 `实现细节`） |
@@ -599,9 +599,32 @@ npm run cli -- lint -i 我的谱.jps --watch
 ## 七之二、P3：桌面端「隐藏窗口渲染」怎么落（**需桌面环境验证**）
 
 CLI 侧**已就绪** ✓：`render -t png|jpg|pdf`、`play -t wav` 需要宿主注入两个**可选能力**
-（`CliIo.rasterize` / `CliIo.synthesize` ✓），没有就**明确报错 + 退出码 4** ✓。
+（`CliIo.rasterize` / `CliIo.synthesizeToFile` ✓），没有就**明确报错 + 退出码 4** ✓。
 
-**要接的是"谁提供这两个能力"** —— 决策②：用**隐藏窗口**（离屏 webview）复用应用既有渲染：
+**2026-12-24 已接线的是 WAV**（用户实报：桌面端开着、能正常播放，CLI 导出 wav 却说"当前环境没有该能力"）：
+
+```
+ijipu cli play -i 谱.jps -t wav -o out.wav
+  └─ 嵌入版：QuickJS 里 host.audio.synthesize(reqJson) → Rust cli_host（命名管道）
+     独立 Node 包：hostIo.ts 的管道客户端 → 同一条管道
+     ① CLI 先把谱编成 MIDI 字节（与 `-t midi` 同一份产物），整段 base64 发给管道
+     ② Rust 管道线程等主窗口就绪（`cli_host_ready`；最多 20 秒）后发 Tauri 事件
+        `ijipu://cli-host-request` 给**运行中的主窗口**（`src/playback/cliHost.ts` 监听）
+     ③ 主窗口调用音频模块的离线合成（与界面导出 WAV 同一套 SpessaSynth 链路 / 音色库）
+     ④ 主窗口分块把 WAV 字节回传（`cli_host_audio_chunk`），完成时 `cli_host_audio_done`
+        → Rust 写进私有临时 WAV → 管道回 `result.wavPath`
+     ⑤ CLI 把临时 WAV 复制到 `-o`，回报「已写入 …（WAV，N 字节）」，再删临时文件
+```
+
+失败一律如实报：主窗口没开 / 还没加载完 / 缺音色库 → 退出码 4 + 中文原因
+（`WAV 合成失败：…`）；**同一时刻只允许一个合成任务**，后到的请求会被直接回"桌面端正在合成另一个 WAV"，
+不会覆盖前一个的任务。
+
+> 为什么走**主窗口**而不是起隐藏窗口：用户机器上主窗口本来就开着、音色库也已经在缓存里；
+> 复用它不需要新开 webview，也不会出现"第二份合成环境没加载音色库"的假失败。
+> 隐藏窗口 / 一次性子进程是**应用没在跑**时的另一条路（§七之三 通道②，尚未落）。
+
+**位图（png/jpg/pdf）还要接"谁提供这个能力"** —— 决策②：用**隐藏窗口**（离屏 webview）复用应用既有渲染：
 
 ```
 ijipu.exe cli render -i 谱.jps -t png -o out.png
@@ -643,7 +666,7 @@ ijipu.exe cli render -i 谱.jps -t png -o out.png
 
 | 通道 | 何时用 | 现状 |
 |---|---|---|
-| ① **命名管道**（应用在跑） | 应用已开着 ⇒ CLI 连上去要能力 | **管道与协议已落 ✓**（Rust 单测：真建管道、真连、真收发 JSON）；**能力转交前端待下一批** ✗ |
+| ① **命名管道**（应用在跑） | 应用已开着 ⇒ CLI 连上去要能力 | **管道与协议已落 ✓**（Rust 单测：真建管道、真连、真收发 JSON）；**音频 `synthesize` 已转交运行中主窗口 ✓（2026-12-24）**；位图 `rasterize` 尚未接线 ✗ |
 | ② **一次性子进程**（应用没跑） | CLI 自己起一个隐藏窗口的宿主，拿完字节即退 | 未落 ✗ |
 
 **管道名（单一口径，两端必须一致）**：`\\.\pipe\ijipu-cli-<USERNAME>`（取不到 `USERNAME` 时用 `default`）。
@@ -659,16 +682,31 @@ ijipu.exe cli render -i 谱.jps -t png -o out.png
 **方法白名单**：`ping`（探活，CLI 用它判断"应用在不在跑"）、`capabilities`（能力自检，**如实**）、
 `rasterize`、`synthesize`。未知方法一律拒绝。
 
-**怎么开启（默认关，沿用方案 B 的安全口径）**：
-```powershell
-$env:IJIPU_CLI_HOST = "1"; .\ijipu.exe      # 或：.\ijipu.exe --cli-host
+**合成请求/回包**（2026-12-24）：
+```jsonc
+→ {"id":1,"method":"synthesize","midi":"<base64 MIDI>"}
+← {"id":1,"ok":true,"result":{"wavPath":"C:\\Users\\…\\AppData\\Local\\Temp\\ijipu-cli-wav-<pid>-<job>.wav"}}
+← {"id":1,"ok":false,"error":"桌面端合成 WAV 失败：…"}   // 窗口里没装好音色库等
 ```
-管道用**默认安全描述符**（创建者 + SYSTEM/Administrators）⇒ 只允许**同一用户**连接；
-设置项接入后会改成"设置里显式开"（`adj876+`）。
+主窗口到管道线程这一段是**Tauri 事件 + 分块回传**（不走 JSON 管道，避免把整首 WAV 塞进一行 JSON）：
+- Rust → 前端：`ijipu://cli-host-request`，负载 `{ job, midi }`（`midi` 是 base64）；
+- 前端 → Rust：`cli_host_audio_chunk { job, base64 }`（分块追加到临时文件）、
+  `cli_host_audio_done { job }`、`cli_host_audio_fail { job, error }`；
+- 前端装好监听后调一次 `cli_host_ready` 告诉 Rust "可以发任务了"。
+- `capabilities` 现在如实回 `raster:false`、`audio:true` + 原因文案。
 
-> ⚠ **现在别指望 `-t png` 能通**：`capabilities` 会如实回 `raster/audio = false` 并给原因
-> （"渲染转交前端的接线尚未落地"）⇒ CLI 仍然报退出码 4 + 原因 ✓。这是**刻意的**：宁可报"还没接"，
-> 也不给"看起来成功了"的假象 ✗。
+**怎么开启（2026-12-24 起默认开；可关）**：
+新版桌面端**一启动就在听管道**，不需要任何环境变量，也不需要在设置里开。确实要关时：
+```powershell
+$env:IJIPU_CLI_HOST = "0"   # 或 false；旧的 IJIPU_CLI_HOST=1 / --cli-host 仍被接受
+.\ijipu.exe
+```
+管道名 `\\.\pipe\ijipu-cli-<USERNAME>`，用**默认安全描述符**（创建者 + SYSTEM/Administrators）
+⇒ 只允许**同一用户**连接；方法白名单同上。默认开的原因见 `docs/ERRORS-LOG.md` 里那条
+（用户实报：本来以为要去设置里开，结果 CLI 永远连不上 ⇒ 改成默认开）。
+
+> ⚠ `-t png|jpg|pdf` 仍未接线：`capabilities` 如实回 `raster = false` 并给原因
+> ⇒ CLI 仍然报退出码 4 + 原因 ✓。这是**刻意的**：宁可报"还没接"，也不给"看起来成功了"的假象 ✗。
 
 ## 八、实现约定（给后续维护者，来自项目铁律）
 

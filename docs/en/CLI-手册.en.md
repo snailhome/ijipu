@@ -518,13 +518,27 @@ The command name `play` comes from sharing the same playback logic as in-app aud
 已写入 我的谱.mid（MIDI，225 字节）
 ```
 
-`-t wav` requires soundfont sample synthesis and is likewise available only in the desktop build:
+`-t wav` requires soundfont sample synthesis. When a **new desktop build's main window is open**,
+the CLI hands the MIDI to that window and it renders the WAV with the same soundbank and offline
+renderer as in-app export, writing straight to the file given with `-o`:
+
+```text
+> ijipu cli play -i samples\ershenbu.jps -t wav -o 我的谱.wav
+已写入 我的谱.wav（WAV，1234567 字节）
+```
+
+If the desktop app is not running, is too old, or its window has not finished loading, the CLI
+honestly reports that it has no such capability (exit code 4):
 
 ```text
 > ijipu cli play -i samples\ershenbu.jps -t wav -o 我的谱.wav
 WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能力。
   可用：-t midi（任意环境）｜或改用桌面端：ijipu cli play -i <谱> -t wav -o <输出.wav>
 ```
+
+When you see this message: open the new iJipu desktop app, wait for its main UI to appear, then
+run the same command again. A synthesis failure (for example a missing soundbank) is reported on a
+separate line starting with `WAV 合成失败：`.
 
 ### 2.8 `batch`: directory batch operations
 
@@ -698,6 +712,8 @@ iJipu CLI doctor
 
 Add `--json` for scripts to read:
 
+> When a new desktop app's main window is open, `音频(wav)` above reads `✓` and `--json` reports `"audio": true`.
+
 ```text
 > ijipu cli doctor --json
 {
@@ -809,7 +825,7 @@ Every line of `--format gh` is a GitHub Actions annotation. In a pre-commit hook
 | `render -t midi` / `play -t midi` | ✓ | Binary MIDI, **`-o` must name a file** |
 | `render -t musicxml` | ✓ | Score interchange format, plain text; omit `-o` to write to stdout |
 | `render -t png` `-t jpg` `-t pdf` | ✗ exit code 4 | Requires the hidden-window render channel ⇒ use "Export" in the app |
-| `play -t wav` | ✗ exit code 4 | Requires soundfont sample synthesis ⇒ use preview / export in the app |
+| `play -t wav` | ✓ (new desktop app open) / ✗ exit code 4 | The MIDI is handed to the running iJipu main window, which synthesizes WAV with the soundbank; if the app is closed or too old ⇒ exit code 4 |
 | `lint --watch` | ✗ exit code 1 | **The embedded build does not have** this capability; the **standalone Node package** (`@ijipu/cli`) supports it ✓ |
 | `register` / `unregister` / `status` | ✓ (desktop only) | Must read and write the current user's registry; standalone Node environment ⇒ exit code 6 |
 
@@ -821,8 +837,8 @@ Both run the **same command logic**; the only difference is "who provides the ca
 
 | Path | Command form | Registry capability | Bitmap / audio |
 | --- | --- | --- | --- |
-| **Embedded build** (present once the app is installed) | Before registration use the full path; after registration `ijipu cli <命令>` | ✓ Yes | ✗ Reports exit code 4 |
-| **Standalone Node package** (for CI / machines without the app) | Once the standalone Node package `@ijipu/cli` is installed there is **no `cli` layer**: call `ijipu <命令>` directly | ✗ Exit code 6 | ✗ Same as above |
+| **Embedded build** (present once the app is installed) | Before registration use the full path; after registration `ijipu cli <命令>` | ✓ Yes | Bitmap: ✗ exit code 4. Audio (`-t wav`): ✓ when a new desktop app is open, otherwise exit code 4 |
+| **Standalone Node package** (for CI / machines without the app) | Once the standalone Node package `@ijipu/cli` is installed there is **no `cli` layer**: call `ijipu <命令>` directly | ✗ Exit code 6 | Bitmap: ✗ exit code 4. Audio (`-t wav`): ✓ if the desktop app on that machine is open, otherwise exit code 4 |
 
 ### 3.3 Platform Limitations (Windows)
 

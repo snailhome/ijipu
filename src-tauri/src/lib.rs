@@ -1303,6 +1303,33 @@ fn cli_video_result(app: tauri::AppHandle, ok: bool, bytes: u64, audio: bool, me
     app.exit(if ok { 0 } else { 1 });
 }
 
+/**
+ * 2026-12-24：命令行 WAV 导出的主窗口侧接线（`cli_host.rs`）。
+ *
+ * 流程：管道线程 `emit("ijipu://cli-host-request", {job, midi})` → 前端用音色库离线渲染出 WAV →
+ * 分块 `invoke cli_host_audio_chunk` 写临时文件 → `invoke cli_host_audio_done` 通知管道线程去取。
+ * 失败走 `cli_host_audio_fail` 把中文原因带回 CLI（**不假装成功**）。
+ */
+#[tauri::command]
+fn cli_host_ready() {
+    cli_host::mark_ready();
+}
+
+#[tauri::command]
+fn cli_host_audio_chunk(job: u64, b64: String) -> Result<u64, String> {
+    cli_host::audio_chunk(job, &b64)
+}
+
+#[tauri::command]
+fn cli_host_audio_done(job: u64) -> Result<(), String> {
+    cli_host::audio_done(job)
+}
+
+#[tauri::command]
+fn cli_host_audio_fail(job: u64, message: String) -> Result<(), String> {
+    cli_host::audio_fail(job, &message)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // adj539：必须在 webview 起来之前清（否则旧 SW 已经抢先把页面喂成白屏）——见函数注释。
@@ -1417,9 +1444,13 @@ pub fn run() {
                     let _ = w.hide();
                 }
             }
-            // adj875：命令行能力宿主（命名管道）。**默认不开** —— 只有显式给了
-            // `IJIPU_CLI_HOST=1` 或内部开关 `--cli-host` 才起 ⇒ 双击打开的现状行为一字不变 ✓。
-            cli_host::start_if_enabled(app.handle().clone());
+            // adj875/2026-12-24：命令行能力宿主（命名管道）。**默认开启**（用户实报：桌面端开着、
+            // 能正常播放，但 CLI 导出 WAV 说"当前环境没有该能力" ⇒ 管道必须默认就在听）；
+            // 需要时用 `IJIPU_CLI_HOST=0` 关掉。隐藏出片窗口（cli_video::is_worker）不起管道
+            // ——它只是 CLI 起的临时子进程，不是给用户开着的桌面端。
+            if !cli_video::is_worker() {
+                cli_host::start_if_enabled(app.handle().clone());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1479,6 +1510,11 @@ pub fn run() {
             cli_video_write,
             cli_video_progress,
             cli_video_result,
+            // 2026-12-24：命令行 WAV 导出——运行中主窗口的合成接线（就绪通知 / 分块写 / 完成 / 失败）
+            cli_host_ready,
+            cli_host_audio_chunk,
+            cli_host_audio_done,
+            cli_host_audio_fail,
             // adj1085：桌面壳本机配置（%APPDATA%\iJipu\settings.json）
             prefs::prefs_load,
             prefs::prefs_save,

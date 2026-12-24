@@ -646,6 +646,43 @@ console.log('\n— 命令行（A·P1–P4）—')
     d.capabilities.svg === true && d.capabilities.midi === true && d.capabilities.raster === false && d.capabilities.audio === false,
     JSON.stringify(d.capabilities),
   )
+  // 2026-12-24：注入音频合成宿主后 doctor 必须报 true（能力如实，不再一律 false）
+  const io2 = makeIo({})
+  io2.io.synthesizeToFile = async () => ({ bytes: 0 })
+  await runCli(['doctor', '--json'], io2.io)
+  const d2 = JSON.parse(String(io2.logs.join('')))
+  check('2026-12-24 doctor 如实报告能力（注入合成宿主后 audio 必须 true）', d2.capabilities.audio === true, JSON.stringify(d2.capabilities))
+}
+
+// ⑥b 2026-12-24：WAV 合成走宿主注入的 `synthesizeToFile`（运行中的桌面端主窗口合成）
+{
+  const wavFake = makeIo({ '(stdin)': GOOD })
+  let sawHead = ''
+  let sawOut = ''
+  wavFake.io.synthesizeToFile = async ({ midi, output }) => {
+    sawHead = String.fromCharCode(midi[0] ?? 0, midi[1] ?? 0, midi[2] ?? 0, midi[3] ?? 0)
+    sawOut = output
+    return { bytes: 4321 }
+  }
+  const rw = await runCli(['play', '-i', '-', '-t', 'wav', '-o', 'x.wav'], wavFake.io)
+  const wavLog = String(wavFake.logs.join(''))
+  check(
+    '2026-12-24 有合成宿主时 `play -t wav` ⇒ 0：MIDI 交给宿主，输出「已写入 x.wav（WAV，4321 字节）」且不再报"没有该能力"',
+    rw.code === EXIT.ok && sawHead === 'MThd' && sawOut === 'x.wav' &&
+      wavLog.includes('已写入 x.wav（WAV，4321 字节）') && wavFake.errs.length === 0,
+    `code=${rw.code} head=${sawHead} out=${sawOut} log=${JSON.stringify(wavLog)} err=${wavFake.errs.join('｜')}`,
+  )
+  const wavFail = makeIo({ '(stdin)': GOOD })
+  wavFail.io.synthesizeToFile = async () => {
+    throw new Error('连不上桌面端的能力宿主')
+  }
+  const rwf = await runCli(['play', '-i', '-', '-t', 'wav', '-o', 'y.wav'], wavFail.io)
+  check(
+    '2026-12-24 合成宿主失败 ⇒ 4，stderr 带中文原因（「WAV 合成失败：连不上…」），不写文件',
+    rwf.code === EXIT.render && wavFail.files['y.wav'] === undefined &&
+      wavFail.errs.some((e) => e.includes('WAV 合成失败：连不上桌面端的能力宿主')),
+    `code=${rwf.code} err=${wavFail.errs.join('｜')}`,
+  )
 }
 
 // ⑦ `--watch` 的两条**可断言契约**（长驻进程本身不在这里跑 —— 那会悬挂测试 ✗，
@@ -827,6 +864,37 @@ console.log('\n— 命令行（A·P1–P4）—')
   const missing = makeHost({}, true)
   missing.host.argv = ['lint', '-i', '不存在.jps']
   check('adj942 内嵌入口：宿主读文件失败 ⇒ 2（"输入不存在"的对外承诺不变 ✓）', (await runEmbeddedCli(missing.host)).code === EXIT.noInput)
+
+  // 2026-12-24：内嵌版的 WAV 合成由 `host.audio.synthesize`（Rust 命名管道 → 主窗口）提供
+  const wavHost = makeHost({ '(stdin)': GOOD })
+  let audioReq = ''
+  wavHost.host.audio = {
+    synthesize: (reqJson) => {
+      audioReq = reqJson
+      return JSON.stringify({ ok: true, bytes: 9876 })
+    },
+  }
+  wavHost.host.argv = ['play', '-i', '-', '-t', 'wav', '-o', 'out.wav']
+  const rwav = await runEmbeddedCli(wavHost.host)
+  let audioParsed: { midi?: string; output?: string } = {}
+  try { audioParsed = JSON.parse(audioReq) as typeof audioParsed } catch { /* 空串在下面判 */ }
+  const audioMidi = audioParsed.midi !== undefined ? Buffer.from(audioParsed.midi, 'base64') : Buffer.alloc(0)
+  check(
+    '2026-12-24 内嵌入口音频通道走通：`play -t wav` ⇒ 0，宿主 `audio.synthesize` 拿到 base64 MIDI（MThd 开头）与输出路径，输出「已写入 out.wav（WAV，9876 字节）」',
+    rwav.code === EXIT.ok && audioParsed.output === 'out.wav' && audioMidi.subarray(0, 4).toString('latin1') === 'MThd' &&
+      String(wavHost.out.join('')).includes('已写入 out.wav（WAV，9876 字节）'),
+    `code=${rwav.code} out=${audioParsed.output} head=${audioMidi.subarray(0, 4).toString('latin1')} log=${JSON.stringify(String(wavHost.out.join('')))} err=${wavHost.errs.join('｜')}`,
+  )
+  const wavBad = makeHost({ '(stdin)': GOOD })
+  wavBad.host.audio = { synthesize: () => JSON.stringify({ ok: false, error: '桌面端没开' }) }
+  wavBad.host.argv = ['play', '-i', '-', '-t', 'wav', '-o', 'out.wav']
+  const rwbad = await runEmbeddedCli(wavBad.host)
+  check(
+    '2026-12-24 内嵌入口音频宿主回 `{ok:false,error}` ⇒ 4，stderr = 「WAV 合成失败：桌面端没开」，不写文件',
+    rwbad.code === EXIT.render && Object.keys(wavBad.bin).length === 0 &&
+      wavBad.errs.some((e) => e.includes('WAV 合成失败：桌面端没开')),
+    `code=${rwbad.code} err=${wavBad.errs.join('｜')}`,
+  )
 
   /**
    * `TextEncoder` 补丁：**QuickJS 没有 TextEncoder**，而引擎的 MIDI 产出要用它

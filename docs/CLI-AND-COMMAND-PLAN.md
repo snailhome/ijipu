@@ -292,8 +292,10 @@ docs/CLI.md          ← 新增    命令参考 + CI 示例（GitHub Actions / p
    + 两条通道 + 能力缺失时的退出码 4（**待做**）；
 3. **应用侧能力宿主** —— 命名管道服务端（**已落 `adj875`**：`src-tauri/src/cli_host.rs`，管道名
    `\\.\pipe\ijipu-cli-<USERNAME>`、一行一个 JSON、方法白名单 `ping`/`capabilities`/`rasterize`/`synthesize`；
-   默认**关**，用 `IJIPU_CLI_HOST=1` 或内部开关 `--cli-host` 开启；Rust 单测真连真收发 ✓）
-   + **把请求转交前端**、由前端复用 `src/export` 渲染后回传（**待做**）；一次性子进程的隐藏窗口模式（**待做**）；
+   2026-12-24 起默认**开**（`IJIPU_CLI_HOST=0`/`false` 关，旧 `=1`/`--cli-host` 仍接受）；Rust 单测真连真收发 ✓）
+   + **把请求转交前端**：`synthesize`（WAV）已接线（2026-12-24：管道 → Tauri 事件 `ijipu://cli-host-request`
+     交给运行中的主窗口 `src/playback/cliHost.ts` → 与界面导出同一套 SpessaSynth 离线合成 → 分块回传写临时 WAV）；
+     `rasterize`（png/jpg/pdf）**待做**；一次性子进程的隐藏窗口模式（**待做**）；
 4. **安装器** —— exe 路径发现与（可选的）PATH/`App Paths` 注册（**待做**）。
    > ⚠ **本节第 4 条的定位已被 §十（三次裁决）订正**：`adj942` 起 CLI **内嵌在 `ijipu.exe` 里**
    > ⇒ "CLI 能不能用"**不再依赖** exe 路径发现；剩下的只是"想直接敲 `ijipu` 而不是 `ijipu.exe`"

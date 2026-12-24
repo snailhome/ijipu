@@ -9,6 +9,7 @@
  */
 import { eventsToMidi, pcmToWav, type PlayEvent } from '@ijipu/engine'
 import { Mp3Encoder } from '@breezystack/lamejs'
+import type { BasicMIDI } from 'spessasynth_core'
 
 /** 渲染采样率 */
 export const RENDER_SAMPLE_RATE = 44100
@@ -28,7 +29,6 @@ export async function renderToAudioBuffer(
 ): Promise<AudioBuffer> {
   // adj349：动态加载 spessasynth_core/spessasynth_lib（大库）——导出时才按需加载，减首包
   const { BasicMIDI } = await import('spessasynth_core')
-  const { WorkletSynthesizer } = await import('spessasynth_lib')
 
   // 1. 播放序列 → 标准 MIDI 字节（含反复展开/多声部分轨；复用引擎，保证与试听一致）
   const midiBytes = eventsToMidi(events, { bpm: opts.bpm, title: opts.title })
@@ -39,11 +39,36 @@ export async function renderToAudioBuffer(
   let endMs = 500
   for (const e of events) endMs = Math.max(endMs, e.atMs + e.durationMs)
   const len = Math.max(1, Math.ceil((endMs / 1000) * RENDER_SAMPLE_RATE))
+  return renderMidiOffline(midi, len, soundBank)
+}
+
+/**
+ * MIDI 字节 → AudioBuffer（2026-12-24：给命令行 WAV 导出用）。
+ *
+ * 为什么单开一个入口：命令行（`ijipu cli play -t wav`）走的是 MIDI（引擎渲染结果），
+ * 手里没有 `PlayEvent[]`；而主窗口里能用的只有「音色库 + AudioContext」。
+ * 与 `renderToAudioBuffer` 共用同一条 SpessaSynth 离线渲染链，渲染口径一致。
+ * 时长从 MIDI 自己的 `duration`（秒）读，再加 1.5 秒尾巴让尾音/释音自然收掉。
+ */
+export async function renderMidiToAudioBuffer(midiBytes: Uint8Array, soundBank: ArrayBuffer): Promise<AudioBuffer> {
+  const { BasicMIDI } = await import('spessasynth_core')
+  const midiBuf = midiBytes.buffer.slice(midiBytes.byteOffset, midiBytes.byteOffset + midiBytes.byteLength) as ArrayBuffer
+  const midi = BasicMIDI.fromArrayBuffer(midiBuf)
+  const seconds = Math.max(0.5, midi.duration) + 1.5
+  const len = Math.max(1, Math.ceil(seconds * RENDER_SAMPLE_RATE))
+  return renderMidiOffline(midi, len, soundBank)
+}
+
+/**
+ * 共用的离线渲染：BasicMIDI + 音色库 → OfflineAudioContext → AudioBuffer。
+ * （音源仅首次使用时由调用方下载并缓存；此处直接使用传入 ArrayBuffer）
+ */
+async function renderMidiOffline(midi: BasicMIDI, len: number, soundBank: ArrayBuffer): Promise<AudioBuffer> {
+  const { WorkletSynthesizer } = await import('spessasynth_lib')
   const ctx = new OfflineAudioContext(2, len, RENDER_SAMPLE_RATE)
   await ctx.audioWorklet.addModule(WORKLET_URL)
   const synth = new WorkletSynthesizer(ctx)
   synth.connect(ctx.destination)
-  // 音源仅首次使用时由调用方下载并缓存；此处直接使用传入 ArrayBuffer
   await synth.startOfflineRender({
     midiSequence: midi,
     soundBankList: [{ bankOffset: 0, soundBankBuffer: soundBank }],

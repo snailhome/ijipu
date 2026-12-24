@@ -82,9 +82,16 @@ export type CliIo = {
    */
   rasterize?: (req: { svgs: string[]; type: 'png' | 'jpg' | 'pdf'; scale: number; title: string }) => Promise<Uint8Array[]>
   /**
-   * adj803（A·P3）**可选能力**：MIDI → WAV（需要 AudioContext + 音色库 ⇒ 同理由宿主注入）。
+   * 2026-12-24 **可选能力**：MIDI → WAV **并直接写入 `output`**（运行中的桌面端主窗口合成）。
+   *
+   * 为什么不是「返回字节、CLI 自己写文件」：真正合成的不是 CLI 进程本身，而是**开着的桌面端
+   * 主窗口**（音色库 + AudioContext 只在主窗口里有，见 `src/playback/cliHost.ts`）；
+   * 主窗口把 WAV 写进主进程给的临时文件，主进程再复制到 `output`。大文件不必来回穿管道。
+   * `output` 相对路径按**CLI 当前目录**解析（宿主/主进程负责拼绝对路径）。
+   * 失败**抛异常并带中文原因**（CLI 收成「WAV 合成失败：…」+ 退出码 4）。
+   * 未注入 ⇒ 明确报错（退出码 4），不假装成功。
    */
-  synthesize?: (midi: Uint8Array) => Promise<Uint8Array>
+  synthesizeToFile?: (req: { midi: Uint8Array; output: string }) => Promise<{ bytes: number }>
   /**
    * adj1084 **可选能力**：导出动态谱视频（MP4）。
    *
@@ -143,7 +150,7 @@ export type CliIo = {
   }) => Promise<{ bytes: number; audio: boolean }>
   /**
    * adj814（A·P4 尾项）**可选能力**：监视文件变化（`--watch` 用）。
-   * 与 `rasterize`/`synthesize` 同一口径：**宿主注入** ✓（node 入口用 `fs.watch` ✓；测试注入假实现 ✓）；
+   * 与 `rasterize`/`synthesizeToFile` 同一口径：**宿主注入** ✓（node 入口用 `fs.watch` ✓；测试注入假实现 ✓）；
    * 未注入时 `--watch` **明确报错**（退出码 1）而不是"静默不监视" ✗。
    * @returns 取消监视的函数
    */
@@ -152,7 +159,7 @@ export type CliIo = {
    * adj944（用户需求「只有注册后，打开终端就能 `ijipu cli`」）**可选能力**：注入本机
    * "注册/解除 PATH"所需的 IO（安装目录 / 读写 `HKCU\Environment\Path` / App Paths）。
    *
-   * 与 `rasterize`/`synthesize`/`watchFile` **同一口径**：由宿主注入 ✓ ——
+   * 与 `rasterize`/`synthesizeToFile`/`watchFile` **同一口径**：由宿主注入 ✓ ——
    * 桌面端 exe（内嵌 CLI）注入 Rust 实现；独立 Node 入口**不注入** ⇒
    * `register`/`unregister`/`status` **明确报错（退出码 6）**，不假装成功 ✗。
    * 逻辑本身（字符串口径 + 编排）在 `envPath.ts`，与全局设置里那个按钮**共用一份** ✓。
@@ -969,7 +976,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
       // M0：MusicXML 是纯文本（ScoreIR → 文本），任意环境都有，不依赖桌面渲染
       musicxml: true,
       raster: io.rasterize !== undefined,
-      audio: io.synthesize !== undefined,
+      audio: io.synthesizeToFile !== undefined,
       // adj1084：动态谱视频（WebCodecs）——同样只有桌面宿主能给
       video: io.encodeVideo !== undefined,
     }
@@ -1153,9 +1160,10 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     if (type === 'wav') {
       /**
        * adj803（A·P3）：WAV 需要"采样合成"（AudioContext + 音色库 ⇒ 应用侧已有 ✓）；
-       * 由宿主注入 `synthesize`（桌面端隐藏窗口/后台合成）✓；无此能力 ⇒ 明确报错 ✓。
+       * 2026-12-24 起由宿主注入 `synthesizeToFile`：把 MIDI 交给**运行中的桌面端主窗口**合成并落盘
+       * （管道 → `src/playback/cliHost.ts`）；无此能力/合成失败 ⇒ 明确报错 + 退出码 4 ✓。
        */
-      if (io.synthesize === undefined) {
+      if (io.synthesizeToFile === undefined) {
         io.err(
           tr(
             'WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能力。\n' +
@@ -1170,10 +1178,17 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
         io.err(tr('WAV 是二进制，必须用 -o 指定文件（不能用 stdout）', 'WAV is binary; use -o to name a file (stdout is not supported)'))
         return { code: EXIT.usage }
       }
-      const wav = await io.synthesize(bytes)
-      await io.writeFile(p.output, wav)
-      if (!p.quiet) line(io, tr(`已写入 ${p.output}（WAV，${wav.length} 字节）`, `Wrote ${p.output} (WAV, ${wav.length} bytes)`))
-      return { code: EXIT.ok, json: { schema: 1, type: 'wav', output: p.output, bytes: wav.length } }
+      let wavBytes = 0
+      try {
+        // 宿主负责「合成 + 写到 output」；失败原因原样带回来（比如桌面端没开 / 窗口还没就绪 / 合成报错）
+        wavBytes = (await io.synthesizeToFile({ midi: bytes, output: p.output })).bytes
+      } catch (e) {
+        const reason = e instanceof Error ? e.message : String(e)
+        io.err(tr(`WAV 合成失败：${reason}`, `WAV synthesis failed: ${reason}`))
+        return { code: EXIT.render }
+      }
+      if (!p.quiet) line(io, tr(`已写入 ${p.output}（WAV，${wavBytes} 字节）`, `Wrote ${p.output} (WAV, ${wavBytes} bytes)`))
+      return { code: EXIT.ok, json: { schema: 1, type: 'wav', output: p.output, bytes: wavBytes } }
     }
     io.err(tr(`play 的 -t 支持 midi | wav（收到 “${type}”）`, `play -t supports midi | wav (got “${type}”)`))
     return { code: EXIT.usage }
