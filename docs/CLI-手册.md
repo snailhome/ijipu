@@ -2,7 +2,7 @@
 
 > - 适用版本：**与当前 iJipu 应用版本一致**（手册随应用一起发布，不单独钉版本号）
 > - 许可：**AGPL-3.0** ｜ 源码与问题反馈：<https://github.com/snailhome/ijipu>
-> - 共 13 个命令。下文示例均为**实跑输出**：以 `>` 开头的是输入的命令，紧随其后的是该命令的真实输出
+> - 共 15 个命令。下文示例均为**实跑输出**：以 `>` 开头的是输入的命令，紧随其后的是该命令的真实输出
 >   （这些示例都在 Windows 上**实跑过**，输出原文照录；**示例里的版本号是当时实跑环境的版本**，
 >   不代表本手册只适用那个版本）。
 > - 本手册面向使用者，只讲有什么、怎么用；命令行的实现与维护说明见 `docs/CLI.md`。
@@ -121,6 +121,7 @@ iJipu CLI 注册状态：已注册 ✓（终端里可以直接敲 ijipu）
 | 命令 | 作用 | 关键选项 |
 | --- | --- | --- |
 | `format` | 按应用规范规范化源码（与应用编辑器的格式化结果一致） | `-i` `-o` `--check` `--in-place` `--diff` |
+| `reflow` | 按版面把小节重新断行（不改音符、歌词等内容） | `-i` `-o` `--max-bars` `--target-lines` `--ink-ratio` `--check` `--in-place` `--diff` |
 | `lint` | 语法检查（有错 ⇒ 退出码 3）；输入可以是目录 | `-i` `-r` `--filter` `--format text\|json\|gh` `--watch` |
 | `info` | 谱面概况（调号 / 行数 / 分组 / 问题数） | `-i` `-t text\|json` `--json` |
 | `render` | 渲染导出：`-t svg` ｜ `-t midi` ｜ `-t musicxml` ｜ `-t png` `-t jpg` `-t pdf` ｜ `-t mp4` | `-i` `-t` `-o` `--crop` `--pad` `--ink` `--mark` `--sound` |
@@ -318,9 +319,83 @@ Q: 1 2 3 4 |
 -o 与 --in-place 不能同时给：-o 是"另存到那个文件"，--in-place 是"原地覆盖源文件"
 ```
 
-（退出码 1。`batch` / `set` 遇到同一组合也是这个口径，不做推断。）
+（退出码 1。`batch` / `set` / `reflow` 遇到同一组合也是这个口径，不做推断。）
 
-### 2.5 `info`：谱面概况
+### 2.5 `reflow`：按版面重排小节
+
+重排会把连续的曲词行按谱面页面设置重新断行（音高、歌词、声部编号和分页等内容不变；声部标记会按规范写法写出，例如 `Q1"高声部"` 写成 `Q"高声部"`）。选项：
+
+- `--max-bars N`（别名 `--max-measures N`）：每行最多 N 个小节；不给时按页面宽度与字号自动排；
+- `--target-lines N`：目标行数；
+- `--ink-ratio 0.05-1`：固定部分最多占可用宽的比例；
+- `--check`：只检查是否需要重排（需要改动 ⇒ 退出码 3；不会写文件）；
+- `--diff`：逐行打印 `-` 旧 / `+` 新；`-o <文件>` 另存；`--in-place` 原地写回；`--json` 机器可读输出。
+
+下面这份 `重排谱.jps` 有两小节：
+
+```text
+V: 1.0
+B: 重排演示
+D: C
+P: 4/4
+Q: 1 2 3 4 | 5 6 7 1 |
+```
+
+**① 每行最多 1 小节**：
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1
+V: 1.0
+B: 重排演示
+D: C
+P: 4/4
+Q: 1 2 3 4 |
+Q: 5 6 7 1 |
+```
+
+**② 只检查是否需要重排**（只读）：
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 --check
+需要重排 ✗
+```
+
+不限制行宽时，这份谱本来就能放在一行里：
+
+```text
+> ijipu cli reflow -i 重排谱.jps --check
+无需重排 ✓
+```
+
+**③ 查看差异、另存与原地写回**：
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 --diff
+- Q: 1 2 3 4 | 5 6 7 1 |
++ Q: 1 2 3 4 |
++ Q: 5 6 7 1 |
+```
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 -o 重排谱.结果.jps
+已写入 重排谱.结果.jps
+```
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 --in-place
+已原地重排：重排谱.jps
+```
+
+**④ 语法有错时不重排、不写文件**（退出码 3）：
+
+```text
+> ijipu cli reflow -i 错谱.jps
+错谱.jps 第 5 行：引号注释未闭合
+```
+
+`--max-bars`、`--target-lines`、`--ink-ratio` 的非法值按用法错误处理（退出码 1）；部分单元（临时多声部、分页边界等）原样保留，不能继续断行时会在 stderr 给出说明。
+
+### 2.6 `info`：谱面概况
 
 ```text
 > ijipu cli info -i samples\ershenbu.jps
@@ -339,7 +414,7 @@ Q: 1 2 3 4 |
   "groups": 3,
 ```
 
-### 2.6 `render`：渲染导出
+### 2.7 `render`：渲染导出
 
 输出类型：`-t svg|midi|musicxml|png|jpg|pdf|mp4`。
 
@@ -508,7 +583,7 @@ MP4 需要"桌面端隐藏窗口"通道（WebCodecs 编码）；当前环境没�
   或改用 -t svg（任意环境）｜-t midi（任意环境）。
 ```
 
-### 2.7 `play`：导出音频文件
+### 2.8 `play`：导出音频文件
 
 命令名 `play`（播放）来自它与应用试听共用同一套播放逻辑；在本手册的语境里，它的用途是
 **把这份谱导出为音频文件**。输出类型：`-t midi|wav`。
@@ -537,7 +612,7 @@ WAV 需要采样合成（音色库 + AudioContext），当前环境没有该能�
 遇到这条提示：先把新版 iJipu 桌面端打开、等主界面出来，再重跑同一条命令。
 合成失败（比如缺音色库）时会另报一行以 `WAV 合成失败：` 开头的原因。
 
-### 2.8 `batch`：目录批量操作
+### 2.9 `batch`：目录批量操作
 
 `-t` 可用逗号组合（一次遍历目录、同时产出多种结果）；可用任务：`lint` / `svg` / `midi` / `fmt`。
 
@@ -607,7 +682,7 @@ batch 不写 -o 时产物就地输出；而 `-t fmt` 就地就是原地覆盖源
 
 任务名写错（如 `-t lint,png`）直接报用法错误（退出码 1）。
 
-### 2.9 `settings` / `config` / `set`：查看设置、写入设置
+### 2.10 `settings` / `config` / `set`：查看设置、写入设置
 
 前两条只读；第三条 `set` 把设置**写进谱面**（源码里那行 `# jps-config`，跟着文件保存）。
 
@@ -695,7 +770,7 @@ Q:1 2 3 4|
 > 只让本次按某个值运行、不写进文件：用 `-s`（见上一条）。
 > `set` 的值是**位置参数** `k=v`；`-s` 属于"临时生效"那一路，两者不混用（`set` 上给 `-s` 会报退出码 5）。
 
-### 2.10 `doctor` / `completions`
+### 2.11 `doctor` / `completions`
 
 `doctor` 可查看本机上当前可用的 `-t` 类型（避免执行后才发现该类型不可用）：
 
@@ -745,7 +820,7 @@ _ijipu() {
 completions 支持 bash | zsh | powershell（收到 “foo”）
 ```
 
-### 2.11 `register` / `unregister` / `status`
+### 2.12 `register` / `unregister` / `status`
 
 这三个命令**只在桌面端版本可用**（需要读写当前用户的 PATH 与注册表）。三条命令的形态分别是
 `ijipu cli register`（注册）、`ijipu cli unregister`（解除）、`ijipu cli status`（查看）；
@@ -771,7 +846,7 @@ iJipu CLI 注册状态：未注册 ✗（终端里还敲不了 ijipu）
 并明确报错 + 给出三条可执行建议。注册时还会顺带写入 `HKCU\...\App Paths\ijipu.exe`（于是"运行"对话框、
 资源管理器地址栏敲 `ijipu` 也能启动）；解除时**只删除指向本程序的那一条**。
 
-### 2.12 常见用法
+### 2.13 常见用法
 
 **① 单文件：检查 → 规范化 → 出图**
 
@@ -826,7 +901,7 @@ iJipu CLI 注册状态：未注册 ✗（终端里还敲不了 ijipu）
 | `lint --watch` | ✗ 退出码 1 | **内嵌版没有**该能力；**独立 Node 包**（`@ijipu/cli`）可用 ✓ |
 | `register` / `unregister` / `status` | ✓（仅桌面版） | 要读写当前用户的注册表；独立 Node 环境 ⇒ 退出码 6 |
 
-如需确认本机的实际能力，先执行一次 `ijipu cli doctor`（§2.10）——它会如实报告每一项。
+如需确认本机的实际能力，先执行一次 `ijipu cli doctor`（§2.11）——它会如实报告每一项。
 
 ### 3.2 两条交付路径
 

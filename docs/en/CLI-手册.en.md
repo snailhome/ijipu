@@ -2,7 +2,7 @@
 
 > - Applies to: **the current iJipu application version** (the manual ships with the app and does not pin a version)
 > - License: **AGPL-3.0** | Source and issue tracker: <https://github.com/snailhome/ijipu>
-> - 13 commands in total. All examples below are **real run output**: a line starting with `>` is the command typed, and the line right after it is that command's actual output
+> - 15 commands in total. All examples below are **real run output**: a line starting with `>` is the command typed, and the line right after it is that command's actual output
 >   (every example was **actually run** on Windows and the output is copied verbatim; **the version numbers in the examples are those of the environment used at the time**,
 >   and do not mean that this manual only applies to that version).
 > - This manual is for users and covers only what exists and how to use it; for the implementation and maintenance of the CLI, see `docs/CLI.md`.
@@ -121,6 +121,7 @@ When using your own scores, just replace the path.
 | Command | Purpose | Key options |
 | --- | --- | --- |
 | `format` | Normalize the source according to the app conventions (identical to the formatter result in the app editor) | `-i` `-o` `--check` `--in-place` `--diff` |
+| `reflow` | Re-break measures into lines according to the page (audio content, lyrics and other content unchanged) | `-i` `-o` `--max-bars` `--target-lines` `--ink-ratio` `--check` `--in-place` `--diff` |
 | `lint` | Syntax check (errors ⇒ exit code 3); the input may be a directory | `-i` `-r` `--filter` `--format text\|json\|gh` `--watch` |
 | `info` | Score overview (key / line count / groups / problem count) | `-i` `-t text\|json` `--json` |
 | `render` | Render and export: `-t svg` ｜ `-t midi` ｜ `-t musicxml` ｜ `-t png` `-t jpg` `-t pdf` ｜ `-t mp4` | `-i` `-t` `-o` `--crop` `--pad` `--ink` `--mark` `--sound` |
@@ -318,9 +319,83 @@ Two rules:
 -o 与 --in-place 不能同时给：-o 是"另存到那个文件"，--in-place 是"原地覆盖源文件"
 ```
 
-(Exit code 1. `batch` / `set` use the same convention for this combination and make no guesses.)
+(Exit code 1. `batch` / `set` / `reflow` use the same convention for this combination and make no guesses.)
 
-### 2.5 `info`: score overview
+### 2.5 `reflow`: reflowing measures to the page
+
+Reflow re-breaks consecutive score/lyric lines according to the page settings in the score (pitches, lyrics, voice numbers, page breaks and other content do not change; voice markers are written in canonical form, for example `Q1"高声部"` becomes `Q"高声部"`). Options:
+
+- `--max-bars N` (alias `--max-measures N`): at most N measures per line; omit it to lay out automatically from page width and font size;
+- `--target-lines N`: target number of lines;
+- `--ink-ratio 0.05-1`: maximum share of the available width taken by fixed parts;
+- `--check`: only check whether reflow is needed (exit code 3 when changed; writes nothing);
+- `--diff`: print line-by-line `-` old / `+` new; `-o <file>` save elsewhere; `--in-place` overwrite the file; `--json` machine-readable output.
+
+The following `重排谱.jps` has two measures:
+
+```text
+V: 1.0
+B: 重排演示
+D: C
+P: 4/4
+Q: 1 2 3 4 | 5 6 7 1 |
+```
+
+**① At most 1 measure per line**:
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1
+V: 1.0
+B: 重排演示
+D: C
+P: 4/4
+Q: 1 2 3 4 |
+Q: 5 6 7 1 |
+```
+
+**② Check whether reflow is needed** (read-only):
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 --check
+需要重排 ✗
+```
+
+When no line limit is set, this score already fits on one line:
+
+```text
+> ijipu cli reflow -i 重排谱.jps --check
+无需重排 ✓
+```
+
+**③ Diff, save elsewhere, and in-place write-back**:
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 --diff
+- Q: 1 2 3 4 | 5 6 7 1 |
++ Q: 1 2 3 4 |
++ Q: 5 6 7 1 |
+```
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 -o 重排谱.结果.jps
+已写入 重排谱.结果.jps
+```
+
+```text
+> ijipu cli reflow -i 重排谱.jps --max-bars 1 --in-place
+已原地重排：重排谱.jps
+```
+
+**④ Invalid syntax: reflow does not run and writes nothing** (exit code 3):
+
+```text
+> ijipu cli reflow -i 错谱.jps
+错谱.jps 第 5 行：引号注释未闭合
+```
+
+Invalid values for `--max-bars`, `--target-lines`, and `--ink-ratio` are usage errors (exit code 1); some units (temporary multiple voices, page boundaries, etc.) are kept as-is, and stderr explains when a line cannot be broken further.
+
+### 2.6 `info`: score overview
 
 ```text
 > ijipu cli info -i samples\ershenbu.jps
@@ -339,7 +414,7 @@ Two rules:
   "groups": 3,
 ```
 
-### 2.6 `render`: rendering and export
+### 2.7 `render`: rendering and export
 
 Output types: `-t svg|midi|musicxml|png|jpg|pdf|mp4`.
 
@@ -508,7 +583,7 @@ MP4 需要"桌面端隐藏窗口"通道（WebCodecs 编码）；当前环境没�
   或改用 -t svg（任意环境）｜-t midi（任意环境）。
 ```
 
-### 2.7 `play`: exporting audio files
+### 2.8 `play`: exporting audio files
 
 The command name `play` comes from sharing the same playback logic as in-app audition; in the context of this manual its purpose is
 **to export this score as an audio file**. Output types: `-t midi|wav`.
@@ -540,7 +615,7 @@ When you see this message: open the new iJipu desktop app, wait for its main UI 
 run the same command again. A synthesis failure (for example a missing soundbank) is reported on a
 separate line starting with `WAV 合成失败：`.
 
-### 2.8 `batch`: directory batch operations
+### 2.9 `batch`: directory batch operations
 
 `-t` accepts comma combinations (one directory walk, several outputs at once); available tasks: `lint` / `svg` / `midi` / `fmt`.
 
@@ -610,7 +685,7 @@ batch 不写 -o 时产物就地输出；而 `-t fmt` 就地就是原地覆盖源
 
 A wrong task name (such as `-t lint,png`) reports a usage error directly (exit code 1).
 
-### 2.9 `settings` / `config` / `set`: viewing and writing settings
+### 2.10 `settings` / `config` / `set`: viewing and writing settings
 
 The first two are read-only; the third, `set`, **writes settings into the score** (the `# jps-config` line in the source, saved with the file).
 
@@ -698,7 +773,7 @@ Four rules for **differential writing** (all guarded by assertions):
 > To make a value apply only to this run without writing it to the file: use `-s` (see the previous item).
 > `set` values are **positional arguments** `k=v`; `-s` belongs to the "temporary" path, and the two are not mixed (giving `-s` to `set` reports exit code 5).
 
-### 2.10 `doctor` / `completions`
+### 2.11 `doctor` / `completions`
 
 `doctor` shows the `-t` types currently available on this machine (so you do not find out a type is unavailable only after running):
 
@@ -748,7 +823,7 @@ _ijipu() {
 completions 支持 bash | zsh | powershell（收到 “foo”）
 ```
 
-### 2.11 `register` / `unregister` / `status`
+### 2.12 `register` / `unregister` / `status`
 
 These three commands are **available only in the desktop build** (they need to read and write the current user's PATH and the registry). Their forms are
 `ijipu cli register` (register), `ijipu cli unregister` (unregister), `ijipu cli status` (view);
@@ -774,7 +849,7 @@ All three commands are **idempotent**: running them repeatedly does not corrupt 
 and an explicit error plus three actionable suggestions is given. Registration also writes `HKCU\...\App Paths\ijipu.exe` (so typing `ijipu` in the Run dialog or the
 Explorer address bar also launches it); unregistration **removes only the entry pointing to this program**.
 
-### 2.12 Common usages
+### 2.13 Common usages
 
 **① Single file: check → normalize → render**
 
@@ -829,7 +904,7 @@ Every line of `--format gh` is a GitHub Actions annotation. In a pre-commit hook
 | `lint --watch` | ✗ exit code 1 | **The embedded build does not have** this capability; the **standalone Node package** (`@ijipu/cli`) supports it ✓ |
 | `register` / `unregister` / `status` | ✓ (desktop only) | Must read and write the current user's registry; standalone Node environment ⇒ exit code 6 |
 
-To confirm the actual capabilities of your machine, run `ijipu cli doctor` once (§2.10) — it reports every item truthfully.
+To confirm the actual capabilities of your machine, run `ijipu cli doctor` once (§2.11) — it reports every item truthfully.
 
 ### 3.2 Two Delivery Paths
 

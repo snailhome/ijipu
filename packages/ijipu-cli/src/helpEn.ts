@@ -12,6 +12,8 @@ After registering PATH, cli is still required: the command-line entry does not f
 
 Commands:
   format        -i <file|-> [-o <file|->] [--check] [--in-place] [--diff]   Normalize source per app style
+  reflow        -i <file|-> [-o <file|->] [--max-bars N] [--target-lines N]  Reflow measures to page settings
+                [--ink-ratio 0.05-1] [--check] [--in-place] [--diff]        Check / in-place / diff like format
   lint          -i <file|dir|-> [--format text|json|gh] [--watch]          Syntax check (exit 3 on errors)
                 [-r] [--filter <pattern>]                                    Batch check if input is a directory
   info          -i <file|-> [-t text|json]                                Score overview (lines, groups, issues)
@@ -45,15 +47,19 @@ Directory options (same set for lint -i <dir>, batch, and set):
                              Has no effect for a single file (the file is already named explicitly)
   --in-place                 Write back to the source file in place (only -t fmt in batch; conflicts with -o)
 
-Output destination (pick one; batch, set, and format share the rules; -o differs by kind):
-  -o <dir|file>             Save there (a directory for batch and set, a file for format)
-  Omit -o                    Beside each source file (also with -r; format/set on one file prints to stdout)
+Output destination (pick one; batch, set, format, reflow share rules; -o differs by kind):
+  -o <dir|file>             Save there (a directory for batch and set, a file for format and reflow)
+  Omit -o                    Beside each source (also with -r; format/reflow/set on one file prints to stdout)
   --in-place                 Overwrite the source file in place
     · set: the normal way to write settings into this score; must be given explicitly
     · batch -t fmt: in-place overwrite changes the source; refused without --in-place
   A pure -t lint batch produces no files, so -o is not needed
-  -o and --in-place conflict (save-as vs in place) and raise a usage error, judged the same in all three
-  format --check is read-only: even with --in-place, no byte is written
+  -o and --in-place conflict (save-as vs in place) and raise a usage error, judged the same in all four
+  format/reflow --check is read-only: even with --in-place, no byte is written
+
+reflow uses the score's page settings when no options are given; --max-bars caps measures per line,
+--target-lines tries a line count, and --ink-ratio caps the fixed-width fraction (0.05-1). Syntax errors exit 3
+without output; blocks it cannot safely reflow (temporary voices, page breaks, etc.) are kept and reported on stderr.
 
 Global options:
   -i, --input <file|dir|->       input (- is stdin; also reads stdin when omitted); --in is an alias

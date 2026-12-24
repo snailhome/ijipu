@@ -34621,7 +34621,7 @@ function runAdj947CliPrefixTests() {
  *   ② 按钮 / 悬浮提示的文本**逐字**（用户点名的三处 + 同类收敛）；
  *   ③ 口语化标题不再出现（断言新标题在、旧标题不在）；
  *   ④ 首页**功能卡与入口卡**里没有 emoji 图标（用户要求"收敛或去掉"，我们选**去掉**）；
- *   ⑤ 新页 `/cli/` 存在、被顶栏引用、正文来自**同一份** `docs/CLI-手册.md`、13 个命令齐全；
+   *   ⑤ 新页 `/cli/` 存在、被顶栏引用、正文来自**同一份** `docs/CLI-手册.md`、全部命令齐全；
  *   ⑥ 两份 CLI 文档里**过期/矛盾的版本与能力说明**已订正（版本从 `brand/version.ts` 读，不写死）。
  *
  * ⚠ 判定范围的口径（免得闸门变成"永远为真"或"误伤"）：
@@ -34859,7 +34859,7 @@ function runAdj948SiteCopyTests() {
     !cliHtml.replace('class="doc-intro"', 'class="x"').includes('class="doc-intro"') &&
       !readOrEmpty('src/docs/cli.ts').replace("docs/CLI-手册.md?raw", 'docs/CLI.md?raw').includes("docs/CLI-手册.md?raw"))
   /**
-   * 命令集齐全（用户要求"13 个命令都能在页面里找到"）：
+   * 命令集齐全（用户要求"所有命令都能在页面里找到"）：
    * 名单**从源码读**（`cli.ts` 的 `known` 集合，唯一一处名单）⇒ 以后加命令，这里自动跟着要求手册写全。
    * 页面渲染的就是这份 md ⇒ 它齐全就等于页面齐全（浏览器里的实测在 `verify-site.mjs`）。
    */
@@ -34871,7 +34871,7 @@ function runAdj948SiteCopyTests() {
   const cliManual = readOrEmpty('docs/CLI-手册.md')
   const missingCmd = knownCmds.filter((c) => !cliManual.includes('`' + c + '`'))
   check(`adj948 命令行手册覆盖全部 ${knownCmds.length} 个命令（逐个以 \`命令\` 出现 ⇒ 页面里也就找得到）`,
-    knownCmds.length >= 13 && missingCmd.length === 0, missingCmd.join(' '))
+    knownCmds.length >= 15 && missingCmd.length === 0, missingCmd.join(' '))
   check('adj948 负对照⑥：从手册里抹掉一个命令（`batch`）⇒ 判据判红',
     (() => {
       const cut = cliManual.split('`batch`').join('batch')

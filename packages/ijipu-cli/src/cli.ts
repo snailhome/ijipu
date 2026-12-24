@@ -11,7 +11,7 @@
  * 本阶段（P1）实现：`format` / `lint` / `info` + 全局选项 + `--json`。
  * `render` / `play` / `batch` / `settings` / `config` / `doctor` 属 P2–P4，**未实现时明确报错**（不假装成功 ✗）。
  */
-import { formatJps, parseJps, splitParseIssues, layoutScore, renderScoreToSvg, buildPlaySequence, inferBpm, resolvePracticeRange, resolveBarBeatRange, eventsToMidi, defaultPageConfig, mergeJpsConfig, extractJpsConfig, OPTIONAL_CONFIG_FIELDS, rangeBox, applyRangeToSvg, readViewBoxOf, normalizeRangePad, inkBoxesOfLayout, type PageConfig, type ScoreLayout, type RangeBox, type ExportRange, type ProblemRow,
+import { formatJps, reflowJps, parseJps, splitParseIssues, layoutScore, renderScoreToSvg, buildPlaySequence, inferBpm, resolvePracticeRange, resolveBarBeatRange, eventsToMidi, defaultPageConfig, mergeJpsConfig, extractJpsConfig, OPTIONAL_CONFIG_FIELDS, rangeBox, applyRangeToSvg, readViewBoxOf, normalizeRangePad, inkBoxesOfLayout, type PageConfig, type ScoreLayout, type RangeBox, type ExportRange, type ProblemRow,
   // M0：MusicXML 导出（`.jps` → ScoreIR → MusicXML；纯文本、任意环境可用）
   parseJpsToIR, irToMusicXml,
   // adj962：把设置**写进谱面**（`set` 命令）——与应用的「保存设置」**同一份引擎实现**
@@ -211,6 +211,8 @@ const HELP = `iJipu 命令行（爱记谱）
 
 命令：
   format        -i <文件|-> [-o <文件|->] [--check] [--in-place] [--diff]   按应用规范规范化源码
+  reflow        -i <文件|-> [-o <文件|->] [--max-bars N] [--target-lines N]  按版面自动重排小节断行
+                [--ink-ratio 0.05-1] [--check] [--in-place] [--diff]        检查 / 原地 / 差异与 format 同义
   lint          -i <文件|目录|-> [--format text|json|gh] [--watch]          语法检查（有错 ⇒ 退出码 3）
                 [-r] [--filter <通配>]                                    输入为目录时批量检查
   info          -i <文件|-> [-t text|json]                                  谱面概况（行数 / 分组 / 问题数）
@@ -244,15 +246,19 @@ const HELP = `iJipu 命令行（爱记谱）
                              输入为单个文件时不生效（既已指名文件，无须再筛）
   --in-place                 原地写回源文件（batch 中只对 -t fmt 有意义；与 -o 互斥）
 
-产物落点（三选一；batch、set、format 同一套口径，差别仅在 -o 是目录还是文件）：
+产物落点（三选一；batch、set、format、reflow 同一套口径，差别仅在 -o 是目录还是文件）：
   -o <目录|文件>             另存到该处（batch、set 为目录，format 为文件）
-  省略 -o                    产物写在各源文件旁（-r 递归时亦然；单文件加 format 或 set 时打到 stdout）
+  省略 -o                    产物写在各源文件旁（-r 递归时亦然；单文件 format/reflow/set 时打到 stdout）
   --in-place                 原地覆盖源文件
     · set：把设置写进这份谱的常规写法，必须显式写出
     · batch -t fmt：原地覆盖会改动源文件，不写 --in-place 即拒绝
   仅 batch 的纯 -t lint 不产出文件，因此不需要 -o
-  -o 与 --in-place 同时给出即语义冲突（一为另存、一为就地）⇒ 报用法错误（三处判定一致）
-  format --check 为只读：即使同时给出 --in-place，也不写入任何字节
+  -o 与 --in-place 同时给出即语义冲突（一为另存、一为就地）⇒ 报用法错误（四处判定一致）
+  format / reflow --check 为只读：即使同时给出 --in-place，也不写入任何字节
+
+reflow 不传参数时按页面有效宽度自动断行；--max-bars 是每行最多小节数，--target-lines 是目标行数，
+--ink-ratio 是固定部分占可用宽的上限（0.05–1）。语法有错时不输出、退出码 3；
+部分单元（临时多声部、分页边界等）原样保留，不能继续断行时在 stderr 给出说明。
 
 全局选项：
   -i, --input <文件|目录|-> 输入（- 为 stdin；省略时也读 stdin）；--in 为别名
@@ -378,6 +384,12 @@ type Parsed = {
   /** adj1166：伴奏 / 合成音增益（0–2，缺省 1） */
   accompGain: string | null
   synthGain: string | null
+  /** adj1355：reflow 的每行最多小节数（原始字符串，命令内校验） */
+  maxBars: string | null
+  /** adj1355：reflow 的目标行数（原始字符串，命令内校验） */
+  targetLines: string | null
+  /** adj1355：reflow 的固定部分宽度占比上限（原始字符串，命令内校验） */
+  inkRatio: string | null
 }
 
 /** 手写参数解析（**不引依赖** —— AGENTS §一"新增依赖必须先询问"，这里完全用不着） */
@@ -417,8 +429,11 @@ function parseArgs(argv: string[]): Parsed {
     accomp: null,
     accompGain: null,
     synthGain: null,
+    maxBars: null,
+    targetLines: null,
+    inkRatio: null,
   }
-  const takesValue = new Set(['-i', '--input', '-o', '--output', '-t', '--type', '-s', '--set', '--config', '--format', '--crop', '--pad', '--ink', '--filter', '--from', '--to', '--pass', '--aspect', '--card', '--mark', '--sync', '--sound', '--accomp', '--accomp-gain', '--synth-gain'])
+  const takesValue = new Set(['-i', '--input', '-o', '--output', '-t', '--type', '-s', '--set', '--config', '--format', '--crop', '--pad', '--ink', '--filter', '--from', '--to', '--pass', '--aspect', '--card', '--mark', '--sync', '--sound', '--accomp', '--accomp-gain', '--synth-gain', '--max-bars', '--max-measures', '--target-lines', '--ink-ratio'])
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i]
     const next = (): string => {
@@ -519,6 +534,15 @@ function parseArgs(argv: string[]): Parsed {
     } else if (a === '--synth-gain') {
       const v = next()
       if (v !== '') p.synthGain = v
+    } else if (a === '--max-bars' || a === '--max-measures') {
+      const v = next()
+      if (v !== '') p.maxBars = v
+    } else if (a === '--target-lines') {
+      const v = next()
+      if (v !== '') p.targetLines = v
+    } else if (a === '--ink-ratio') {
+      const v = next()
+      if (v !== '') p.inkRatio = v
     } else if (a === '--format') {
       const v = next()
       if (v === 'text' || v === 'json' || v === 'gh') p.format = v
@@ -774,6 +798,39 @@ function fileLabelOf(spec: string | undefined, fromStdin: boolean): string {
   return fromStdin || spec === undefined || spec === '-' ? '(stdin)' : spec
 }
 
+/** adj1355：正整数选项（如 reflow 的 --max-bars / --target-lines） */
+function positiveIntArg(raw: string, flag: string): { value?: number; error?: string } {
+  const n = Number(raw)
+  if (!Number.isSafeInteger(n) || n < 1) {
+    return { error: tr(`${flag} 需要正整数（收到 “${raw}”）`, `${flag} expects a positive integer (got “${raw}”)`) }
+  }
+  return { value: n }
+}
+
+/** adj1355：比例选项（0.05–1；与 reflow 引擎的下限保持同一口径） */
+function ratioArg(raw: string, flag: string): { value?: number; error?: string } {
+  const n = Number(raw)
+  if (!Number.isFinite(n) || n < 0.05 || n > 1) {
+    return { error: tr(`${flag} 需要 0.05 到 1 之间的数（收到 “${raw}”）`, `${flag} expects a number from 0.05 to 1 (got “${raw}”)`) }
+  }
+  return { value: n }
+}
+
+/** 逐行差异（format 的 --diff 与 reflow 共用同一份口径） */
+function diffLinesOf(before: string, after: string): string[] {
+  const split = (s: string): string[] => (s.endsWith('\n') ? s.slice(0, -1) : s).split('\n')
+  const a = split(before)
+  const b = split(after)
+  const lines: string[] = []
+  const n = Math.max(a.length, b.length)
+  for (let i = 0; i < n; i += 1) {
+    if (a[i] === b[i]) continue
+    if (a[i] !== undefined) lines.push(`- ${a[i]}`)
+    if (b[i] !== undefined) lines.push(`+ ${b[i]}`)
+  }
+  return lines
+}
+
 /**
  * adj873（T-3 补落点）：解析 `render --crop`。
  * **缺省 = `page`（整页）** —— 与本次改动前的行为逐字节一致 ✓（不静默改成"谱面" ✗）。
@@ -927,7 +984,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
    * ⚠ SVG 走引擎**估算**角标墨迹（Node 里没有 canvas 实测 ⇒ 与应用的实测版会有亚像素差异，
    *    这是"CLI 无 DOM"的必然取舍，已在 docs/CLI.md 写明口径）。
    */
-  const known = new Set(['format', 'lint', 'info', 'render', 'play', 'batch', 'settings', 'set', 'config', 'doctor', 'completions', 'register', 'unregister', 'status'])
+  const known = new Set(['format', 'reflow', 'lint', 'info', 'render', 'play', 'batch', 'settings', 'set', 'config', 'doctor', 'completions', 'register', 'unregister', 'status'])
   if (!known.has(p.command)) {
     io.err(tr(`命令 “${p.command}” 尚未实现（用 --help 看已实现命令）`, `Command "${p.command}" is not implemented yet (see --help for available commands)`))
     return { code: EXIT.usage }
@@ -936,7 +993,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
   // ── completions（P4）：输出补全脚本（纯静态文本，零依赖）────
   if (p.command === 'completions') {
     const shell = (p.inputs[0] ?? p.type ?? 'bash').toLowerCase()
-    const COMMANDS = 'format lint info render play batch settings set config doctor completions register unregister status'
+    const COMMANDS = 'format reflow lint info render play batch settings set config doctor completions register unregister status'
     /**
      * adj947（用户实报：`--help` 的用法行漏了 `cli`）：这三行**注释提示本身就是"怎么敲"**，
      * 同样必须带 `cli` —— 否则用户照抄 `ijipu completions powershell` 会走进图形界面 ✗。
@@ -2396,6 +2453,111 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     return { code: errors.length === 0 ? EXIT.ok : EXIT.syntax, json: payload }
   }
 
+  // ── reflow（adj1355）：按版面设置重排小节断行 ───────────────
+  if (p.command === 'reflow') {
+    if (p.inPlace && p.output !== null && p.output !== '-') {
+      io.err(tr('-o 与 --in-place 不能同时给：-o 是"另存到那个文件"，--in-place 是"原地覆盖源文件"', '-o and --in-place cannot be combined: -o saves to that file, --in-place overwrites the source file'))
+      return { code: EXIT.usage }
+    }
+    const maxBars = p.maxBars === null ? null : positiveIntArg(p.maxBars, '--max-bars')
+    if (maxBars?.error !== undefined) {
+      io.err(maxBars.error)
+      return { code: EXIT.usage }
+    }
+    const targetLines = p.targetLines === null ? null : positiveIntArg(p.targetLines, '--target-lines')
+    if (targetLines?.error !== undefined) {
+      io.err(targetLines.error)
+      return { code: EXIT.usage }
+    }
+    const inkRatio = p.inkRatio === null ? null : ratioArg(p.inkRatio, '--ink-ratio')
+    if (inkRatio?.error !== undefined) {
+      io.err(inkRatio.error)
+      return { code: EXIT.usage }
+    }
+    const file = fileLabelOf(p.inputs[0], fromStdin)
+    const parseIssues = splitParseIssues(parseJps(source))
+    if (parseIssues.errors.length > 0) {
+      const payload = {
+        schema: 1,
+        generator: `ijipu ${version}`,
+        input: file,
+        ok: false,
+        errors: parseIssues.errors.map((e) => ({ line: e.line ?? 0, message: String(e.message ?? e.text ?? '') })),
+        warnings: parseIssues.warnings.map((w) => ({ line: w.line ?? 0, message: String(w.message ?? w.text ?? '') })),
+      }
+      if (wantJson) line(io, JSON.stringify(payload, null, 2))
+      else {
+        for (const e of parseIssues.errors) io.err(issueLine(e as { line?: number; message?: string; text?: string }, false, file))
+        for (const w of parseIssues.warnings) io.err(issueLine(w as { line?: number; message?: string; text?: string }, false, file))
+      }
+      return { code: EXIT.syntax, json: payload }
+    }
+    const opts: { maxMeasuresPerLine?: number; fixedInkRatio?: number; targetLineCount?: number } = {}
+    if (maxBars?.value !== undefined) opts.maxMeasuresPerLine = maxBars.value
+    if (targetLines?.value !== undefined) opts.targetLineCount = targetLines.value
+    if (inkRatio?.value !== undefined) opts.fixedInkRatio = inkRatio.value
+    const result = reflowJps(source, opts)
+    const fixed = result.source
+    const changed = fixed !== source
+    const warnings = [
+      ...parseIssues.warnings.map((w) => String(w.message ?? w.text ?? '')),
+      ...result.warnings,
+    ]
+    const emitWarnings = (): void => {
+      if (p.quiet) return
+      for (const w of warnings) io.err(tr(`警告：${w}`, `Warning: ${w}`))
+    }
+    const base = {
+      schema: 1,
+      generator: `ijipu ${version}`,
+      input: file,
+      ok: true,
+      changed,
+      breaks: result.breaks,
+      measures: result.measures,
+      warnings,
+    }
+    if (p.check) {
+      emitWarnings()
+      if (wantJson) line(io, JSON.stringify(base, null, 2))
+      else if (!p.quiet) line(io, changed ? tr('需要重排 ✗', 'Needs reflow ✗') : tr('无需重排 ✓', 'No reflow needed ✓'))
+      return { code: changed ? EXIT.syntax : EXIT.ok, json: base }
+    }
+    if (p.diff) {
+      emitWarnings()
+      const lines = diffLinesOf(source, fixed)
+      if (wantJson) line(io, JSON.stringify({ ...base, diff: lines }, null, 2))
+      else line(io, lines.join('\n'))
+      return { code: EXIT.ok, json: { ...base, diff: lines } }
+    }
+    if (p.inPlace) {
+      if (fromStdin || !inputGiven || p.inputs[0] === '-') {
+        io.err(tr('--in-place 需要文件输入（不能对 stdin 原地写）', '--in-place needs a file input (cannot write stdin in place)'))
+        return { code: EXIT.usage }
+      }
+      emitWarnings()
+      if (changed) await io.writeFile(String(p.inputs[0]), fixed)
+      if (wantJson) line(io, JSON.stringify({ ...base, output: String(p.inputs[0]) }, null, 2))
+      else if (!p.quiet) line(io, changed ? tr(`已原地重排：${p.inputs[0]}`, `Reflowed in place: ${p.inputs[0]}`) : tr('无需重排，未改动 ✓', 'No reflow needed; nothing changed ✓'))
+      return { code: EXIT.ok, json: { ...base, output: String(p.inputs[0]) } }
+    }
+    if (p.output !== null && p.output !== '-') {
+      emitWarnings()
+      await io.writeFile(p.output, fixed)
+      if (wantJson) line(io, JSON.stringify({ ...base, output: p.output }, null, 2))
+      else if (!p.quiet) line(io, tr(`已写入 ${p.output}${changed ? '' : '（内容未变）'}`, `Wrote ${p.output}${changed ? '' : ' (content unchanged)'}`))
+      return { code: EXIT.ok, json: { ...base, output: p.output } }
+    }
+    emitWarnings()
+    if (wantJson) {
+      const payload = { ...base, output: '(stdout)', source: fixed }
+      line(io, JSON.stringify(payload, null, 2))
+      return { code: EXIT.ok, json: payload }
+    }
+    await writeOutput(null, fixed, io)
+    return { code: EXIT.ok, json: base }
+  }
+
   // ── format ──────────────────────────────────────────────
   /**
    * adj964（自测发现的**静默忽略**）：`-o` 与 `--in-place` 同时给时，旧实现让 `--in-place` 悄悄赢、
@@ -2418,15 +2580,7 @@ export async function runCli(argv: string[], io: CliIo, meta?: { version?: strin
     return { code: changed ? EXIT.syntax : EXIT.ok, json: { schema: 1, changed } }
   }
   if (p.diff) {
-    const a = source.split('\n')
-    const b = fixed.split('\n')
-    const lines: string[] = []
-    const n = Math.max(a.length, b.length)
-    for (let i = 0; i < n; i += 1) {
-      if (a[i] === b[i]) continue
-      if (a[i] !== undefined) lines.push(`- ${a[i]}`)
-      if (b[i] !== undefined) lines.push(`+ ${b[i]}`)
-    }
+    const lines = diffLinesOf(source, fixed)
     line(io, lines.join('\n'))
     return { code: changed ? EXIT.ok : EXIT.ok, json: { schema: 1, changed, diffLines: lines.length } }
   }

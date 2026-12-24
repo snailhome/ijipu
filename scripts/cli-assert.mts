@@ -154,6 +154,113 @@ console.log('\n— 命令行（A·P1–P4）—')
   check('adj806 --check 合规 ⇒ 0', r.code === EXIT.ok)
 }
 
+// ②b adj1355 reflow：按版面重排（CLI 与引擎同一实现）
+{
+  const REFLOW = 'V: 1.0\nB: 重排演示\nD: C\nP: 4/4\nQ: 1 2 3 4 | 5 6 7 1 |\n'
+  const mk = (): ReturnType<typeof makeIo> => makeIo({ 'a.jps': REFLOW })
+
+  const split = mk()
+  const rs = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1'], split.io)
+  check(
+    'adj1355 reflow --max-bars 1 把两小节拆成两行',
+    rs.code === EXIT.ok && String(split.logs.join('')).includes('Q: 1 2 3 4 |\nQ: 5 6 7 1 |'),
+    `code=${rs.code} out=${JSON.stringify(String(split.logs.join('')))}`,
+  )
+
+  const plain = mk()
+  const rp = await runCli(['reflow', '-i', 'a.jps', '--check'], plain.io)
+  check(
+    'adj1355 缺省页宽下两小节一行 ⇒ 无需重排（0）',
+    rp.code === EXIT.ok && String(plain.logs.join('')).includes('无需重排 ✓'),
+    `code=${rp.code}`,
+  )
+
+  const chk = mk()
+  const rc = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1', '--check'], chk.io)
+  check(
+    'adj1355 reflow --check 有改动 ⇒ 3（与 format --check 同口径）',
+    rc.code === EXIT.syntax && String(chk.logs.join('')).includes('需要重排 ✗') && Object.keys(chk.files).length === 0,
+    `code=${rc.code} files=${Object.keys(chk.files).join(',')}`,
+  )
+
+  const ro = mk()
+  const rr = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1', '--check', '--in-place'], ro.io)
+  check(
+    'adj1355 reflow --check 只读：同时给 --in-place 也不写任何字节',
+    rr.code === EXIT.syntax && Object.keys(ro.files).length === 0,
+    `code=${rr.code} files=${Object.keys(ro.files).join(',')}`,
+  )
+
+  const conflict = mk()
+  const rf = await runCli(['reflow', '-i', 'a.jps', '-o', 'out.jps', '--in-place'], conflict.io)
+  check(
+    'adj1355 reflow -o 与 --in-place 同时给 ⇒ 用法错误 1、不写文件',
+    rf.code === EXIT.usage && Object.keys(conflict.files).length === 0,
+    `code=${rf.code} files=${Object.keys(conflict.files).join(',')}`,
+  )
+
+  const badN = mk()
+  const rn = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '0'], badN.io)
+  check(
+    'adj1355 reflow --max-bars 0 ⇒ 1（不静默当成缺省）',
+    rn.code === EXIT.usage && badN.errs.join('').includes('--max-bars 需要正整数'),
+    `code=${rn.code} err=${badN.errs.join('｜')}`,
+  )
+
+  const badRatio = mk()
+  const rratio = await runCli(['reflow', '-i', 'a.jps', '--ink-ratio', '0.01'], badRatio.io)
+  check(
+    'adj1355 reflow --ink-ratio 0.01（超出 0.05-1）⇒ 1',
+    rratio.code === EXIT.usage && badRatio.errs.join('').includes('--ink-ratio 需要 0.05 到 1 之间的数'),
+    `code=${rratio.code} err=${badRatio.errs.join('｜')}`,
+  )
+
+  const badSyntax = makeIo({
+    'a.jps': 'V: 1.0\nB: 错谱演示\nD: C\nP: 4/4\nQ: 1"注释没闭合 2 3 4 |\n',
+  })
+  const rb = await runCli(['reflow', '-i', 'a.jps', '-o', 'out.jps'], badSyntax.io)
+  check(
+    'adj1355 reflow 语法错误 ⇒ 3、不输出源码、不写文件',
+    rb.code === EXIT.syntax && Object.keys(badSyntax.files).length === 0 && badSyntax.errs.join('').includes('a.jps 第 5 行'),
+    `code=${rb.code} files=${Object.keys(badSyntax.files).join(',')} err=${badSyntax.errs.join('｜')}`,
+  )
+
+  const jsonIo = mk()
+  const rj = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1', '--check', '--json'], jsonIo.io)
+  const j = JSON.parse(String(jsonIo.logs.join(''))) as {
+    ok: boolean
+    changed: boolean
+    measures: number
+    breaks: unknown[]
+    warnings: unknown[]
+  }
+  check(
+    'adj1355 reflow --json 返回 ok/changed/measures/breaks/warnings',
+    rj.code === EXIT.syntax && j.ok === true && j.changed === true && j.measures === 2 && j.breaks.length >= 1 && Array.isArray(j.warnings),
+    JSON.stringify(j),
+  )
+
+  const diffIo = mk()
+  const rd = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1', '--diff'], diffIo.io)
+  const diffText = String(diffIo.logs.join(''))
+  check(
+    'adj1355 reflow --diff 不打印末尾空行碎屑（- 旧 / + 新）',
+    rd.code === EXIT.ok && diffText.includes('- Q: 1 2 3 4 | 5 6 7 1 |') && diffText.includes('+ Q: 5 6 7 1 |') && !diffText.includes('- \n') && !diffText.includes('+ \n'),
+    JSON.stringify(diffText),
+  )
+
+  const once = mk()
+  await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1', '--in-place'], once.io)
+  const first = String(once.files['a.jps'] ?? '')
+  const twice = makeIo({ 'a.jps': first })
+  const rt = await runCli(['reflow', '-i', 'a.jps', '--max-bars', '1', '--check'], twice.io)
+  check(
+    'adj1355 reflow 幂等（同选项再重排一次不改动）',
+    first.includes('Q: 1 2 3 4 |\nQ: 5 6 7 1 |') && rt.code === EXIT.ok && String(twice.logs.join('')).includes('无需重排 ✓'),
+    `${rt.code} ${JSON.stringify(String(twice.logs.join('')))}`,
+  )
+}
+
 // ③ render 产出可解析
 {
   const svgIo = makeIo({ '(stdin)': GOOD })
@@ -707,16 +814,19 @@ console.log('\n— 命令行（A·P1–P4）—')
   const r = await runCli(['--help'], io.io, { version: '9.9.9' })
   const help = String(io.logs.join(''))
   check('adj874 --help 退出码 0、写 stdout、不写 stderr', r.code === EXIT.ok && help.length > 0 && io.errs.length === 0, `code=${r.code}`)
-  const CMDS = ['format', 'lint', 'info', 'render', 'play', 'batch', 'settings', 'config', 'doctor', 'completions', 'register', 'unregister', 'status']
+  const CMDS = ['format', 'reflow', 'lint', 'info', 'render', 'play', 'batch', 'settings', 'set', 'config', 'doctor', 'completions', 'register', 'unregister', 'status']
   const missing = CMDS.filter((c) => !help.includes(c))
-  check('adj874/adj944 --help 列全 13 个已实现命令（含 adj944 的 register/unregister/status）', missing.length === 0, `缺：${missing.join(' ')}`)
+  check('adj874/adj944/adj1355 --help 列全 15 个已实现命令（含 reflow 与 set）', missing.length === 0, `缺：${missing.join(' ')}`)
   /**
    * **负对照**：旧文案把 render / play / batch / settings / config / doctor 写成
    * 「未实现（P2–P4，会明确报错）」—— 而那 6 个命令**当时早已实现**（E-2026-390）。
    * 这条钉死"不许再把已实现的写成未实现" ✓。
    */
   check('adj874 --help 不再把已实现命令写成"未实现（P2–P4）"（负对照）', !help.includes('未实现（P2–P4'))
-  check('adj874 --help 覆盖后加的选项（--crop/--pad/--ink/--watch/--from/--to/--pass/--aspect/--card/--nosound）', ['--crop', '--pad', '--ink', '--watch', '--from', '--to', '--pass', '--aspect', '--card', '--nosound'].every((o) => help.includes(o)))
+  check(
+    'adj874/adj1355 --help 覆盖后加的选项（--crop/--pad/--ink/--watch/--from/--to/--pass/--aspect/--card/--nosound/--max-bars/--target-lines/--ink-ratio）',
+    ['--crop', '--pad', '--ink', '--watch', '--from', '--to', '--pass', '--aspect', '--card', '--nosound', '--max-bars', '--target-lines', '--ink-ratio'].every((o) => help.includes(o)),
+  )
 
   const ioV = makeIo({})
   const ioV2 = makeIo({})
@@ -1152,7 +1262,7 @@ console.log('\n— 命令行（A·P1–P4）—')
   }
   check(
     `adj947 --help 里没有"缺 cli"的示例命令（名单从源码读到 ${KNOWN.length} 个）`,
-    KNOWN.length >= 13 && bareInvocations(help).length === 0,
+    KNOWN.length >= 15 && bareInvocations(help).length === 0,
     `命中：${bareInvocations(help).join(' ')}`,
   )
   check(
@@ -1359,7 +1469,7 @@ console.log('\n— 命令行（A·P1–P4）—')
     },
     /**
      * adj961（用户问「`-t svg` 必须要 `-o` 吗？不能导出在原目录吗？」）：省略 `-o` ⇒ 就地。
-     * 下面三条把手册 §2.8 里**新贴的三段输出**也现跑一遍钉住。
+     * 下面三条把手册 §2.9 里**新贴的三段输出**也现跑一遍钉住。
      */
     {
       what: 'batch 就地出图（省略 -o）',
@@ -1436,6 +1546,18 @@ console.log('\n— 命令行（A·P1–P4）—')
     { what: 'format -o -', argv: ['format', '-i', '我的谱.jps', '-o', '-'], lines: ['Q: 1 2 3 4 |'], code: EXIT.ok },
     { what: 'format -o 文件', argv: ['format', '-i', '我的谱.jps', '-o', '我的谱.规范化.jps'], lines: ['已写入 我的谱.规范化.jps'], code: EXIT.ok },
     { what: 'format --in-place', argv: ['format', '-i', '我的谱.jps', '--in-place'], lines: ['已原地格式化：我的谱.jps'], code: EXIT.ok },
+    { what: 'reflow --max-bars 1', argv: ['reflow', '-i', '重排谱.jps', '--max-bars', '1'], lines: ['Q: 1 2 3 4 |', 'Q: 5 6 7 1 |'], code: EXIT.ok },
+    { what: 'reflow --check 需改动', argv: ['reflow', '-i', '重排谱.jps', '--max-bars', '1', '--check'], lines: ['需要重排 ✗'], code: EXIT.syntax },
+    { what: 'reflow --check 无需改动', argv: ['reflow', '-i', '重排谱.jps', '--check'], lines: ['无需重排 ✓'], code: EXIT.ok },
+    {
+      what: 'reflow --diff',
+      argv: ['reflow', '-i', '重排谱.jps', '--max-bars', '1', '--diff'],
+      lines: ['- Q: 1 2 3 4 | 5 6 7 1 |', '+ Q: 1 2 3 4 |', '+ Q: 5 6 7 1 |'],
+      code: EXIT.ok,
+    },
+    { what: 'reflow -o 文件', argv: ['reflow', '-i', '重排谱.jps', '--max-bars', '1', '-o', '重排谱.结果.jps'], lines: ['已写入 重排谱.结果.jps'], code: EXIT.ok },
+    { what: 'reflow --in-place', argv: ['reflow', '-i', '重排谱.jps', '--max-bars', '1', '--in-place'], lines: ['已原地重排：重排谱.jps'], code: EXIT.ok },
+    { what: 'reflow 语法错误', argv: ['reflow', '-i', '错谱.jps'], lines: ['错谱.jps 第 5 行：引号注释未闭合'], code: EXIT.syntax },
     {
       what: 'render -t png 无能力',
       argv: ['render', '-i', 'samples\\ershenbu.jps', '-t', 'png', '-o', '我的谱.png'],
@@ -1443,7 +1565,7 @@ console.log('\n— 命令行（A·P1–P4）—')
       code: EXIT.render,
     },
     {
-      // adj1084：视频在独立环境（没有隐藏窗口通道）必须如实报错，手册 §2.6 ⑤ 逐字引用这一行
+      // adj1084：视频在独立环境（没有隐藏窗口通道）必须如实报错，手册 §2.7 ⑤ 逐字引用这一行
       what: 'render -t mp4 无能力',
       argv: ['render', '-i', 'samples\\ershenbu.jps', '-t', 'mp4', '-o', '我的谱.mp4'],
       lines: ['MP4 需要"桌面端隐藏窗口"通道（WebCodecs 编码）；当前环境没有该能力。'],
@@ -1459,7 +1581,7 @@ console.log('\n— 命令行（A·P1–P4）—')
     { what: 'settings 缺键名', argv: ['settings', '-i', 'samples\\ershenbu.jps'], lines: ['settings 需要键名（位置参数），例如：settings -i <谱> margin_right'], code: EXIT.usage },
     { what: 'info --json', argv: ['info', '-i', 'samples\\ershenbu.jps', '--json'], lines: ['"groups": 3,'], code: EXIT.ok },
     /**
-     * adj962（用户需求）：`set` 把设置**写进谱面**。手册 §2.9 里那三段输出现跑一遍钉住。
+     * adj962（用户需求）：`set` 把设置**写进谱面**。手册 §2.10 里那三段输出现跑一遍钉住。
      * ⚠ 只钉到"`已处理 N 个文件：`"为止（后面的"几个有改动"随 `samples/` 内容变），
      *   与 `lint 目录` 那条同一个取舍。
      */
@@ -1475,7 +1597,17 @@ console.log('\n— 命令行（A·P1–P4）—')
 
   /** 每次都用**干净的一份 io**（同一份内存文件系统，互不干扰） */
   const makeCaseIo = (): ReturnType<typeof makeIo> =>
-    makeIo({ ...sampleFiles, 'samples\\ershenbu.jps': GOOD, '错谱.jps': BAD_JPS, '我的谱.jps': RAW_JPS, '告警谱.jps': WARN_JPS }, { samples: SAMPLE_NAMES })
+    makeIo(
+      {
+        ...sampleFiles,
+        'samples\\ershenbu.jps': GOOD,
+        '错谱.jps': BAD_JPS,
+        '我的谱.jps': RAW_JPS,
+        '告警谱.jps': WARN_JPS,
+        '重排谱.jps': 'V: 1.0\nB: 重排演示\nD: C\nP: 4/4\nQ: 1 2 3 4 | 5 6 7 1 |\n',
+      },
+      { samples: SAMPLE_NAMES },
+    )
 
   const mismatch: string[] = []
   const notInManual: string[] = []
@@ -1527,7 +1659,7 @@ console.log('\n— 命令行（A·P1–P4）—')
   const thin = KNOWN.filter((c) => variantCount(MANUAL, c) < 2)
   check(
     `adj949 手册里每个命令都有 ≥2 个用法变体（现数：${KNOWN.map((c) => `${c}=${variantCount(MANUAL, c)}`).join(' ')}）`,
-    KNOWN.length >= 13 && thin.length === 0,
+    KNOWN.length >= 15 && thin.length === 0,
     thin.map((c) => `${c}(${variantCount(MANUAL, c)})`).join(' '),
   )
   check(

@@ -14,7 +14,7 @@
 >
 > 方案与决策见 `docs/CLI-AND-COMMAND-PLAN.md`（**① 同一个 exe 带子命令 ② 位图/音频走隐藏窗口渲染
 > ③ 嵌入版 RPC 默认关闭 + 仅 vault 内路径**）。
-> 阶段状态：**P1–P4 全部实现**（`format` / `lint` / `info` / `render` / `play` / `batch` /
+> 阶段状态：**P1–P4 全部实现**（`format` / `reflow` / `lint` / `info` / `render` / `play` / `batch` /
 > `settings` / `config` / `doctor` / `completions` / `lint --watch`）；
 > adj944 起另有 **`register` / `unregister` / `status`**（把**命令行入口目录 `<安装目录>\bin`**
 > 注册进当前用户 PATH ⇒ 终端里直接敲 `ijipu`，见 §二之二；`adj946` 起那个 `bin` 目录里是
@@ -196,6 +196,7 @@ ijipu cli lint -i 我的谱.jps > out.txt # cmd 与 PowerShell 的 > 都写出�
 | 命令 | 作用 | 关键选项 |
 |---|---|---|
 | `format` | 按应用规范**规范化源码**（与应用编辑器/插件格式化同一实现） | `-i` `-o` `--check` `--in-place` `--diff` |
+| `reflow` | 按版面**重排曲词行**（调用引擎 `reflowJps`，不改音符与歌词） | `-i` `-o` `--max-bars` `--target-lines` `--ink-ratio` `--check` `--in-place` `--diff` |
 | `lint` | 语法检查（错误/告警）；输入可以是**目录**（`-r` 递归、`--filter` 按名筛）；`--watch` 监视文件变化后**即时重检** | `-i` `-r` `--filter` `--format text\|json\|gh` `--watch` |
 | `info` | 谱面概况（标题/调号/行数/分组/问题数） | `-i` `-t text\|json` |
 | `render` | 源码 → **SVG**（每页一段）／**MIDI**／**MusicXML**（纯文本，任意环境）／**PNG·JPG·PDF**（需桌面端通道）／**MP4 动态谱视频**（桌面端，另起隐藏窗口） | `-i` `-t svg\|midi\|musicxml\|png\|jpg\|pdf\|mp4` `-o` `--from` `--to` `--pass` `--aspect` `--card` `--nosound` |
@@ -216,6 +217,8 @@ ijipu cli lint -i 我的谱.jps > out.txt # cmd 与 PowerShell 的 > 都写出�
 - **内嵌版（`ijipu.exe cli …`）不可用 ✗**：`embedEntry.ts` **刻意不注入** `watchFile`（要长驻监视）
   ⇒ 明确报错、**退出码 1**，不假装成功；
 - 两种路径都**不能对 stdin 用**（要监视具体文件）。
+
+**`reflow`（按版面重排曲词行）**：调用引擎 `reflowJps`（`packages/ijipu-engine/src/engine/reflow/index.ts`），输出仍是同一份谱面内容，只调整曲词行的断行与声部标记写法；页面设置沿用源内 `# jps-config` 与应用默认（CLI 不另传 `pageConfig`）。选项：`--max-bars N`（别名 `--max-measures`）、`--target-lines N`、`--ink-ratio 0.05-1`；先做语法检查，语法错误 ⇒ 退出码 3、逐条 stderr（或 `--json` 的 `ok:false` + `errors`），**不输出源码、不写文件**；`--check` 只读、需要改动 ⇒ 退出码 3；`--diff` 逐行 `-`/`+`；`-o` 与 `--in-place` 互斥（退出码 1，与 `format` 同文案）；`--json` 在 `format --json` 的字段外加 `changed` / `breaks` / `measures` / `warnings`，写出文件或 stdout 时还有 `output` / `source`。
 
 ### §二之一、动态谱视频（`render -t mp4`，`adj1084`）
 
@@ -519,7 +522,7 @@ iJipu CLI 注册状态：未注册 ✗（终端里还敲不了 ijipu）
 | `0` | 成功 |
 | `1` | 用法错误（未知命令/选项、缺少参数） |
 | `2` | 输入不存在或读失败 |
-| `3` | **语法错误**（`lint` 命中；`format --check` 发现"需要格式化"） |
+| `3` | **语法错误**（`lint` 命中；`format --check` 发现"需要格式化"；`reflow --check` 发现"需要重排"） |
 | `4` | 渲染失败（P2 起） |
 | `5` | 设置非法（`--config`/`-s` 相关） |
 | `6` | **环境能力缺失**（adj944）：注册类命令（`register`/`unregister`/`status`）要读写当前用户的注册表，只有桌面端 `ijipu.exe`（内嵌 CLI）有；独立 Node 环境、PATH 超长、注册表写不进去都走这里 ✓ |
@@ -556,6 +559,11 @@ npm run cli -- format -i 我的谱.jps --check
 
 # 8) 看差异（- 旧 / + 新，逐行）
 npm run cli -- format -i 乱.jps --diff
+
+# 8b) 按版面重排（不改音符/歌词；--check 发现"需要重排"⇒退出码 3）
+npm run cli -- reflow -i 我的谱.jps --max-bars 1 -o 重排.jps
+npm run cli -- reflow -i 我的谱.jps --max-bars 1 --check
+npm run cli -- reflow -i 我的谱.jps --diff
 
 # 9) 一次性批量（P2 起用 batch；P1 时代用 PowerShell 循环兜；adj956 起任务可组合）
 npm run cli -- batch --in samples -o dist-out -t svg     # 每个谱 → 一/多个 SVG（多页加 -1/-2）
