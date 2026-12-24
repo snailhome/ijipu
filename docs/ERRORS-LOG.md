@@ -10168,6 +10168,8 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 
 | v0.88.1 | 2026-12-24 | 发布 v0.88.1（**命令行导出 WAV 接上桌面端合成**：CLI 内嵌版与 Node 包经命名管道把 MIDI 交给运行中的桌面端主窗口，用与界面导出同一条离线合成管线出 WAV；管道宿主默认开启，`IJIPU_CLI_HOST=0`/`false` 可关；`doctor` 的 `audio` 如实为 true。记 `E-2026-633`；`npx tsc -b`、`cargo check --lib`、`npm run smoke` 全绿，CLI 断言 193 项；引擎 `0.50.0` 未动；CLI `0.88.1`；插件不跟随；发布前已用 0.88.1 release 构建 + 垫片 `ijipu.cmd` 真机跑通：doctor `音频(wav) ✓`、`play -t wav` 输出 9,966,644 字节 RIFF/WAVE、退出码 0） |
 
+| v0.89.0 | 2026-12-24 | 发布 v0.89.0（**命令行新增 `reflow` 重排命令**：`adj1355` `ijipu cli reflow` 按版面重排小节断行，支持 `--max-bars`/`--max-measures`、`--target-lines`、`--ink-ratio`、`--check`、`--diff`、`--in-place`、`-o`、`--json`；先做语法预检，有语法错误退出 3 且不写文件。同步帮助、中英文 CLI 手册、`docs/CLI.md`、站点说明与 `cli-assert` 测试（命令门槛 15）；`jps-script` 技能同步。验证：`npx tsc -b`、`npm run lint` 0 error、`npm run build`、`npm run smoke` 全绿（CLI 断言 204 项）；引擎 `0.50.0` 未动；CLI `0.89.0`；插件不跟随） |
+
 ### E-2026-474 标记段端点解析四连坑：页号漂移 → 段层 id → 终点无事件 → 连音线自动延长（用户逐轮实报，adj987）
 
 - **现象**（用户逐轮反馈，四段）：

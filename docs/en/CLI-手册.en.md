@@ -56,7 +56,7 @@ Open a new terminal and run, in order:
 
 ```text
 > ijipu cli --version
-iJipu 0.88.1
+iJipu 0.89.0
 ```
 
 ```text
@@ -220,7 +220,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i 错谱.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   "input": "错谱.jps",
   "ok": false,
   …
@@ -234,7 +234,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i samples -r --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   "files": [
 ```
 
@@ -409,7 +409,7 @@ Invalid values for `--max-bars`, `--target-lines`, and `--ink-ratio` are usage e
 > ijipu cli info -i samples\ershenbu.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   …
   "groups": 3,
 ```
@@ -793,7 +793,7 @@ Add `--json` for scripts to read:
 > ijipu cli doctor --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   "capabilities": {
     "svg": true,
     "midi": true,

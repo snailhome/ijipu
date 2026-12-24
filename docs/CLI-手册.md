@@ -56,7 +56,7 @@
 
 ```text
 > ijipu cli --version
-iJipu 0.88.1
+iJipu 0.89.0
 ```
 
 ```text
@@ -220,7 +220,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i 错谱.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   "input": "错谱.jps",
   "ok": false,
   …
@@ -234,7 +234,7 @@ Q: 1"注释没闭合 2 3 4 |
 > ijipu cli lint -i samples -r --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   "files": [
 ```
 
@@ -409,7 +409,7 @@ Q: 5 6 7 1 |
 > ijipu cli info -i samples\ershenbu.jps --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   …
   "groups": 3,
 ```
@@ -790,7 +790,7 @@ iJipu CLI doctor
 > ijipu cli doctor --json
 {
   "schema": 1,
-  "generator": "ijipu 0.88.1",
+  "generator": "ijipu 0.89.0",
   "capabilities": {
     "svg": true,
     "midi": true,

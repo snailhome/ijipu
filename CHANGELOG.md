@@ -1,3 +1,34 @@
+## [0.89.0] — 2026-12-24（**命令行新增 `reflow` 重排命令**；`adj1355`。**本版为 MINOR**）
+
+> CLI 补上按版面自动重排小节断行的子命令，并同步帮助、中英文 CLI 手册、CLI 文档与 `jps-script` 技能。
+
+### 新增
+
+- **命令行新增 `reflow` 子命令**（`adj1355`）：按谱面页面设置把连续的曲词行重新断行（音高、歌词、声部编号和分页等内容不变；
+  声部标记按规范写法写出，如 `Q1"高声部"` 写成 `Q"高声部"`），与应用重排共用引擎实现。
+  支持 `--max-bars N`（别名 `--max-measures N`，每行最多小节数）、`--target-lines N`（目标行数）、`--ink-ratio 0.05-1`（固定部分占可用宽的上限）；
+  不传参数时按页面有效宽度自动断行。`--check` 为只读检查（需要重排 ⇒ 退出码 3，与 `format --check` 同口径），
+  `--diff` 逐行输出 `-` 旧 / `+` 新，`-o` 另存、`--in-place` 原地写回（二者互斥），`--json` 输出机器可读结果（含 `changed`/`breaks`/`measures`/`warnings`）。
+- **语法预检**：输入有语法错误时不输出、不写文件，退出码 3；`--max-bars`/`--target-lines`/`--ink-ratio` 的非法值按用法错误处理（退出码 1）。
+  部分单元（临时多声部、分页边界等）原样保留，不能继续断行时在 stderr 给出说明。
+- **文档与技能同步**：帮助文本（中/英）、`docs/CLI-手册.md`、`docs/en/CLI-手册.en.md`、`docs/CLI.md`、站点说明同步 `reflow`；
+  `scripts/cli-assert.mts` 补 reflow 功能与手册用例，`scripts/smoke.mts` 命令门槛升到 15；
+  `jps-script` 公共技能优先使用官方 CLI 的 `reflow`，离线工具补上 `--check`/`--diff` 与语法预校验；`LATEST_ADJ` 1355。
+
+### English
+
+- **New `reflow` subcommand in the CLI** (`adj1355`): rewraps consecutive score/lyric lines by the score's page settings
+  without changing notes, lyrics, voice numbers or page breaks, sharing the engine implementation with in-app reflow.
+  Options: `--max-bars N` (alias `--max-measures N`), `--target-lines N`, `--ink-ratio 0.05-1`, `--check` (read-only; exit 3 when reflow is needed),
+  `--diff` (line-by-line `-`/`+`), `-o`/`--in-place` (mutually exclusive), and `--json` (`changed`/`breaks`/`measures`/`warnings`).
+  With no options it wraps using the page's usable width.
+- **Syntax prevalidation**: syntax errors exit 3 without printing or writing files; invalid `--max-bars`/`--target-lines`/`--ink-ratio`
+  values exit 1 as usage errors. Some units (temporary polyphony, page boundaries, etc.) are kept verbatim, with a note on stderr when they
+  cannot be wrapped further.
+- **Docs and skill sync**: help text (Chinese/English), `docs/CLI-手册.md`, `docs/en/CLI-手册.en.md`, `docs/CLI.md`, and the site metadata now document `reflow`;
+  `scripts/cli-assert.mts` adds reflow and manual cases, the `scripts/smoke.mts` command threshold rises to 15, and the shared `jps-script` skill now
+  prefers the official CLI `reflow` while its offline tool gains `--check`, `--diff`, and syntax prevalidation. `LATEST_ADJ` is 1355.
+
 ## [0.88.1] — 2026-12-24（**命令行导出 WAV 接上桌面端合成**。**本版为 PATCH**）
 
 > 用户报回：桌面端开着、播放正常，但 `ijipu cli play -i 谱.jps -t wav -o 谱.wav` 提示
