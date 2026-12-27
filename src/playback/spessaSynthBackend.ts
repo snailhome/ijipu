@@ -6,9 +6,9 @@
  *  - 多力度层 / 循环采样 / 释放采样 / 混响（由音源库决定）
  *  - SF2/SF3 为 GM 编曲，一套库覆盖多种乐器（按 GM program 路由，engine.instrumentToProgram）
  *
- * 调度：用 setTimeout 按 atMs 触发 noteOn/noteOff（规避 AudioWorklet 内 { time }
- * 时间基与主线程 ctx.currentTime 不一致导致音符排错/忽略的静音问题），多声部按
- * 乐器分配不同 channel 使不同乐器可同时发声。
+ * 调度：用 AudioContext 绝对时间排程 noteOn/noteOff/programChange（Worklet 原生支持
+ * { time }），与试听视觉时钟同源；停止/暂停时清空 Worklet 的 eventQueue，避免已排程
+ * 但尚未到点的音符继续发声。多声部按乐器分配不同 channel 使不同乐器可同时发声。
  * 说明：本模块属浏览器层（AudioWorklet/WebAudio），不放入零 DOM 的 engine。
  */
 import type { AudioBackend } from '@ijipu/engine'
@@ -28,6 +28,8 @@ import { t } from '../i18n'
 
 /** worklet processor 文件（已拷贝到 public/spessasynth/，经 BASE_URL 定位） */
 const WORKLET_URL = `${import.meta.env.BASE_URL}spessasynth/spessasynth_processor.min.js`
+/** 排程提前量（秒）：给 Worklet 留出收到消息的时间，且与视觉时钟的 200ms 准备期相比很小 */
+const SCHEDULE_LEAD_SEC = 0.02
 
 /** adj330/341/346：可切换的高质量音源库列表。默认库已内置（桌面打包资源 / Web 远端加载）。
  *  加库只需追加一条元数据。 */
@@ -226,8 +228,8 @@ export class SpessaSynthBackend implements AudioBackend {
   private channels = new GmChannelAllocator()
   /** adj446：各通道**当前已设**的 program（键=通道）——按触发时刻维护，避免重复 programChange */
   private channelProgram = new Map<number, number>()
-  /** 待触发的调度定时器（setTimeout）——stop 时统一清理 */
-  private timers = new Set<number>()
+  /** 当前一轮播放的音频时间基准（秒）——同一轮所有音符共用，stop/换库时清空 */
+  private playBaseSec: number | null = null
 
   async ready(): Promise<void> {
     if (!(await this.ensureCtx())) throw new Error(t('AudioContext 不可用'))
@@ -265,8 +267,12 @@ export class SpessaSynthBackend implements AudioBackend {
   async load(bank?: ArrayBuffer, workletUrl: string = WORKLET_URL, libId?: string): Promise<void> {
     if (this.state === 'loading') return
     const id = libId ?? ''
-    // 同一个库且已就绪 ⇒ 什么都不用做（旧行为）
-    if (this.state === 'ready' && id === this.loadedBankId) return
+    // 同一个库且已就绪 ⇒ 只恢复 AudioContext（它可能因自动播放策略被挂起），不重新加载音源
+    if (this.state === 'ready' && id === this.loadedBankId) {
+      if (!(await this.ensureCtx())) throw new Error(t('AudioContext 不可用'))
+      this.playBaseSec = null
+      return
+    }
     // 已就绪但是**另一个库**（或上次没记 id）⇒ 整段重建
     if (this.state === 'ready' || this.loadedBankId !== '') this.dispose()
     this.state = 'loading'
@@ -301,10 +307,11 @@ export class SpessaSynthBackend implements AudioBackend {
     }
   }
 
-  /** 播放一个音：setTimeout 调度（规避 worklet {time} 时间语义，更可靠） */
-  play(pitch: string | null, atMs: number, durationMs: number, gain: number, instrument?: string, _t0?: number, opts?: { keepInstrument?: boolean }): void {
+  /** 播放一个音：按 AudioContext 绝对时间排程，同一轮播放共用同一个时间基准 */
+  play(pitch: string | null, atMs: number, durationMs: number, gain: number, instrument?: string, t0?: number, opts?: { keepInstrument?: boolean }): void {
     const synth = this.synth
-    if (!pitch || !synth || this.state !== 'ready') {
+    const ctx = this.ctx
+    if (!pitch || !synth || !ctx || this.state !== 'ready') {
       if (!synth) console.warn('[SpessaSynth] play before ready (ignored)')
       return
     }
@@ -316,27 +323,33 @@ export class SpessaSynthBackend implements AudioBackend {
     // adj446：按**音色**分配独占通道（不再按乐器族）——同族两个音色各占一个通道，互不覆盖
     const ch = this.channels.channelFor(program)
     const velocity = Math.max(1, Math.min(127, Math.round(127 * gain)))
-    const delay = Math.max(0, atMs)
-    const onFn = () => {
-      // adj446：在**触发时刻**核对「本通道当前音色」——独占通道时只发一次；
-      // 通道被复用（同时 >15 种音色）时逐音补发，保证每个音都以自己的音色发声。
-      // 原实现用「(通道,音色) 是否发过」的集合判定：通道被同族另一音色占用后，
-      // 本音色的 program 永不再补发 ⇒ 整段用错音色。
-      if (this.channelProgram.get(ch) !== program) {
-        synth.programChange(ch, program)
-        this.channelProgram.set(ch, program)
-      }
-      synth.noteOn(ch, note, velocity)
+    // 本轮第一次排程时取一次音频时钟作为 0ms 基准；之后所有事件都相对它排，避免每个音
+    // 各取一次「现在 + 提前量」而出现时间漂移。t0 是引擎接口给的基准（可选）。
+    if (this.playBaseSec === null) {
+      this.playBaseSec = typeof t0 === 'number' && Number.isFinite(t0) ? t0 : ctx.currentTime + SCHEDULE_LEAD_SEC
     }
-    const offFn = () => synth.noteOff(ch, note)
-    this.timers.add(window.setTimeout(onFn, delay))
-    this.timers.add(window.setTimeout(offFn, delay + Math.max(100, durationMs)))
+    const onSec = this.playBaseSec + Math.max(0, atMs) / 1000
+    const offSec = onSec + Math.max(100, durationMs) / 1000
+    // adj446：同一通道按排程顺序核对音色——独占通道时只发一次；通道被复用（同时 >15 种
+    // 音色）时逐音补发，保证每个音都以自己的音色发声。programChange 与 noteOn 都带时间，
+    // Worklet 会按时间顺序执行。
+    if (this.channelProgram.get(ch) !== program) {
+      synth.programChange(ch, program, { time: onSec })
+      this.channelProgram.set(ch, program)
+    }
+    synth.noteOn(ch, note, velocity, { time: onSec })
+    synth.noteOff(ch, note, { time: offSec })
   }
 
+  /**
+   * 停止声音并清空 Worklet 中已排程、尚未到点的音符。
+   *
+   * public/spessasynth 的 processor 补丁保证全局 stopAll 会清空 eventQueue；
+   * 只停当前通道会让暂停/停止后的未来音符继续响。
+   */
   stop(): void {
-    for (const t of this.timers) window.clearTimeout(t)
-    this.timers.clear()
     this.synth?.stopAll(true)
+    this.playBaseSec = null
     // adj446：`stopAll(true)` 会重置合成器状态 ⇒ 已设 program 的记录必须一起清掉，
     // 否则下次播放会跳过 programChange、以重置后的默认音色（钢琴）演奏。
     this.channelProgram.clear()

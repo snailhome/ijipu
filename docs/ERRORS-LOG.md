@@ -13095,6 +13095,24 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：调试版/开发构建不要长期留在用户 PATH 里；若 PATH 里同时存在 `…\target\debug\bin` 与安装版 `bin`，
   先看 `where ijipu` / `ijipu cli -v` 命中哪一个。
 
+## E-2026-635 播放停止后再播速度时快时慢（用户 2026-12-27 实报）
+
+- **现象**：试听播放时速度时快时慢；同一份谱，停止再播放，可能换一个速度；关掉应用重开又恢复，之后再停再播仍可能变。
+- **根因**：SpessaSynth 试听后端 `src/playback/spessaSynthBackend.ts` 用主线程 `setTimeout` 按音符逐个发 `noteOn` / `noteOff`，
+  而试听时钟和进度条用 `audioNowMs()`（AudioContext 的 `currentTime`）。发声和视觉/时钟用了两套时基，
+  主线程一忙或定时器抖动，音频就会漂移，停止再播时差异更明显。另：同音色库已就绪的 `load()` 分支原先
+  没有 `ensureCtx()`，音频上下文被挂起时也不会恢复。
+- **解决**：改用 SpessaSynth 的 `eventOptions.time`（秒，AudioContext 绝对时间）排程：
+  `playBaseSec` 取有限 `t0` 或 `ctx.currentTime + SCHEDULE_LEAD_SEC`（0.02），按 `onSec` / `offSec` 发
+  `programChange`、`noteOn`、`noteOff`；`stop()` 清空基准；`load()` 的同库分支也先 `ensureCtx()` 并清基准。
+  为了让“停止”能立刻取消已经排到未来的事件，在本地 `public/spessasynth/spessasynth_processor.min.js` 的
+  全局 `stopAll` 分支清空 `eventQueue`（文件头已写明补丁来源与原因）。引擎自带的原生音频后端原本就按
+  `t0` 排程，本次未改。
+- **验证**：`npx tsc -b` 通过；`npm run smoke` 全部通过（新增 adj1356 音频排程断言 A~K，CLI 断言 204 项）；
+  `npm run build` 成功；`npm run verify:app-ui` 185 项全过。未做真机声卡听感测试（如实记录）。
+- **预防**：试听发声、时钟、进度必须共用 AudioContext 时间轴，不用 `setTimeout` 决定发声时刻；
+  `stop()` 必须清掉已排的未来事件；改公共 worklet 复制文件时把来源和补丁写进文件头。
+
 
 
 

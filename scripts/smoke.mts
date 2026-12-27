@@ -281,7 +281,7 @@ import { PAD_GROUPS } from '../src/editor/padLayout.ts'
 import { resolveHqBank, prefetchHqLibraryProgress } from '../src/playback/spessaCache.ts'
 import type { HqCache } from '../src/playback/spessaCache.ts'
 // adj953：负对照夹具要**逐字复刻改动前的预取**（缓存 → 内置 → 联网）⇒ 需要这一个取的入口
-import { hasBuiltinBank, loadHqBank, GM_VOICE_OPTIONS } from '../src/playback/spessaSynthBackend.ts'
+import { SpessaSynthBackend, hasBuiltinBank, loadHqBank, GM_VOICE_OPTIONS } from '../src/playback/spessaSynthBackend.ts'
 import type { HqSampleLibrary } from '../src/playback/spessaSynthBackend.ts'
 // adj1009（多音色库 P1）：SF2 头部解析 + 已知库认领（引擎纯函数；本文件用**手搓夹具 + 真文件**双重断言）
 import { isSf2, isGitLfsPointer, readSf2Info, readSf2Presets, summarizeSf2Presets, matchKnownLibrary, HQ_LIBRARIES, RECOMMENDED_BANKS, findKnownLibrary, resolveActiveLibrary } from '@ijipu/engine/index.ts'
@@ -9109,8 +9109,8 @@ console.log('[95] PWA update mechanism & mobile open hint (adj400/adj401)')
 }
 
 // ---- 96. 试听暂停/续播：剩余事件平移（adj409） ----
-// 后端（SpessaSynthBackend）用 setTimeout 逐个排程音符，没有 ctx 级暂停可借 →
-// 暂停 = 撤掉全部待触发排程、续播 = 把剩余事件整体平移到 0 重排（见 src/playback/playbackTimeline.ts）。
+// 后端（SpessaSynthBackend）按 AudioContext 时间在 Worklet 排程，暂停时由 stop() 清空队列 →
+// 暂停 = 停止当前播放并把剩余事件整体平移到 0 重排（见 src/playback/playbackTimeline.ts）。
 // 这里断言平移/裁剪的边界：已播完丢弃、未开始保持时长、正在发声取剩余部分、越界返回空、不修改入参。
 console.log('[96] playback pause/resume event shift (adj409)')
 {
@@ -12957,6 +12957,108 @@ console.log('[adj446] multi-voice Y: instruments must each keep their GM program
     const chAcc = alloc.channelFor(wantAcc)
     check('AMN2[bz] 伴奏与主声部各占一个通道（同族音色也不再互相覆盖）', chMain !== chAcc,
       `主ch${chMain} 伴ch${chAcc}`)
+  }
+}
+
+// ---- 试听调度（用户 2026-12-27 报「停止再播，速度有时变快/变慢」）----
+async function runAdj1356AudioSchedulingTests(): Promise<void> {
+  console.log('[试听调度] AudioWorklet absolute-time scheduling and queue clearing')
+  {
+  type SynthCall = { kind: 'program' | 'noteOn' | 'noteOff' | 'stopAll'; ch: number; a: number; b: number; time?: number }
+  const calls: SynthCall[] = []
+  let resumeCount = 0
+  const fakeSynth = {
+    programChange: (ch: number, program: number, opts?: { time?: number }) => {
+      calls.push({ kind: 'program', ch, a: program, b: 0, ...(opts?.time !== undefined ? { time: opts.time } : {}) })
+    },
+    noteOn: (ch: number, note: number, velocity: number, opts?: { time?: number }) => {
+      calls.push({ kind: 'noteOn', ch, a: note, b: velocity, ...(opts?.time !== undefined ? { time: opts.time } : {}) })
+    },
+    noteOff: (ch: number, note: number, opts?: { time?: number }) => {
+      calls.push({ kind: 'noteOff', ch, a: note, b: 0, ...(opts?.time !== undefined ? { time: opts.time } : {}) })
+    },
+    stopAll: (_force?: boolean) => {
+      calls.push({ kind: 'stopAll', ch: -1, a: 0, b: 0 })
+    },
+    disconnect: () => {},
+  }
+  const fakeCtx = {
+    currentTime: 10,
+    state: 'running' as string,
+    resume: async () => {
+      fakeCtx.state = 'running'
+      resumeCount++
+    },
+  }
+  const backend = new SpessaSynthBackend()
+  const raw = backend as unknown as {
+    ctx: typeof fakeCtx | null
+    synth: typeof fakeSynth | null
+    state: 'idle' | 'loading' | 'ready' | 'failed'
+    playBaseSec: number | null
+    channelProgram: Map<number, number>
+  }
+  raw.ctx = fakeCtx
+  raw.synth = fakeSynth
+  raw.state = 'ready'
+  backend.setVoice(null)
+
+  backend.play('C4', 100, 500, 0.5, '钢琴')
+  backend.play('D4', 300, 200, 0.5, '钢琴')
+  const firstOn = calls.find((c) => c.kind === 'noteOn')
+  const lastOn = [...calls].reverse().find((c) => c.kind === 'noteOn')
+  const firstOff = calls.find((c) => c.kind === 'noteOff')
+  const firstProgram = calls.find((c) => c.kind === 'program')
+  const base = 10 + 0.02
+  check('试听调度A 第一音以 AudioContext 绝对秒排程（now + 提前量 + atMs），不再用 setTimeout',
+    firstOn?.time !== undefined && Math.abs(firstOn.time - (base + 0.1)) < 1e-9,
+    `time=${firstOn?.time} 期望=${base + 0.1}`)
+  check('试听调度B 同一轮第二个音复用同一个时间基准（不改写为第二音自己的 now + 提前量）',
+    lastOn?.time !== undefined && Math.abs(lastOn.time - (base + 0.3)) < 1e-9,
+    `time=${lastOn?.time} 期望=${base + 0.3}`)
+  check('试听调度C noteOff 同样带绝对时间（起声 + 时长）',
+    firstOff?.time !== undefined && Math.abs(firstOff.time - (base + 0.1 + 0.5)) < 1e-9,
+    `time=${firstOff?.time} 期望=${base + 0.1 + 0.5}`)
+  check('试听调度D programChange 也带与 noteOn 相同的绝对时间',
+    firstProgram?.time !== undefined && Math.abs(firstProgram.time - (base + 0.1)) < 1e-9,
+    `time=${firstProgram?.time}`)
+  check('试听调度E 同一通道同一音色只排一次 programChange',
+    calls.filter((c) => c.kind === 'program').length === 1,
+    `programChange 次数=${calls.filter((c) => c.kind === 'program').length}`)
+
+  calls.length = 0
+  backend.stop()
+  check('试听调度F stop 调用全局 stopAll(true) 并清空通道音色/基准',
+    calls.some((c) => c.kind === 'stopAll') && raw.playBaseSec === null && raw.channelProgram.size === 0,
+    `stop=${calls.length} base=${raw.playBaseSec} programs=${raw.channelProgram.size}`)
+
+  fakeCtx.currentTime = 20
+  backend.play('E4', 0, 100, 0.5, '钢琴')
+  const afterStopOn = [...calls].reverse().find((c) => c.kind === 'noteOn')
+  check('试听调度G 停止后再播重新取音频基准（不会沿用上一轮基准）',
+    afterStopOn?.time !== undefined && Math.abs(afterStopOn.time - 20.02) < 1e-9,
+    `time=${afterStopOn?.time}`)
+
+  fakeCtx.state = 'suspended'
+  const beforeResume = resumeCount
+  raw.state = 'ready'
+  backend.loadedBankId = 'test-bank'
+  await backend.load(undefined, 'test-worklet.js', 'test-bank')
+  check('试听调度H 同音源库重复 load 时也会恢复被挂起的 AudioContext',
+    resumeCount === beforeResume + 1 && fakeCtx.state === 'running' && raw.playBaseSec === null,
+    `resume=${resumeCount - beforeResume} state=${fakeCtx.state}`)
+
+  const backendSrc = String(readFileSync('src/playback/spessaSynthBackend.ts', 'utf8'))
+  const backendCode = backendSrc.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n')
+  check('试听调度I 后端源码不再用 setTimeout 排程',
+    !/window\.setTimeout|setTimeout\s*\(/.test(backendCode),
+    backendCode.match(/setTimeout[^\n]*/)?.[0] ?? '无')
+  check('试听调度J 后端把 { time } 传给 Worklet 的 noteOn/noteOff',
+    /synth\.noteOn\(ch, note, velocity, \{ time: onSec \}\)/.test(backendCode) &&
+      /synth\.noteOff\(ch, note, \{ time: offSec \}\)/.test(backendCode))
+  const workletSrc = String(readFileSync('public/spessasynth/spessasynth_processor.min.js', 'utf8'))
+  check('试听调度K Worklet 全局 stopAll 同时清空 eventQueue（停止/暂停后未来音符不再响）',
+    /stopAllChannels\(e\.data===1\);this\.synthesizer\.eventQueue=\[\]/.test(workletSrc))
   }
 }
 
@@ -21460,6 +21562,7 @@ runAdj927ExternalChangeTests()
       .then(() => runAdj1350SiteHandoffTests())
       .then(() => runAdj1353Tests())
       .then(() => runAdj1354LocalFontTests())
+      .then(() => runAdj1356AudioSchedulingTests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
         process.exit(failed === 0 ? 0 : 1)
