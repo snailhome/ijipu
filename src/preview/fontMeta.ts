@@ -90,6 +90,30 @@ export function measureGlyphInk(text: string, fontFamily: string): AccidentalGly
 }
 
 /**
+ * adj1358：实测文本墨迹相对笔位的左右伸出量（相对字号的比值）。
+ * 数字/倚音用同一份 canvas 度量，布局据此让色块边界避开实际字形，而不是只按固定槽宽估算。
+ */
+export function measureTextInk(
+  text: string,
+  fontFamily: string,
+  fontWeight: 'normal' | 'bold',
+): { left: number; right: number } | undefined {
+  if (!text || !fontFamily) return undefined
+  const ctx = ctx2d()
+  if (!ctx) return undefined
+  try {
+    ctx.font = `${fontWeight} ${ACC_INK_REF_SIZE}px ${fontFamily}`
+    const m = ctx.measureText(text)
+    const left = m.actualBoundingBoxLeft
+    const right = m.actualBoundingBoxRight
+    if (!Number.isFinite(left) || !Number.isFinite(right)) return undefined
+    return { left: left / ACC_INK_REF_SIZE, right: right / ACC_INK_REF_SIZE }
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * 一次量出**布局侧 + 渲染侧**要用的全部实测值（同一份 ⇒ 预览/导出/打印版面一致）。
  *
  * 量不到的部分为 `undefined`，引擎按各自的内置估算/常量表回退（不会因为量不到而报错）。
@@ -101,6 +125,7 @@ export function measureFontMeta(cfg: PageConfig): { layout: LayoutFontMeta; rend
   const nFont = noteFontFamily(cfg.shuzi_font) // 与渲染用同一串 font-family（角标字号由引擎按比值换算）
   return {
     layout: {
+      textInk: measureTextInk,
       accidentalInk: {
         '#': measureGlyphInk('#', nFont),
         b: measureGlyphInk('b', nFont),

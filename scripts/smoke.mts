@@ -153,7 +153,7 @@ import {
 } from '@ijipu/engine/playback/ornaments.ts'
 import { slideOf, slidePlan, slideStepMs, SLIDE_SYMBOLS, SLIDE_STEP_MIN_MS, SLIDE_STEP_MAX_MS } from '@ijipu/engine/playback/slides.ts'
 import { midiToPitchName } from '@ijipu/engine/playback/midi.ts'
-import { DOT_R, DOT_R_DOT, H_GAP, INNER_GAP, BEAM_H, LAYER_GAP, VOLTA_BAR_GAP, VOLTA_RAISE, NOTE_COMMENT_FONT_RATIO, NOTE_COMMENT_RAISE, noteScaleOf, lowDotY, octaveDotY, beamY, octaveTopY, BARLINE_DOT_R, BARLINE_W_THIN, BARLINE_W_THICK, BARLINE_LINE_GAP, BARLINE_DOT_GAP, barlinePad, barlineTotalW, barlineGeometry, GRACE_SIZE_RATIO, GRACE_BEAM_GAP, GRACE_BEAM_TOP_RATIO, GRACE_LINE_W, GRACE_SLOT_RATIO, GRACE_SLOT_RATIO_MULTI, BAR_NUMBER_SIZE_RATIO, DIGIT_HEIGHT_RATIO, DOT_AFTER_DIGIT_GAP, markFontSize, digitInkH, DIGIT_INK_ASC_RATIO, barNumberBoxW, barNumberFontSize, barNumberBoxH, BAR_NUMBER_SCALE, BAR_NUMBER_PAD, BAR_NUMBER_STROKE, BAR_NUMBER_BOTTOM_GAP, SEGMENT_LAYER_YSCALE, SEGMENT_BRACE_ASPECT, SEGMENT_BRACE_MIN_W, TP_BRACKET_GAP, NOTE_BOTTOM_RATIO, SLUR_APEX_H, SLUR_SAG, slurApexY, VOLTA_INK_GAP, digitBottomY, digitInkW, digitTopY, MODIFIER_LAYERS_ABOVE, MODIFIER_LAYERS_BELOW, accidentalGap, tyBaselineY, HS_FONT_SIZE, barDownMarkInk, barDownMarkSpan, hasBarDownMark } from '@ijipu/engine/layout/spacing.ts'
+import { DOT_R, DOT_R_DOT, H_GAP, INNER_GAP, BEAM_H, LAYER_GAP, TEXT_INK_RASTER_SAFETY, VOLTA_BAR_GAP, VOLTA_RAISE, NOTE_COMMENT_FONT_RATIO, NOTE_COMMENT_RAISE, noteScaleOf, lowDotY, octaveDotY, beamY, octaveTopY, BARLINE_DOT_R, BARLINE_W_THIN, BARLINE_W_THICK, BARLINE_LINE_GAP, BARLINE_DOT_GAP, barlinePad, barlineTotalW, barlineGeometry, GRACE_SIZE_RATIO, GRACE_BEAM_GAP, GRACE_BEAM_TOP_RATIO, GRACE_LINE_W, GRACE_SLOT_RATIO, GRACE_SLOT_RATIO_MULTI, BAR_NUMBER_SIZE_RATIO, DIGIT_HEIGHT_RATIO, DOT_AFTER_DIGIT_GAP, markFontSize, digitInkH, DIGIT_INK_ASC_RATIO, barNumberBoxW, barNumberFontSize, barNumberBoxH, BAR_NUMBER_SCALE, BAR_NUMBER_PAD, BAR_NUMBER_STROKE, BAR_NUMBER_BOTTOM_GAP, SEGMENT_LAYER_YSCALE, SEGMENT_BRACE_ASPECT, SEGMENT_BRACE_MIN_W, TP_BRACKET_GAP, NOTE_BOTTOM_RATIO, SLUR_APEX_H, SLUR_SAG, slurApexY, VOLTA_INK_GAP, digitBottomY, digitInkW, digitTopY, MODIFIER_LAYERS_ABOVE, MODIFIER_LAYERS_BELOW, accidentalGap, tyBaselineY, HS_FONT_SIZE, barDownMarkInk, barDownMarkSpan, hasBarDownMark } from '@ijipu/engine/layout/spacing.ts'
 import { clampMetaPos, metaCornerOffsets, metaAuthorRowY } from '@ijipu/engine/layout/metaAnchors.ts'
 // adj1304：作者（Z:）两端对齐的纯几何
 import { splitAuthorLine, alignAuthorLines, authorGlyphW } from '@ijipu/engine/layout/authorAlign.ts'
@@ -21002,7 +21002,7 @@ runAdj927ExternalChangeTests()
         const bn4 = page.barNumbers.find((b) => b.n === 4)
         const bar4 = bn4 ? nearBar(page.barlines.filter((b) => !b.segment), bn4.x) : undefined
         const rectY = (() => {
-          const g = /<g data-barnumber="4">([\s\S]{0,400}?)<\/g>/.exec(svg)
+          const g = /<g data-barnumber="4">([\s\S]*?)<\/g>/.exec(svg)
           const m = g ? /<rect x="[\d.-]+" y="([\d.-]+)"/.exec(g[1]) : null
           return m ? Number(m[1]) : Number.NaN
         })()
@@ -21644,6 +21644,7 @@ runAdj927ExternalChangeTests()
       .then(() => runAdj1350SiteHandoffTests())
       .then(() => runAdj1353Tests())
       .then(() => runAdj1354LocalFontTests())
+      .then(() => runAdj1358TextInkTests())
       .then(() => runAdj1356AudioSchedulingTests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
@@ -35892,4 +35893,81 @@ async function runAdj1354LocalFontTests(): Promise<void> {
     localProps.length === 6, String(localProps.length))
   check('adj1354 本机字体在「本机字体」分组，选项值是带默认回落的字体栈',
     /<optgroup label=\{tt\('本机字体'\)\}>[\s\S]{0,240}?value=\{localFontStack\(family\)\}/.test(dialogSrc))
+}
+
+/**
+ * adj1358（用户 2026-12-28）：色块边界必须贴近当前字体的**真实墨迹**——
+ * 宿主传 canvas 实测后，前倚音与数字都按实测左伸量收紧；SVG 字体属性要能承载带引号的字体栈。
+ */
+async function runAdj1358TextInkTests(): Promise<void> {
+  console.log('[140] 色块边界按字体实测墨迹收紧（adj1358）')
+  const cfg = { ...defaultPageConfig, shuzi_font: "'KaiTi', serif" }
+  const src = 'V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 2 3 4 |\n'
+  const parsed = parseJpsRaw(src)
+  const base = layoutScore(parsed, cfg)
+  const measured = layoutScore(parsed, cfg, undefined, {
+    textInk: () => ({ left: 0.32, right: 0.18 }),
+  })
+  const baseNotes = base.pages[0].notes.filter((n) => n.token.kind === 'note')
+  const measuredNotes = measured.pages[0].notes.filter((n) => n.token.kind === 'note')
+  const n2 = measuredNotes[1]
+  const n1 = measuredNotes[0]
+  const n2x = n2?.x ?? NaN
+  const expectLeft = n2x - 0.32 * cfg.note_size - TEXT_INK_RASTER_SAFETY
+  check('adj1358 无测量回退旧布局：普通音符不额外写墨迹左缘',
+    baseNotes[1]?.inkLeftX === undefined || baseNotes[1]?.inkLeftX === baseNotes[1]?.x,
+    `baseX=${baseNotes[1]?.x} baseInk=${baseNotes[1]?.inkLeftX}`)
+  check('adj1358 实测左伸量写入布局（数字左缘 − left×字号 − 栅格安全余量）',
+    !!n2 && Math.abs((n2.inkLeftX ?? NaN) - expectLeft) < 0.06,
+    `inkLeft=${n2?.inkLeftX} expect=${expectLeft.toFixed(2)}`)
+  const seq0 = buildPlaySequence(parsed, base, 120)
+  const seq1 = buildPlaySequence(parsed, measured, 120)
+  const firstSeg = seq0.events.find((e) => (e.playheadSegs ?? []).length > 0)?.playheadSegs?.[0]
+  const firstSeg1 = seq1.events.find((e) => (e.playheadSegs ?? []).length > 0)?.playheadSegs?.[0]
+  const firstBase = seq0.events[0]?.playheadSegs?.[0]
+  check('adj1358 前一音符色块右界 = 下一音符实测墨迹左缘',
+    !!n1 && !!n2 && !!firstSeg1 && !!firstBase &&
+      Math.abs(firstSeg1.x + firstSeg1.width - (n2.inkLeftX ?? NaN)) < 0.06,
+    `right=${firstSeg1 ? (firstSeg1.x + firstSeg1.width).toFixed(2) : '-'} ink=${n2?.inkLeftX} baseW=${firstBase?.width?.toFixed(2)} newW=${firstSeg1?.width?.toFixed(2)}`)
+  check('adj1358 第一块左界仍贴近首音数字（实测值外只留栅格安全余量）',
+    !!n1 && !!firstSeg1 &&
+      Math.abs(firstSeg1.x - (n1.x - 0.32 * cfg.note_size - TEXT_INK_RASTER_SAFETY)) < 0.06,
+    `seg.x=${firstSeg1?.x} note.x=${n1?.x}`)
+
+  const graceSrc = 'V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 3 6[5/] 6 6 |\n'
+  const graceParsed = parseJpsRaw(graceSrc)
+  const graceBase = layoutScore(graceParsed, cfg)
+  const graceMeas = layoutScore(graceParsed, cfg, undefined, {
+    textInk: () => ({ left: 0.4, right: 0.2 }),
+  })
+  const gNotes = graceMeas.pages[0].notes.filter((n) => n.token.kind === 'note')
+  const gNext = gNotes[1]
+  const gNextToken = gNext?.token
+  const gs = graceSlotLayout(
+    gNextToken && gNextToken.kind === 'note' ? (gNextToken.gracenotes?.notes ?? []) : [],
+    cfg.note_size,
+  )
+  // 渲染端前倚音锚点是 x − s − 组宽（s = noteScaleOf(note_size) = size / 18），不是 x − note_size。
+  const gx0 = (gNext?.x ?? NaN) - noteScaleOf(cfg.note_size) - gs.width
+  const expectGraceLeft = gx0 - 0.4 * gs.gSize - TEXT_INK_RASTER_SAFETY
+  check('adj1358 前倚音按实测字形收紧：下一音墨迹左缘 = 倚音数字实测左缘',
+    !!gNext && gNext.token.kind === 'note' && Math.abs((gNext.inkLeftX ?? NaN) - expectGraceLeft) < 0.08,
+    `inkLeft=${gNext?.inkLeftX} expect=${expectGraceLeft.toFixed(2)}`)
+  const graceBaseNext = graceBase.pages[0].notes.filter((n) => n.token.kind === 'note')[1]
+  check('adj1358 前倚音实测比旧估算更靠左/不被重复扣宽（与旧布局同源口径，不压到倚音）',
+    !!gNext && !!graceBaseNext && (gNext.inkLeftX ?? NaN) <= (graceBaseNext.inkLeftX ?? NaN) + 0.01 &&
+      (gNext.inkLeftX ?? NaN) < gNext.x - gs.width,
+    `old=${graceBaseNext?.inkLeftX} new=${gNext?.inkLeftX} x=${gNext?.x}`)
+
+  const quotedCfg = {
+    ...defaultPageConfig,
+    shuzi_font: '"KaiTi", serif',
+    biaoti_font: '"SimSun", serif',
+  }
+  const quotedLayout = layoutScore(parseJpsRaw('V: 1.0\nB: 带引号字体\nD: C\nP: 4/4\nQ: 1 2 |\n'), quotedCfg)
+  const quotedSvg = renderScoreToSvg(quotedLayout)[0] ?? ''
+  check('adj1358 双引号字体栈写入 SVG 属性前转义（不会造成属性截断/回退默认字体）',
+    quotedSvg.includes('font-family="&quot;KaiTi&quot;, serif"') &&
+      quotedSvg.includes('font-family="&quot;SimSun&quot;, serif"') &&
+      !quotedSvg.includes('font-family=""KaiTi"'))
 }
