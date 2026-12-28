@@ -264,8 +264,8 @@
 
 | 项 | 现在的值 | 改成 |
 |---|---|---|
-| 主应用 DisplayName | `iJipu` | `爱记谱 iJipu` |
-| 资源包 DisplayName | —— | `爱记谱 iJipu 音色库 · GeneralUser GS`（类型 + 资源名） |
+| 主应用 DisplayName | `iJipu` | `爱记谱・iJipu`（2026-12-28 统一口径） |
+| 资源包 DisplayName | —— | `爱记谱・iJipu 音色库・GeneralUser GS`（类别 + 资源名） |
 | 资源包卸载键 | —— | `...\Uninstall\iJipuAsset-<ResourceId>`（每个资源一个） |
 | 资源包文件名 | —— | `iJipu-<Type>-<ResourceId>_<资源版本>_x64-setup.exe`（ASCII，下载链接/命令行友好） |
 
@@ -274,7 +274,7 @@
 
 ### 8.3 资源包内部文案
 
-- 安装向导标题：`爱记谱 iJipu 资源包`
+- 安装向导标题：`爱记谱・iJipu 音色库・GeneralUser GS`（每个资源单独一个安装包）
 - 组件：
   - `基础音色库（GeneralUser GS，30.8 MB）`
   - `高级音色库（FluidR3 GM，141.5 MB）`

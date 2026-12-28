@@ -69,7 +69,7 @@ RequestExecutionLevel user
   !error "TYPE 只支持 SoundFont / Tool"
 !endif
 
-!define APP_NAME "爱记谱 iJipu ${TYPE_CN} · ${RESOURCE_NAME}"
+!define APP_NAME "爱记谱・iJipu ${TYPE_CN}・${RESOURCE_NAME}"
 !define APP_KEY "iJipuAsset-${RESOURCE_ID}"
 !define MAIN_EXE "ijipu.exe"
 !define MAIN_REG_KEY "Software\iJipu"
@@ -87,10 +87,10 @@ ShowUninstDetails show
 
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${APP_NAME}"
-!define MUI_WELCOMEPAGE_TEXT "这个安装包为「爱记谱 iJipu」补充${TYPE_CN}：${RESOURCE_NAME}。$\r$\n$\r$\n只装这一个资源文件（含第三方许可）；不需要的资源不必下载。$\r$\n$\r$\n安装位置会自动找主程序，也可以手动选择。"
-!define MUI_DIRECTORYPAGE_TEXT_TOP "请选择 **iJipu 主程序所在目录**（里面有 ijipu.exe）。本资源会装进这个目录的 ${SUBDIR}\ 子目录。"
+!define MUI_WELCOMEPAGE_TEXT "这个安装包为「爱记谱・iJipu」补充${TYPE_CN}：${RESOURCE_NAME}。$\r$\n$\r$\n只装这一个资源文件（含第三方许可）；不需要的资源不必下载。$\r$\n$\r$\n安装位置会自动找主程序，也可以手动选择。"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "请选择 **爱记谱・iJipu 主程序所在目录**（里面有 ijipu.exe）。本资源会装进这个目录的 ${SUBDIR}\ 子目录。"
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "启动爱记谱 iJipu"
+!define MUI_FINISHPAGE_RUN_TEXT "启动爱记谱・iJipu"
 !define MUI_FINISHPAGE_RUN_FUNCTION "LaunchApp"
 
 !insertmacro MUI_PAGE_WELCOME
@@ -108,7 +108,7 @@ Function .onInit
   ijipu_asset_use_reg:
   StrCpy $INSTDIR $0
   IfFileExists "$INSTDIR\${MAIN_EXE}" ijipu_asset_init_done
-  MessageBox MB_OK|MB_ICONINFORMATION "没有在默认位置找到 iJipu 主程序。$\r$\n$\r$\n请点「下一步」后手动选择 ijipu.exe 所在目录；如果还没安装主程序，请先安装 iJipu。"
+  MessageBox MB_OK|MB_ICONINFORMATION "没有在默认位置找到爱记谱・iJipu 主程序。$\r$\n$\r$\n请点「下一步」后手动选择 ijipu.exe 所在目录；如果还没安装主程序，请先安装爱记谱・iJipu。"
   ijipu_asset_init_done:
 FunctionEnd
 

@@ -191,7 +191,7 @@ FunctionEnd
   !insertmacro IJIPU_NOTIFY_SHELL
   ; ④ adj1082：资源包靠这个值找主程序目录；「应用和功能」里只改显示名，不动 productName。
   WriteRegStr HKCU "Software\iJipu" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}" "DisplayName" "爱记谱 iJipu"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${PRODUCTNAME}" "DisplayName" "爱记谱・iJipu"
 !macroend
 
 /**
