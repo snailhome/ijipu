@@ -120,7 +120,7 @@ export const HEADER_HINTS: { code: string; label: string; cursorAt?: number }[] 
   { code: 'P:', label: '拍号（如 P: 4/4，可多个）' },
   { code: 'J:', label: '节拍（数字=拍/分，或文字）' },
   { code: 'Y:', label: '乐器（可多次，显示在副标题下）' },
-  { code: 'S:', label: '说明文字（谱尾，支持 \\n 换行）' },
+  { code: 'S:', label: '说明文字（谱尾，支持 \\n 换行；行首 < ^ > 定左中右对齐）' },
 ].map(localizeLabel)
 
 /** 判断某字符是否可组成 & 编码（字母数字） */

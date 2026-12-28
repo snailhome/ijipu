@@ -2965,6 +2965,88 @@ const nlWithin = nl3.every((m) => {
 })
 check('adj154/adj630 独立字号下说明仍不越边距（默认右对齐）', nlWithin, nl3.map((m) => `${m[1]}/${m[2]}/${m[3].length}`).join('|'))
 
+// ---- 16e. S 逐行对齐方向符（adj1356，用户 2026-12-28 拍板方案二） ----
+console.log('[16e] S per-line alignment markers (adj1356)')
+{
+  type NotesEl = { line: number; x: number; anchor: string; left: number; html: string }
+  const notesElsOf = (svg: string): NotesEl[] =>
+    [...svg.matchAll(/<text data-meta="notes_(\d+)"[^>]*? x="([\d.]+)"[^>]*?text-anchor="(\w+)"[^>]*?data-notes-left="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g)]
+      .map((m) => ({ line: Number(m[1]), x: Number(m[2]), anchor: m[3], left: Number(m[4]), html: m[5] }))
+  const alSrc = 'V: 1.0\nB: 测试\nD: C\nP: 4/4\nS: <左对齐说明\nS: ^居中说明\nS: >右对齐说明\nS: 默认说明\nQ: 1 |\n'
+  const rAl = parseJps(alSrc)
+  check('adj1356 带方向符的 S 行解析无错误、仍按 4 段保存', rAl.errors.length === 0 && rAl.header.notes.length === 4, JSON.stringify(rAl.header.notes))
+  const lAl = layoutScore(rAl, DUR_CFG)
+  const svgAl = renderScoreToSvg(lAl)[0]
+  const pgAl = lAl.pages[0]
+  const nLeft = defaultPageConfig.margin_left
+  const nRight = pgAl.width - defaultPageConfig.margin_right
+  const nMid = (nLeft + nRight) / 2
+  const elsAl = notesElsOf(svgAl)
+  check('adj1356 四行都渲染且方向符不出现在正文里（正文原样）',
+    elsAl.length === 4 && elsAl[0].html === '左对齐说明' && elsAl[1].html === '居中说明' && elsAl[2].html === '右对齐说明' && elsAl[3].html === '默认说明',
+    elsAl.map((e) => e.html).join('|'))
+  // 坐标输出保留 1 位小数（r1n），比较容差取 0.11
+  check('adj1356 < 左对齐：start、x = 左边距',
+    elsAl[0]?.anchor === 'start' && Math.abs(elsAl[0].x - nLeft) < 0.11, `${elsAl[0]?.anchor}@${elsAl[0]?.x} expect start@${nLeft}`)
+  check('adj1356 ^ 居中：middle、x = 左右边距中点',
+    elsAl[1]?.anchor === 'middle' && Math.abs(elsAl[1].x - nMid) < 0.11, `${elsAl[1]?.anchor}@${elsAl[1]?.x} expect middle@${nMid}`)
+  check('adj1356 > 右对齐与不写方向符默认都按 end 贴右边距',
+    elsAl[2]?.anchor === 'end' && Math.abs(elsAl[2].x - nRight) < 0.11 &&
+      elsAl[3]?.anchor === 'end' && Math.abs(elsAl[3].x - nRight) < 0.11,
+    `${elsAl[2]?.anchor}@${elsAl[2]?.x}|${elsAl[3]?.anchor}@${elsAl[3]?.x} expect end@${nRight}`)
+  {
+    // 居中行以 x 为中心：右缘 = x + (x − 左缘)，左右都不越边距
+    const c = elsAl[1]
+    check('adj1356 居中行左右不越边距（data-notes-left = 文本真实左缘）',
+      c !== undefined && c.left >= nLeft - 0.11 && 2 * c.x - c.left <= nRight + 0.11,
+      c ? `left=${c.left} right=${(2 * c.x - c.left).toFixed(2)}` : 'missing')
+  }
+  {
+    const spSrc = 'V: 1.0\nB: 测试\nD: C\nP: 4/4\nS: <  左\nS: ^ 中\nS: > 右\nQ: 1 |\n'
+    const spEls = notesElsOf(renderScoreToSvg(layoutScore(parseJps(spSrc), DUR_CFG))[0])
+    check('adj1356 方向符后与正文之间的空格被忽略',
+      spEls.length === 3 && spEls[0].html === '左' && spEls[1].html === '中' && spEls[2].html === '右',
+      spEls.map((e) => JSON.stringify(e.html)).join('|'))
+  }
+  {
+    const nlAlSrc = 'V: 1.0\nB: 测试\nD: C\nP: 4/4\nS: <左一\\n^中二\\n>右三\\n默认四\nQ: 1 |\n'
+    const nlAl = notesElsOf(renderScoreToSvg(layoutScore(parseJps(nlAlSrc), DUR_CFG))[0])
+    check('adj1356 \\n 拆出的各行按各自方向符对齐（不写方向符的行仍右对齐）',
+      nlAl.length === 4 && nlAl[0].anchor === 'start' && nlAl[1].anchor === 'middle' && nlAl[2].anchor === 'end' && nlAl[3].anchor === 'end' &&
+        nlAl[0].html === '左一' && nlAl[1].html === '中二' && nlAl[2].html === '右三' && nlAl[3].html === '默认四',
+      nlAl.map((e) => `${e.html}:${e.anchor}`).join('|'))
+  }
+  {
+    const cfgM: PageConfig = { ...DUR_CFG, margin_left: 80, margin_right: 100 }
+    const mMid = (80 + pgAl.width - 100) / 2
+    const mEls = notesElsOf(renderScoreToSvg(layoutScore(rAl, cfgM))[0])
+    check('adj1356 改左右边距：左对齐贴新左边距、居中用新中线、右对齐贴新右边距',
+      mEls.length === 4 && Math.abs(mEls[0].x - 80) < 0.11 && Math.abs(mEls[1].x - mMid) < 0.11 && Math.abs(mEls[2].x - (pgAl.width - 100)) < 0.11,
+      mEls.map((e) => e.x).join('|'))
+  }
+  {
+    const longAlSrc = 'V: 1.0\nB: 测试\nD: C\nP: 4/4\nS: ^' + '居中长文'.repeat(30) + '\nS: <' + '左对齐长文'.repeat(30) + '\nQ: 1 |\n'
+    const longAl = notesElsOf(renderScoreToSvg(layoutScore(parseJps(longAlSrc), DUR_CFG))[0])
+    const cSubs = longAl.filter((e) => e.line === 0)
+    const lSubs = longAl.filter((e) => e.line === 1)
+    check('adj1356 居中/左对齐长行都会自动换行成多个子行', cSubs.length > 1 && lSubs.length > 1, `居中=${cSubs.length} 左=${lSubs.length}`)
+    check('adj1356 居中换行的每个子行都 middle 且 x = 中线',
+      cSubs.every((e) => e.anchor === 'middle' && Math.abs(e.x - nMid) < 0.11), cSubs.map((e) => `${e.anchor}@${e.x}`).join('|'))
+    check('adj1356 居中换行的每个子行都不越左右边距',
+      cSubs.every((e) => e.left >= nLeft - 0.11 && 2 * e.x - e.left <= nRight + 0.11), cSubs.map((e) => `${e.left}/${(2 * e.x - e.left).toFixed(1)}`).join('|'))
+    check('adj1356 左对齐换行的每个子行都 start 且 x = 左边距',
+      lSubs.every((e) => e.anchor === 'start' && Math.abs(e.x - nLeft) < 0.11), lSubs.map((e) => `${e.anchor}@${e.x}`).join('|'))
+  }
+  {
+    const pinAl = notesElsOf(renderScoreToSvg(layoutScore(rAl, { ...DUR_CFG, metaPos: { notes_1: { x: 40, y: 0 } } }))[0])
+    check('adj1356 拖过的居中段落仍按旧口径渲染（anchor=start、x = 左边距 + 偏移 40）',
+      pinAl[1] !== undefined && pinAl[1].anchor === 'start' && Math.abs(pinAl[1].x - (nLeft + 40)) < 0.5,
+      `anchor=${pinAl[1]?.anchor} x=${pinAl[1]?.x}`)
+    check('adj1356 拖拽用 data-notes-left：未拖的居中行左缘 = x − 半个文本宽（非 x 本身）',
+      elsAl[1] !== undefined && elsAl[1].left < elsAl[1].x, `left=${elsAl[1]?.left} x=${elsAl[1]?.x}`)
+  }
+}
+
 // ---- 16c. 谱面级设置 # jps-config（adj83） ----
 console.log('[16c] per-score settings # jps-config (adj83)')
 const codeW = writeJpsConfig(ysSrc, { ...DUR_CFG, margin_top: 123, metaPos: { notes: { x: 10, y: -30 } } })

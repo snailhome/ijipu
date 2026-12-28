@@ -58,7 +58,7 @@ const completions: Catalog = {
   "拍号（如 P: 4/4，可多个）": "Time signature (e.g. P: 4/4, may be multiple)",
   "节拍（数字=拍/分，或文字）": "Tempo (number = beats per minute, or text)",
   "乐器（可多次，显示在副标题下）": "Instrument (repeatable, shown under the subtitle)",
-  "说明文字（谱尾，支持 \\n 换行）": "Description text (at the end of the score, supports \\n line breaks)",
+  "说明文字（谱尾，支持 \\n 换行；行首 < ^ > 定左中右对齐）": "Description text (at the end of the score, supports \\n line breaks; a leading < ^ > sets left/center/right alignment)",
 }
 
 export default completions

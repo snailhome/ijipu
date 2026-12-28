@@ -196,7 +196,7 @@ S: end-of-score notes (may be multiple lines, supports \n line breaks)
 | `P` | time signature (`/`-separated; several allowed: auxiliary time signatures go in parentheses) | `P: 4/4` / `P: 6/8 (2/4)` | ✅ |
 | `J` | tempo (a number = beats per minute; text is also allowed and is displayed under the time signature) | `J: 96` / `J: 欢快地` | |
 | `Y` | default instrument (**one per Y line**; with multiple voices they map to the voices in line order) | `Y: 钢琴` | |
-| `S` | end-of-score notes (may appear several times; rendered below the body on the **last page**; supports `\n` for manual line breaks) | `S: 第一段\n第二段` | |
+| `S` | end-of-score notes (may appear several times; rendered below the body on the **last page**; supports `\n` for manual line breaks; each line may start with an alignment marker `<` left / `^` center / `>` right; no marker means right-aligned) | `S: 第一段\n^第二段` | |
 
 - In the editor, **pressing a letter at the start of a line** inserts the matching command header: `v` `b` `z` `d` `p` `j` `y` `s`, plus `q` (melody line) / `c` (lyrics line).
   Either case works; what is inserted is always the uppercase header (pressing `q` gives `Q: `).
@@ -207,6 +207,13 @@ S: end-of-score notes (may be multiple lines, supports \n line breaks)
   and with every auto-wrapped sub-line of an over-wide paragraph, the right edge sits on the same line), and vertically it goes **bottom-up** — **the last line hugs the bottom margin line** (text bottom 2px from the line),
   and each line above follows (line spacing = notes font size × 1.4). **Change either margin line and the whole block moves with it** (`margin_right` / `margin_bottom`).
   For scores where you dragged it in the preview (leaving `notes_i` in `metaPos`), the block is offset to where you dragged it; "Restore defaults" puts it back in the bottom-right corner.
+- **Per-line alignment (adj1356)**: each line of `S:` (including lines split by `\n`) may begin with a direction marker —
+  `<` left-aligned, `^` centered, `>` right-aligned. **A line without a marker stays right-aligned** (the old behavior).
+  The marker applies only to that line and is not rendered; spaces between the marker and the text are optional (they are ignored).
+  Example: `S: <左对齐\n^居中对齐\n>右对齐\n默认（也是右对齐）`. When a line wraps, every sub-line follows that line's alignment;
+  a centered line is centered between the left and right margins, and a left-aligned line starts at the left margin.
+  Note: there is **currently no escape** for body text that genuinely starts with `<`, `^` or `>` (the first such character is taken as the marker).
+  The marker must be the first character right after `\n`: write `S: 第一段\n<第二段` (no extra space after `\n`, otherwise that space becomes part of the text).
 
 ## 2.3 Melody lines and lyrics
 
@@ -948,7 +955,7 @@ Q: 1 2 |"d:1=D" 2 3 |&ds 4 5 |                  ← after `&ds` jumps back it st
 | Form | Meaning |
 |---|---|
 | `[fenye]` | force a page break (written between two lines) |
-| `S: 文字` | end-of-score remark; `S: 第一行\n第二行` inserts a line break |
+| `S: 文字` | end-of-score remark; `S: 第一行\n第二行` inserts a line break; each line may start with an alignment marker `<` left / `^` center / `>` right (no marker = right-aligned) |
 
 ## 2.11 Multiple voices
 
