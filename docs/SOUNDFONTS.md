@@ -27,7 +27,8 @@
 ### Timbres of Heaven（约 399 MB）
 
 细节最丰富的免费 GM 之一，带力度分层（轻按和重按触发不同采样），真实感强；
-对内存和 CPU 的占用也相应更高，低配机器慎选。许可：免费（以作者页为准）。
+对内存和 CPU 的占用也相应更高，低配机器慎选。许可：文件内嵌元数据标注 GNU-GPL 2.0；
+独立安装包随附 `LICENSE-TimbresOfHeaven.txt`。
 下载页：<https://www.midkar.com/SoundFonts/coolsoft.html>
 
 ### SGM-V2.01（约 235 MB）

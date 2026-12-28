@@ -19,6 +19,16 @@
       "license": "resources/soundfonts/LICENSE-FluidR3.txt",
       "dir": "soundfonts",
       "file": "FluidR3_GM.sf2"
+    },
+    {
+      "type": "SoundFont",
+      "id": "TimbresOfHeaven",
+      "name": "Timbres of Heaven (XGM) 4.00(G)",
+      "version": "4.0.0",
+      "source": "resources/soundfonts/Timbres of Heaven (XGM) 4.00(G).sf2",
+      "license": "resources/soundfonts/LICENSE-TimbresOfHeaven.txt",
+      "dir": "soundfonts",
+      "file": "Timbres of Heaven (XGM) 4.00(G).sf2"
     }
   ]
 }
