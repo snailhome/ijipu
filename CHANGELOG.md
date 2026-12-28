@@ -1,3 +1,31 @@
+## [0.90.0] — 2026-12-28（**谱尾说明 `S:` 支持逐行左/中/右对齐**；`adj1356`。**本版为 MINOR**）
+
+> `S:` 谱尾说明原来整块默认右对齐。现在每行行首可写方向符，按行选择左对齐、居中对齐或右对齐；
+> 不写方向符的行仍保持默认右对齐，旧谱不受影响。
+
+### 新增
+
+- **谱尾说明 `S:` 支持逐行对齐**（`adj1356`）：每行行首写 `<` 表示左对齐、`^` 表示居中、`>` 表示右对齐；
+  不写方向符的行仍默认右对齐。方向符只对这一行生效、不会显示成正文，与正文之间的空格可写可不写。
+  超宽自动换行时，每个子行都按该行的方向对齐；居中行以左右边距的中点为中线，左对齐行左缘贴左边距。
+  语法说明见 `docs/SYNTAX.md` §2.2。
+- **配套同步**：编辑器 `S:` 补全提示（中/英）说明方向符；预览拖拽改读渲染端给出的文本左缘
+  `data-notes-left`，居中或右对齐的说明第一次拖动不会跳位；应用内中英文语法说明同步；
+  引擎与预览渲染同步，`scripts/smoke.mts` 增加逐行对齐、拖拽、换行与默认右对齐回归检查，`LATEST_ADJ` 1356。
+
+### English
+
+- **Per-line alignment for `S:` footer notes** (`adj1356`): start a line with `<` for left alignment,
+  `^` for center, or `>` for right. Lines without a marker stay right-aligned as before. The marker
+  applies only to its own line and is not rendered; spaces between it and the text are optional.
+  When a line wraps, each visual sub-line follows that line's alignment: centered lines use the midpoint
+  between the margins, and left-aligned lines begin at the left margin. See `docs/SYNTAX.md` §2.2.
+- **Supporting updates**: the Chinese/English `S:` completion hint documents the markers; dragging a note
+  in the preview now reads the renderer's `data-notes-left` text origin, so centered or right-aligned notes
+  do not jump on the first drag; the in-app Chinese/English syntax guide is updated. Engine and preview
+  rendering are synced, and `scripts/smoke.mts` adds per-line alignment, drag, wrapping, and default
+  right-alignment regression checks. `LATEST_ADJ` is 1356.
+
 ## [0.89.0] — 2026-12-24（**命令行新增 `reflow` 重排命令**；`adj1355`。**本版为 MINOR**）
 
 > CLI 补上按版面自动重排小节断行的子命令，并同步帮助、中英文 CLI 手册、CLI 文档与 `jps-script` 技能。

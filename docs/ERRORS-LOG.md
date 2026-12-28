@@ -10170,6 +10170,8 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 
 | v0.89.0 | 2026-12-24 | 发布 v0.89.0（**命令行新增 `reflow` 重排命令**：`adj1355` `ijipu cli reflow` 按版面重排小节断行，支持 `--max-bars`/`--max-measures`、`--target-lines`、`--ink-ratio`、`--check`、`--diff`、`--in-place`、`-o`、`--json`；先做语法预检，有语法错误退出 3 且不写文件。同步帮助、中英文 CLI 手册、`docs/CLI.md`、站点说明与 `cli-assert` 测试（命令门槛 15）；`jps-script` 技能同步。验证：`npx tsc -b`、`npm run lint` 0 error、`npm run build`、`npm run smoke` 全绿（CLI 断言 204 项）；引擎 `0.50.0` 未动；CLI `0.89.0`；插件不跟随） |
 
+| v0.90.0 | 2026-12-28 | 发布 v0.90.0（**谱尾说明 `S:` 支持逐行左/中/右对齐**：`adj1356` 每行行首 `<`/`^`/`>` 定方向，不写默认右对齐，方向符不显示；换行子行按该行对齐，预览拖拽读 `data-notes-left` 不跳位；中英文语法说明与 `S:` 补全同步。验证：`npx tsc -b`、`npm run lint` 0 error（103 warnings 基线）、`npm run build`、`npm run smoke` 全绿（CLI 断言 204 项）、`npm run verify:app-ui` 185 项全过；引擎 `0.51.0`；CLI `0.90.0`；插件 `0.54.0` 跟随） |
+
 ### E-2026-474 标记段端点解析四连坑：页号漂移 → 段层 id → 终点无事件 → 连音线自动延长（用户逐轮实报，adj987）
 
 - **现象**（用户逐轮反馈，四段）：
