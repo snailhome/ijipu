@@ -47,8 +47,11 @@ import { setPlaybackBridge } from '../store/playbackBridge'
 import { hostBankUrl } from '../store/hostBridge'
 import { playbackCopy } from '../brand/copy'
 import { createHqCache, prefetchHqLibraryProgress, resolveHqBank } from '../playback/spessaCache'
-// adj1011：`resolveActiveLibrary` = "当前用哪个库"的唯一判据（与导出/面板同源）
-import { SpessaSynthBackend, resolveActiveLibrary, hasBuiltinBank, firstEnabledInstrumentRef, enabledInstrumentRefs, hqBankFailureText } from '../playback/spessaSynthBackend'
+import { scanAndRegisterShared } from '../playback/bankDiscovery'
+import type { BankRecord } from '../playback/bankRegistry'
+import type { HqSampleLibrary } from '@ijipu/engine'
+// adj1011：`resolvePlaybackLibrary` = "当前用哪个库"的唯一判据（与导出/面板同源，含已登记自定义库）
+import { SpessaSynthBackend, resolvePlaybackLibrary, hasBuiltinBank, firstEnabledInstrumentRef, enabledInstrumentRefs, hqBankFailureText } from '../playback/spessaSynthBackend'
 // adj1030：底栏音色下拉 = GM 勾选 + 民乐勾选（同一张表、按 program 去重）
 import { playbackVoiceOptions } from '@ijipu/engine/playback/voiceOptions'
 // adj409：暂停/续播的剩余事件平移（纯函数）
@@ -108,7 +111,16 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
   const setPlaybackHqVoice = useUiStore((s) => s.setPlaybackHqVoice)
   /** adj1011：当前选中的音色库（L1 偏好）；库被删/换机器时自动回退默认库并标 fallback */
   const playbackHqLibrary = useUiStore((s) => s.playbackHqLibrary)
-  const activeLib = useMemo(() => resolveActiveLibrary(playbackHqLibrary), [playbackHqLibrary])
+  const [bankRecords, setBankRecords] = useState<BankRecord[]>([])
+  const activeLib = useMemo(
+    () => resolvePlaybackLibrary(playbackHqLibrary, bankRecords),
+    [playbackHqLibrary, bankRecords],
+  )
+  /** adj1360：提示里要显示共享目录中的真实文件名，不能拿库 id 拼 `.sf2` 冒充文件名。 */
+  const activeRecord = useMemo(
+    () => bankRecords.find((r) => r.id === activeLib.lib.id) ?? null,
+    [bankRecords, activeLib.lib.id],
+  )
   // adj354：@@ 恢复默认音色=第一音色——无描述头 Y 时取试听音色列表第一个启用音色（GM program 名）
   const defaultInstrumentRef = useMemo(() => firstEnabledInstrumentRef(playbackHqEnabled), [playbackHqEnabled])
   /**
@@ -221,12 +233,15 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
   // 用共享 Promise：打开试听即自动下载，点播放时复用同一下载，避免重复下载。
   // adj416：桌面端音源随安装包内置在安装目录——先探测（极快），有就直接用、不显示下载提示。
   // adj953：嵌入版还要**问一次宿主（插件目录）**——宿主有那份音源时下 0 次 CDN（见 spessaCache 的说明）。
-  const ensureBank = (): Promise<void> => {
+  const ensureBank = (selectedLib: HqSampleLibrary): Promise<void> => {
     if (!bankPromiseRef.current) {
-      // adj1011：取**当前选中的库**（不再是无参默认库）
-      const hqLib = activeLib.lib
       setSamplerState('loading')
       bankPromiseRef.current = (async () => {
+        // 共享目录发现是异步的；确保登记表已准备好后再按真实记录解析库，避免把
+        // 自定义库误判成缺失而弹出“自动下载失败”。
+        const discovered = await scanAndRegisterShared()
+        setBankRecords(discovered.records)
+        const hqLib = resolvePlaybackLibrary(selectedLib.id, discovered.records).lib
         // adj416：桌面随安装包内置音源（安装目录 SF2）→ 直接读文件即可，不必再走缓存/下载流程
         if (await hasBuiltinBank(hqLib)) {
           setBuiltinBank(true)
@@ -269,11 +284,12 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
     setDownloading(false)
     setSamplerState('idle')
     const t = window.setTimeout(() => {
-      void ensureBank().catch((e) => {
+      const hqLib = activeLib.lib
+      void ensureBank(hqLib).catch((e) => {
         // adj724b：提示要说清"地址不可达、可手动导入一次（之后走缓存）"，见 `hqBankFailureText`
         // adj728：并**带一个按钮**直接跳到「设置 → 音色库」（该提示因此不自动消失）
         // adj1011：文案里的库名必须是**当前库**（原来钉死默认库，切库后提示仍说 GeneralUser）
-        showNotice(hqBankFailureText(activeLib.lib, e, tt), 'error', {
+        showNotice(hqBankFailureText(hqLib, e, tt), 'error', {
           label: tt('打开音色库'),
           run: () => useUiStore.getState().openSettings('soundbank'),
         })
@@ -566,7 +582,7 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
           // adj1011：取**当前选中的库**（同一个 id 也传给后端，它据此判断要不要重建）
           const hqLib = activeLib.lib
           // adj347：先确保音源就绪（初次自动下载/缓存；已缓存直接读）；点播放不再重复下载
-          await ensureBank()
+          await ensureBank(hqLib)
           // adj723d：音源这一步最慢（可能下载 30MB）——等待期间用户完全可能再次 Ctrl+点音符或按停止
           if (stale()) return
           // adj416：取音源字节——缓存优先，其次**安装目录内置 SF2**（桌面直接读文件），最后才是联网下载
@@ -981,8 +997,12 @@ export function PlaybackDialog({ inline = false }: { inline?: boolean } = {}) {
             )}
             {/* adj347/348：首次自动下载音源（后台进行，仅文字提示） */}
             {downloading && <span className="dock-warn">{tt('⏳ 正在后台下载音色库（约30MB，仅首次）…')}</span>}
-            {/* adj416：桌面端随安装包内置音源（安装目录 generaluser_gs.sf2）→ 不提示下载 */}
-            {builtinBank && !downloading && <span className="dock-muted">{playbackCopy.builtinBankHint(`${activeLib.lib.id}.sf2`)}</span>}
+            {/* adj416/adj1360：使用共享音色库时直接显示真实文件名，不提示下载 */}
+            {builtinBank && !downloading && (
+              <span className="dock-muted">
+                {playbackCopy.builtinBankHint(activeRecord?.fileName ?? `${activeLib.lib.id}.sf2`)}
+              </span>
+            )}
             {/* adj293：播放异常提示（不再静默失败） */}
             {playError && <span className="dock-error-inline">{tt('✗ 播放失败：')}{playError}</span>}
             {/*

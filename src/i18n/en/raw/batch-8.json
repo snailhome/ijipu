@@ -7,7 +7,7 @@
   "· 互不重叠 {v0} 块（已自动合并）": "· {v0} non-overlapping blocks (auto-merged)",
   "· 冲突 {v0} 块（请选「用左 / 用右」）": "· {v0} conflicting blocks (choose \"Use left / Use right\")",
   "… 折叠 {v0} 行相同内容 …": "… {v0} identical lines folded …",
-  "✓ 使用随应用内置音源（安装目录 {v0}），无需下载、离线可用。": "✓ Uses the sound source bundled with the app (install folder {v0}); no download needed and it works offline.",
+  "✓ 使用共享音色库（{v0}），无需下载、离线可用。": "✓ Using shared sound library ({v0}); no download needed and it works offline.",
   "「{v0}」两边都改了，但改动互不重叠（{v1} 块）——已经自动合好：以本地为底，外部只补进没打架的地方。点「应用」即写回文件；也可以先「查看差异」逐块确认。": "\"{v0}\" was changed on both sides, but the changes don't overlap ({v1} blocks) — already merged automatically: the local version is the base, and external changes fill in only where there are no conflicts. Click \"Apply\" to write back to the file; you can also click \"View diff\" first to confirm block by block.",
   "「{v0}」写入后校验不一致，已保留原文件（请重试）": "Verification after writing \"{v0}\" did not match; the original file was kept (please retry)",
   "「{v0}」已打开。想以后免手点保存、并在文件被同步端改动时自动发现，请在权限气泡里选「每次访问都允许」；选「仅此次」也可以，只是关掉标签页后要重新授权，期间编辑内容先存在草稿里。": "\"{v0}\" is open. To skip clicking Save and to detect changes made by your sync client, choose \"Allow on every visit\" in the permission prompt; \"Only this time\" also works, but you will need to authorize again after closing the tab, and your edits are kept in a draft meanwhile.",

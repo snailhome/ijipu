@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal } from '../ui/Modal'
 import { useUiStore, enabledVoicesOf } from '../store/uiStore'
 import { voicePickerCopy } from '../brand/copy'
-import { GM_VOICE_OPTIONS, resolveActiveLibrary } from '../playback/spessaSynthBackend'
+import { GM_VOICE_OPTIONS, resolvePlaybackLibrary } from '../playback/spessaSynthBackend'
 import { createBankRegistry, type BankRecord } from '../playback/bankRegistry'
 import { GM_GROUPS, ETHNIC_ALIASES, ethnicLabel, ethnicGmLabel } from '@ijipu/engine'
 import { t as t } from '../i18n'
@@ -62,7 +62,7 @@ export function VoicePickerDialog() {
   const searchRef = useRef<HTMLInputElement | null>(null)
   /** adj1012：当前库的元数据（含预设表）；null = 还没读到 */
   const [record, setRecord] = useState<BankRecord | null>(null)
-  const active = useMemo(() => resolveActiveLibrary(hqLibrary), [hqLibrary])
+  const active = useMemo(() => resolvePlaybackLibrary(hqLibrary), [hqLibrary])
   const lib = active.lib
   const registry = useRef(createBankRegistry())
 
@@ -357,4 +357,3 @@ const btnPrimary = {
   color: '#101010',
   borderRadius: '6px',
 }
-

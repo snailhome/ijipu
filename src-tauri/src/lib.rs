@@ -387,6 +387,19 @@ fn builtin_soundfont_candidates(_app: &tauri::AppHandle, lib_id: &str) -> Result
     Ok(vec![resource_soundfont_dir()?.join(format!("{lib_id}.sf2"))])
 }
 
+/// 共享目录（`%LOCALAPPDATA%\iJipuData\soundfonts`）里登记的**真实文件名** → 绝对路径。
+///
+/// 只接受纯文件名（含 `.sf2`/`.sf3` 后缀），拒绝目录分隔符、`..` 与绝对路径；
+/// 为什么不能继续按 `lib_id` 拼：发现/登记后的文件名可能是 `FluidR3_GM.sf2`、
+/// `Timbres of Heaven (XGM) 4.00(G).sf2`，与库 id 并不相同。
+fn shared_soundfont_file(file_name: &str) -> Result<PathBuf, String> {
+    let p = Path::new(file_name);
+    if p.file_name().and_then(|n| n.to_str()) != Some(file_name) || !is_sf_name(p) {
+        return Err(format!("非法音色库文件名: {file_name}"));
+    }
+    Ok(resource_soundfont_dir()?.join(file_name))
+}
+
 /// adj416：探测内置音源是否存在——命中时返回其绝对路径，未随包提供返回 None。
 /// 前端用它**在下载前**决定是否显示「正在下载音色库」提示：安装目录已有该文件就直接用。
 #[tauri::command]
@@ -397,6 +410,13 @@ fn sf_soundfont_builtin_path(app: tauri::AppHandle, lib_id: String) -> Result<Op
         }
     }
     Ok(None)
+}
+
+/// 探测共享音色库目录里按**真实文件名**登记的文件（桌面端，任意已安装音色库）。
+#[tauri::command]
+fn sf_soundfont_shared_path(file_name: String) -> Result<Option<String>, String> {
+    let path = shared_soundfont_file(&file_name)?;
+    Ok(path.is_file().then(|| path.display().to_string()))
 }
 
 /// 读内置高质量音源资源（打包进桌面的 SF2/SF3，来自 bundle.resources，adj346/adj416）。
@@ -415,6 +435,14 @@ fn sf_soundfont_resource_read(
         }
     }
     Err(format!("内置音源资源缺失: {}.sf2（未随包提供）", lib_id))
+}
+
+/// 按**真实文件名**读取共享目录里的音色库（桌面端；与 `sf_soundfont_shared_path` 同一白名单）。
+#[tauri::command]
+fn sf_soundfont_shared_read(file_name: String) -> Result<tauri::ipc::Response, String> {
+    let path = shared_soundfont_file(&file_name)?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 // ============================================================================
@@ -1428,6 +1456,8 @@ pub fn run() {
             sf_cache_remove,
             sf_soundfont_builtin_path,
             sf_soundfont_resource_read,
+            sf_soundfont_shared_path,
+            sf_soundfont_shared_read,
             // adj1013：音色库"发现"——扫描目录 / 读文件头 / 复制进我的音色库目录 / 删除
             sf_soundfont_scan,
             sf_soundfont_peek,

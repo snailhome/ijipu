@@ -3,7 +3,8 @@
  */
 import './localStorageMigration'
 import { create } from 'zustand'
-import { clampEditorFontSize, normalizeFontStack, HQ_LIBRARIES, resolveActiveLibrary } from '@ijipu/engine'
+import { clampEditorFontSize, normalizeFontStack, HQ_LIBRARIES } from '@ijipu/engine'
+import { resolvePlaybackLibrary } from '../playback/bankResolution'
 // adj1028：民族乐器勾选的引擎开关（走深路径 import：本仓库 index.ts 正被另一条工作流改动，
 // 不往那里加导出行，避免把无关改动卷进提交；这条 API 稳定后再提回 index）
 import { setEnabledEthnicVoices } from '@ijipu/engine/playback/ethnicVoices'
@@ -886,7 +887,7 @@ export interface AskState {
 export function enabledVoicesOf(
   s: Pick<UiState, 'playbackHqEnabledByLib' | 'playbackHqLibrary'>,
 ): number[] {
-  const libId = resolveActiveLibrary(s.playbackHqLibrary).lib.id
+  const libId = resolvePlaybackLibrary(s.playbackHqLibrary).lib.id
   const map = s.playbackHqEnabledByLib
   return Object.prototype.hasOwnProperty.call(map, libId) ? (map[libId] ?? []) : DEFAULT_HQ_ENABLED
 }
@@ -904,7 +905,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   modal: null,
   playbackStartId: null,
   playbackTick: 0,
-  showGuides: loadBool(SHOW_GUIDES_KEY, true),
+  // 用户 2026-12-28：打开 .jps 时默认不开启排版辅助虚线；用户手动开关仍按自己的偏好记住。
+  showGuides: loadBool(SHOW_GUIDES_KEY, false),
   // adj905q：预览可视调试 —— **L3 会话级**，刻意不读 localStorage（重开即恢复默认关）
   debugBounds: false,
   // adj965d（EP-13）：预览区 Alt 手势默认调**背景层**（L3 会话级，不落盘）
@@ -1107,7 +1109,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   // adj332/adj1012：切换音色启用（收藏）——只改**当前库**那一份
   togglePlaybackHqVoice: (program) =>
     set((s) => {
-      const libId = resolveActiveLibrary(s.playbackHqLibrary).lib.id
+      const libId = resolvePlaybackLibrary(s.playbackHqLibrary).lib.id
       const cur = enabledVoicesOf(s)
       const next = cur.includes(program) ? cur.filter((n) => n !== program) : [...cur, program]
       const map = { ...s.playbackHqEnabledByLib, [libId]: next }
@@ -1117,7 +1119,7 @@ export const useUiStore = create<UiState>()((set, get) => ({
   // adj340/adj1012：批量设置**当前库**的启用音色（全选/全消/导入），持久化
   setPlaybackHqEnabled: (programs) =>
     set((s) => {
-      const libId = resolveActiveLibrary(s.playbackHqLibrary).lib.id
+      const libId = resolvePlaybackLibrary(s.playbackHqLibrary).lib.id
       const next = (sanitizePrograms(programs) ?? []).slice()
       const map = { ...s.playbackHqEnabledByLib, [libId]: next }
       saveHqEnabledByLib(map)

@@ -287,6 +287,7 @@ import type { HqSampleLibrary } from '../src/playback/spessaSynthBackend.ts'
 import { isSf2, isGitLfsPointer, readSf2Info, readSf2Presets, summarizeSf2Presets, matchKnownLibrary, HQ_LIBRARIES, RECOMMENDED_BANKS, findKnownLibrary, resolveActiveLibrary } from '@ijipu/engine/index.ts'
 // adj1010（多音色库 P2）：库注册表——导入识别（纯函数）与一次性迁移（可注入 IO 的编排）
 import { fingerprintOf, fingerprintOfParts, bankIdOf, readBankFile, planLegacyMigration, migrateLegacyBanks, buildBankRows, missingBankRows, presetCountOf, libViewOfRecord } from '../src/playback/bankRegistry.ts'
+import { resolvePlaybackLibrary } from '../src/playback/bankResolution.ts'
 // adj1015：发现与登记（三端 IO 注入；本文件用假 IO 跑编排）
 import { discoverBanks } from '../src/playback/bankDiscovery.ts'
 import type { DiscoveryIo } from '../src/playback/bankDiscovery.ts'
@@ -22059,6 +22060,27 @@ async function runAdj1011Tests() {
     missing.lib.id === 'generaluser_gs' && missing.fallback === true, JSON.stringify(missing))
   check('adj1011 判据：null / undefined 与空串同口径（不抛、不误报回退）',
     resolveActiveLibrary(null).lib.id === 'generaluser_gs' && resolveActiveLibrary(undefined).fallback === false)
+  const customRecord = {
+    id: 'imported_deadbeef',
+    name: '我的音色库.sf2',
+    fileName: '我的音色库.sf2',
+    sizeBytes: 123456,
+    format: 'sf2' as const,
+    origin: 'imported' as const,
+    addedAt: 1,
+    presets: [],
+    location: 'resource' as const,
+    present: true,
+  }
+  const custom = resolvePlaybackLibrary(customRecord.id, [customRecord])
+  const customNoRecord = resolvePlaybackLibrary(customRecord.id)
+  const customMissing = resolvePlaybackLibrary(customRecord.id, [{ ...customRecord, present: false }])
+  check('adj1011 扩展：已登记的自定义库（imported_）不能回退成默认库',
+    custom.lib.id === customRecord.id && custom.fallback === false && custom.lib.name === customRecord.name)
+  check('adj1011 扩展：扫描前没有记录也保留 imported_ 选择（等后端如实报错）',
+    customNoRecord.lib.id === customRecord.id && customNoRecord.fallback === false)
+  check('adj1011 扩展：记录标明文件不在时仍回退并标 fallback',
+    customMissing.lib.id === 'generaluser_gs' && customMissing.fallback === true)
 
   // ---------- ② 接线：三处取音源都改成"当前库" ----------
   const dlgSrc = String(readFileSync(join(root, 'src', 'dialogs', 'PlaybackDialog.tsx'), 'utf8'))
@@ -22080,9 +22102,16 @@ async function runAdj1011Tests() {
   check('adj1011 试听/导出/面板**都不再**无参取默认库（`getHqLibrary()` 已清零）',
     !/\bgetHqLibrary\s*\(\s*\)/.test(dlgCode) && !/\bgetHqLibrary\s*\(\s*\)/.test(expCode) && !/\bgetHqLibrary\s*\(\s*\)/.test(panelCode),
     `dlg=${/\bgetHqLibrary\s*\(\s*\)/.test(dlgCode)} exp=${/\bgetHqLibrary\s*\(\s*\)/.test(expCode)} panel=${/\bgetHqLibrary\s*\(\s*\)/.test(panelCode)}`)
-  check('adj1011 三处都改用同一判据 `resolveActiveLibrary(...)`',
-    /resolveActiveLibrary\(playbackHqLibrary\)/.test(dlgSrc) && /resolveActiveLibrary\(playbackHqLibrary\)/.test(expSrc) &&
-      /resolveActiveLibrary\(hqLibrary\)/.test(panelSrc))
+  check('adj1011 三处都改用同一判据 `resolvePlaybackLibrary(...)`（含自定义库）',
+    /resolvePlaybackLibrary\(playbackHqLibrary, bankRecords\)/.test(dlgSrc) && /resolvePlaybackLibrary\(playbackHqLibrary\)/.test(expSrc) &&
+      /resolvePlaybackLibrary\(hqLibrary, records\)/.test(panelSrc))
+  const mainSrc = String(readFileSync(join(root, 'src', 'main.tsx'), 'utf8'))
+  check('adj1360 试听启动前先发现共享音色库，再按登记记录解析选中的库',
+    /scanAndRegisterShared/.test(dlgCode) &&
+      /const discovered = await scanAndRegisterShared\(\)/.test(dlgSrc) &&
+      /resolvePlaybackLibrary\(selectedLib\.id, discovered\.records\)\.lib/.test(dlgSrc))
+  check('adj1360 应用启动时扫描并登记共享音色库（不依赖用户先打开设置面板）',
+    /scanAndRegisterShared/.test(mainSrc) && /await scanAndRegisterShared\(\)/.test(mainSrc))
   check('adj1011 换库时机：试听面板的预取 effect 依赖 `playbackHqLibrary`（切库会重跑）',
     /\}, \[playbackHqLibrary\]\)/.test(dlgSrc) && /\}, \[hqLibrary\]\)/.test(panelSrc))
   check('adj1011 后端重建：`load()` 记库 id，id 变了就 `dispose()` 整段重来（否则切库不换声）',
@@ -22133,6 +22162,11 @@ async function runAdj1011Tests() {
   const copySrc = readCopySrc()
   check('adj1011 `builtinBankHint` 改成按文件名生成（不再钉死 generaluser_gs.sf2）',
     /builtinBankHint:\s*\(fileName: string\)/.test(copySrc) && !/builtinBankHint:\s*'[^']*generaluser_gs\.sf2/.test(copySrc))
+  check('adj1360 共享音色库提示写共享目录，并显示登记记录里的真实文件名（不拿库 id 拼 .sf2）',
+    /使用共享音色库/.test(copySrc) && !/使用随应用内置音源（安装目录/.test(copySrc) &&
+      /builtinBankHint\(activeRecord\?\.fileName \?\? `\$\{activeLib\.lib\.id\}\.sf2`\)/.test(dlgSrc) &&
+      /builtinBankHint\(activeRecord\?\.fileName \?\? `\$\{currentHqLib\.id\}\.sf2`\)/.test(panelSrc),
+    `copy=${/使用共享音色库/.test(copySrc)} dlg=${/builtinBankHint\(activeRecord\?\.fileName/.test(dlgSrc)} panel=${/builtinBankHint\(activeRecord\?\.fileName/.test(panelSrc)}`)
 }
 
 /**
@@ -22217,7 +22251,7 @@ async function runAdj1012Tests() {
   check('adj1012 面板：**不再**写死默认库（`HQ_LIBRARIES[0]` 已清零）',
     !/HQ_LIBRARIES\[0\]/.test(panelSrc))
   check('adj1012 选择器：按当前库列音色（读 `record.presets`）并显示"中文名 + 本库原名"',
-    /resolveActiveLibrary\(hqLibrary\)/.test(pickerSrc) && /record\.presets[\s\S]{0,60}\.filter\(/.test(pickerSrc) &&
+    /resolvePlaybackLibrary\(hqLibrary\)/.test(pickerSrc) && /record\.presets[\s\S]{0,60}\.filter\(/.test(pickerSrc) &&
       /libName/.test(pickerSrc) && /GM_GROUPS/.test(pickerSrc))
   check('adj1012 store：收藏改成 `playbackHqEnabledByLib` + 唯一读取口 `enabledVoicesOf`',
     /playbackHqEnabledByLib: Record<string, number\[\]>/.test(storeSrc) &&

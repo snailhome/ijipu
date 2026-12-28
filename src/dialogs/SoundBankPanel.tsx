@@ -23,7 +23,7 @@ import { playbackCopy } from '../brand/copy'
 import {
   GM_VOICE_OPTIONS,
   BASE_BANK,
-  resolveActiveLibrary,
+  resolvePlaybackLibrary,
   hasBuiltinBank,
   hqBankFailureText,
   detectTauri,
@@ -112,9 +112,8 @@ export function SoundBankPanel() {
   const openModal = useUiStore((s) => s.openModal)
   const fileRef = useRef<HTMLInputElement>(null)
   const fileSf2Ref = useRef<HTMLInputElement>(null)
-  /** adj1011：当前选中的库（库被删/查不到时回退默认库并标 `fallback`） */
-  const active = useMemo(() => resolveActiveLibrary(hqLibrary), [hqLibrary])
-  const currentHqLib = active.lib
+  /** adj1011：当前选中的库（内置库或已登记的自定义库；真正失效才回退默认库并标 `fallback`） */
+  const active = useMemo(() => resolvePlaybackLibrary(hqLibrary, records), [hqLibrary, records])
   /**
    * adj1018（用户口径）：**已安装列表只放"真的有文件"的库**。
    * 没下载/没导入的已知库（如 FluidR3）**不出现**在这里——它们只属于下面的「推荐」区。
@@ -124,14 +123,16 @@ export function SoundBankPanel() {
   const missing = useMemo(() => missingBankRows(records), [records])
   const activeRow = useMemo(
     () =>
-      rows.find((r) => r.lib.id === currentHqLib.id) ??
-      missing.find((r) => r.lib.id === currentHqLib.id) ?? {
-        lib: currentHqLib,
-        record: records.find((r) => r.id === currentHqLib.id) ?? null,
+      rows.find((r) => r.lib.id === active.lib.id) ??
+      missing.find((r) => r.lib.id === active.lib.id) ?? {
+        lib: active.lib,
+        record: records.find((r) => r.id === active.lib.id) ?? null,
         known: true,
       },
-    [rows, missing, records, currentHqLib],
+    [rows, missing, records, active],
   )
+  // 用登记记录里的真实库名/体积，而不是合成库只带 id 的占位名。
+  const currentHqLib = activeRow.lib
   const activeRecord = activeRow.record
   /** "至少装了一个"——没有就进空状态（基础库都没装 ⇒ 没声音） */
   const hasUsable = rows.length > 0
@@ -817,7 +818,7 @@ export function SoundBankPanel() {
         )}
         {hqDl === 'builtin' && (
           <div style={{ color: 'var(--jp-accent)', fontSize: 11, marginTop: 4 }}>
-            {playbackCopy.builtinBankHint(`${currentHqLib.id}.sf2`)}
+            {playbackCopy.builtinBankHint(activeRecord?.fileName ?? `${currentHqLib.id}.sf2`)}
           </div>
         )}
         {hqDl === 'preparing' && <div style={{ ...SMALL, marginTop: 4 }}>{playbackCopy.loading}</div>}

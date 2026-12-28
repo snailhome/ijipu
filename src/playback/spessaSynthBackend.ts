@@ -17,6 +17,7 @@ import type { AudioBackend } from '@ijipu/engine'
 // adj1011：补 `resolveActiveLibrary` —— "当前用哪个库"的唯一判据（试听/导出/面板共用）
 export { HQ_LIBRARIES, RECOMMENDED_BANKS, BASE_BANK, findKnownLibrary, getHqLibrary, resolveActiveLibrary, planHqBankLoad, hqBankFailureText, hqBankManualOnlyText } from '@ijipu/engine'
 export type { HqSampleLibrary, HqBankSource, ActiveLibrary } from '@ijipu/engine'
+export { resolvePlaybackLibrary } from './bankResolution'
 import { hqBankManualOnlyText } from '@ijipu/engine'
 import type { HqSampleLibrary } from '@ijipu/engine'
 import { pitchToMidiNote, instrumentToProgram, GmChannelAllocator, GM_VOICES, gmVoiceRef } from '@ijipu/engine'
@@ -26,6 +27,7 @@ import type { WorkletSynthesizer } from 'spessasynth_lib'
 import { tauriCore } from '../brand/env'
 import { t } from '../i18n'
 import { APP_BUILD_DATE, APP_COMMIT } from '../brand/version'
+import { createBankRegistry } from './bankRegistry'
 
 /**
  * worklet processor 文件（已拷贝到 public/spessasynth/，经 BASE_URL 定位）。
@@ -72,28 +74,46 @@ export function detectTauri(): boolean {
  * 「安装目录根 → soundfonts/ 子目录」），返回命中的绝对路径；非桌面环境或未随包提供返回 null。
  * 前端据此在下载**之前**判定「已随包内置」→ 直接读文件，不显示下载提示。
  */
-export async function builtinBankPath(libId: string): Promise<string | null> {
+export async function builtinBankPath(libId: string, fileName?: string): Promise<string | null> {
   const inv = tauriInvoke()
   if (!inv) return null
   try {
-    const p = await inv('sf_soundfont_builtin_path', { libId })
+    // 共享目录里的文件名不一定等于库 id（如 FluidR3_GM.sf2 / Timbres of Heaven (XGM) 4.00(G).sf2）
+    const name = fileName ?? (await sharedFileNameOf(libId))
+    const p = name
+      ? await inv('sf_soundfont_shared_path', { fileName: name })
+      : await inv('sf_soundfont_builtin_path', { libId })
     return typeof p === 'string' && p.length > 0 ? p : null
   } catch {
     return null
   }
 }
 
+/** 共享目录（`resource`）里登记的真实文件名；网页/未登记/已失联返回 undefined。 */
+async function sharedFileNameOf(libId: string): Promise<string | undefined> {
+  try {
+    const rec = await createBankRegistry().get(libId)
+    return rec && rec.present !== false && rec.location === 'resource' && rec.fileName
+      ? rec.fileName
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** adj416：是否随安装包内置音源（安装目录存在该 SF2）→ 直接使用，无需下载 */
-export async function hasBuiltinBank(lib: HqSampleLibrary): Promise<boolean> {
-  return (await builtinBankPath(lib.id)) !== null
+export async function hasBuiltinBank(lib: HqSampleLibrary, fileName?: string): Promise<boolean> {
+  return (await builtinBankPath(lib.id, fileName)) !== null
 }
 
 /** 通过 Rust command 读内置音源资源（打包进桌面的 SF2，离线可用）为 ArrayBuffer。
  *  adj416：Rust 侧返回 raw body → 前端直接拿到 ArrayBuffer（30MB 不走 JSON 数组）。 */
-async function invokeResource(libId: string): Promise<ArrayBuffer> {
+async function invokeResource(libId: string, fileName?: string): Promise<ArrayBuffer> {
   const inv = tauriInvoke()
   if (!inv) throw new Error('Tauri invoke 不可用')
-  const buf = (await inv('sf_soundfont_resource_read', { libId })) as ArrayBuffer | Uint8Array | number[]
+  const buf = (fileName
+    ? await inv('sf_soundfont_shared_read', { fileName })
+    : await inv('sf_soundfont_resource_read', { libId })) as ArrayBuffer | Uint8Array | number[]
   if (buf instanceof ArrayBuffer) return buf
   if (buf instanceof Uint8Array) return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
   return new Uint8Array(buf).buffer
@@ -101,10 +121,11 @@ async function invokeResource(libId: string): Promise<ArrayBuffer> {
 
 /** adj416：读桌面内置音源字节（安装目录随包提供的 SF2）；未随包提供/读失败返回 null。
  *  仅供「内置优先」的解析用——远端下载走 loadHqBank。 */
-export async function loadBuiltinBank(lib: HqSampleLibrary): Promise<ArrayBuffer | null> {
-  if (!(await hasBuiltinBank(lib))) return null
+export async function loadBuiltinBank(lib: HqSampleLibrary, fileName?: string): Promise<ArrayBuffer | null> {
+  const name = fileName ?? (await sharedFileNameOf(lib.id))
+  if (!(await hasBuiltinBank(lib, name))) return null
   try {
-    return await invokeResource(lib.id)
+    return await invokeResource(lib.id, name)
   } catch {
     // 文件在但读失败（权限/损坏）→ 同样回退远端，不阻断试听
     return null

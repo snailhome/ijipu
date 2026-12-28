@@ -13,7 +13,7 @@
 import { isTauriShell, tauriGlobal, tauriInvoke } from '../brand/env'
 import { renderMidiToAudioBuffer, audioBufferToWav } from '../export/audio'
 import { createHqCache, resolveHqBank } from './spessaCache'
-import { resolveActiveLibrary } from './spessaSynthBackend'
+import { resolvePlaybackLibrary } from './spessaSynthBackend'
 import { hostBankUrl } from '../store/hostBridge'
 import { useUiStore } from '../store/uiStore'
 
@@ -50,7 +50,7 @@ let hqCache: ReturnType<typeof createHqCache> | null = null
 
 /** MIDI 字节 → WAV 字节（取当前选中的库 + 高保真音源离线渲染） */
 async function synthWav(midiBytes: Uint8Array): Promise<Uint8Array> {
-  const lib = resolveActiveLibrary(useUiStore.getState().playbackHqLibrary).lib
+  const lib = resolvePlaybackLibrary(useUiStore.getState().playbackHqLibrary).lib
   hqCache ??= createHqCache()
   const { bank } = await resolveHqBank(lib, hqCache, hostBankUrl(lib.id))
   const buf = await renderMidiToAudioBuffer(midiBytes, bank)

@@ -13154,6 +13154,27 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：资源安装器不得再依赖 `ijipu.exe`/`HKCU\Software\iJipu\InstallDir`；助手构建产物由打包脚本生成；
   迁移源先按绝对路径去重；桌面改资源路径时 JP（试听）、CP（导出）、BP（模型）三处要一起验。
 
+## E-2026-638 音色库列出了却用不了，试听仍下载基础库（用户 2026-12-28 实报）
+
+- **现象**：全局 → 音色库里能看到已安装的 Timbres of Heaven 等库，并显示“当前”，但试听音色仍只来自
+  GeneralUser GS；开始试听会触发基础库下载，提示还把当前库写成主程序安装目录下的 `imported_*.sf2`。
+- **根因**：Rust 内置音色库路径/读取命令只按“库 ID = 文件名”拼路径，共享目录里真实文件名不同的库找不到
+  （导入库会存成随机 ID）；前端当前库解析直接走引擎 `resolveActiveLibrary(id, HQ_LIBRARIES)`，未知 ID 会静默回退
+  GeneralUser GS；启动时虽扫描到共享目录，但启动动作没有立即刷新已安装记录。另：PWA 的 192/180 图标在
+  改名批次里漏换成 GP 图。
+- **解决**：为共享 `soundfonts/` 增加受控的按真实文件名读取命令（只允许 `.sf2/.sf3`、纯文件名）；
+  `spessaSynthBackend` 增加按已登记记录读取路径；新增 `bankResolution.resolvePlaybackLibrary`，对已登记记录返回
+  真实库（`known:true`，不回退）；`uiStore` 启动先刷新音色库并自动选中当前可用库；试听/导出/音色选择统一改用它；
+  提示改用真实文件名与共享目录；旧的内置库 ID 兜底保留用于首次安装的下载。
+- **验证**：`npm run smoke` 通过（204 项 CLI 断言），`npm run lint` 0 errors / 104 warnings；隔离 target
+  `cargo check --lib` 通过；WebView2 隔离 profile 实测：启动即登记 3 个库，面板显示 Timbres 当前、共享目录
+  3 个库/缓存 0；打开试听提示为“使用共享音色库（Timbres of Heaven (XGM) 4.00(G).sf2），无需下载、离线可用”，
+  点击播放后进入播放状态并输出时间，性能资源里只有 `sf_soundfont_shared_read`，没有 `.sf2` 网络下载；点真正
+  “停止并回到开头”后回到播放态（此轮未录制声音波形，大库加载首次需数秒）。
+- **预防**：所有音色库选择/读取入口统一走 `resolvePlaybackLibrary`，不得再直接拿数据库 ID 去拼文件名；
+  新增共享资源读取命令必须限制在共享目录内；图标改名批次要同时检查所有 PWA 尺寸（含 192/180），
+  不能只换 `logo-` 主图。
+
 
 
 

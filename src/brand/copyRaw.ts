@@ -840,11 +840,12 @@ export const playbackCopy = {
   loaded: '已加载',
   failedFallback: '加载失败',
   /**
-   * adj416：桌面端随安装包内置音源（安装目录 `<库 id>.sf2`）→ 直接读取，无需下载。
+   * adj416：桌面端随安装包内置音源 → 直接读取，无需下载。
    * adj1011：文件名由调用方传入 —— 原来钉死 `generaluser_gs.sf2`，切换/新增库后就是假话。
+   * adj1360：音色库已统一到共享目录 `%LOCALAPPDATA%\iJipuData\soundfonts\`，文案不能再写“安装目录”。
    */
   builtinBankHint: (fileName: string) =>
-    t('✓ 使用随应用内置音源（安装目录 {v0}），无需下载、离线可用。', { v0: fileName }),
+    t('✓ 使用共享音色库（{v0}），无需下载、离线可用。', { v0: fileName }),
   /* ---- adj987（用户 2026-10-18 需求）：试听「练习段」 ---- */
   /** 段组标题（收起时也显示） */
   practiceTitle: '标记段',

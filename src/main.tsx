@@ -250,6 +250,15 @@ void (async () => {
     } catch (e) {
       console.warn(tt('[iJipu] 音色库迁移失败（不影响启动）：'), e)
     }
+    try {
+      const { scanAndRegisterShared } = await import('./playback/bankDiscovery')
+      const r = await scanAndRegisterShared()
+      if (r.registered > 0) {
+        console.info(`[iJipu] 已登记 ${r.registered} 个共享音色库`)
+      }
+    } catch (e) {
+      console.warn(tt('[iJipu] 音色库启动扫描失败（不影响启动）：'), e)
+    }
   })()
 
   if (!bridge) return

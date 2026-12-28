@@ -32,7 +32,7 @@ import { exportBgColor } from '../../export/bgChoice'
 // adj873（T-3）：导出范围要"预览区实测墨迹盒" ⇒ 从这里量（只量，几何仍在引擎）
 import { measureInkFromPreview } from '../../export/exportRange'
 import { createHqCache, resolveHqBank } from '../../playback/spessaCache'
-import { resolveActiveLibrary, firstEnabledInstrumentRef } from '../../playback/spessaSynthBackend'
+import { resolvePlaybackLibrary, firstEnabledInstrumentRef } from '../../playback/spessaSynthBackend'
 // adj729：嵌入版里音源优先取**插件目录**那份（宿主给的 URL；随文库一起走）
 import { hostBankUrl } from '../../store/hostBridge'
 // adj647：宿主字体实测（导出与预览共用同一份；见 preview/fontMeta.ts）
@@ -129,7 +129,7 @@ export function ExportPanel() {
    *  adj729：嵌入版里最优先取**插件目录**那份 —— 宿主给 URL，随文库一起走） */
   const ensureHqBank = async (): Promise<ArrayBuffer> => {
     // adj1011：取当前选中的库（原来是无参 `getHqLibrary()` ⇒ 永远导出默认库的声音）
-    const lib = resolveActiveLibrary(playbackHqLibrary).lib
+    const lib = resolvePlaybackLibrary(playbackHqLibrary).lib
     const { bank } = await resolveHqBank(lib, hqCacheRef.current, hostBankUrl(lib.id))
     return bank
   }

@@ -182,7 +182,7 @@
 | `ijipu.splitPct` | 50 | 拆分比例 | 用户个性（视口相关） | **改用宿主/窗格**，嵌入时不再持久化 |
 | `ijipu.splitHDir` | previewLeft | 左右拆分方向 | 同上 | 同上 |
 | `ijipu.viewType` | split | 视图偏好（拆分/编辑/预览） | 同上 | 同上（由宿主决定布局） |
-| `ijipu.showGuides` | true | 排版辅助虚线开关 | UI 状态（可持久化可不） | 建议插件级开关或会话状态 |
+| `ijipu.showGuides` | false | 排版辅助虚线开关（打开 .jps 时默认关闭） | UI 状态（可持久化可不） | 建议插件级开关或会话状态 |
 | `ijipu.playbackHqLibrary` | ''(默认库) | 音源库 id | 用户个性 | → 插件设置（已实现） |
 | `ijipu.playbackHqVoice` | ~~null=自动~~ | ~~默认音色（GM program）~~ | **adj448：改为会话级（L3），不再落盘**（adj450：**本次运行内记住**，重启回到「自动」） | 选定音色会**覆盖谱面 `Y:` 乐器**，被持久化会让用户误判「谱面 Y: 不生效」⇒ 不落盘 + 选定即提示；旧键仅用于清理残留。Obsidian 插件侧同口径（设置项说明写明覆盖关系） |
 | `ijipu.playbackHqEnabled` | 常用 7 种 | 收藏音色集合 | 用户个性 | → 插件设置（已实现） |

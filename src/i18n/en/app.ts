@@ -1279,6 +1279,7 @@ const app: Catalog = {
   '注册后需新开终端方可生效，已打开的终端不会读到新的 PATH。可在新终端执行 ijipu cli --version 确认。': 'Takes effect only in a new terminal; terminals that are already open will not see the new PATH. Run ijipu cli --version in a new terminal to confirm.',
   '注册中…': 'Registering…',
   '装好基础音色库后才能试听': 'Install a basic soundfont before auditioning',
+  '✓ 使用共享音色库（{v0}），无需下载、离线可用。': '✓ Using shared sound library ({v0}); no download needed and it works offline.',
   '准备中…': 'Preparing…',
   '桌面 / 文档 / 下载这三个目录，所以点「授权所在文件夹」不会有反应、背景图就是读不出来。': 'Desktop, Documents, and Downloads — so clicking “Authorize containing folder” does nothing and the background image simply can\'t be read.',
   '桌面版记住的是目录的完整路径；路径失效后无法继续读写。请重新选一个文件夹。': 'The desktop app remembers the folder\'s full path; once that path stops working, reading and writing fail. Please choose a folder again.',

@@ -233,6 +233,8 @@ export async function discoverBanks(io: DiscoveryIo, now: number): Promise<Disco
         ...existing,
         present: true,
         location: d.location,
+        // 扫描到的是共享目录里的真实文件名（可能含空格/括号，且不等于库 id）
+        fileName: d.fileName,
         sizeBytes: d.sizeBytes || existing.sizeBytes,
         mtimeMs: d.mtimeMs ?? existing.mtimeMs,
         // 缓存解析到的预设表最完整：用它覆盖（文件扫描拿不到预设表，保持原状）
@@ -244,6 +246,7 @@ export async function discoverBanks(io: DiscoveryIo, now: number): Promise<Disco
       if (
         existing.present !== true ||
         existing.location !== merged.location ||
+        existing.fileName !== merged.fileName ||
         existing.sizeBytes !== merged.sizeBytes ||
         existing.presetsKnown !== merged.presetsKnown ||
         existing.presets !== merged.presets
@@ -372,6 +375,24 @@ export function createAppDiscoveryIo(): DiscoveryIo {
 /** 便捷入口：用应用默认 IO 跑一次发现（设置页/启动时调） */
 export async function scanAndRegister(now: number = Date.now()): Promise<DiscoveryResult> {
   return discoverBanks(createAppDiscoveryIo(), now)
+}
+
+/**
+ * 共享正在进行的扫描。
+ *
+ * 为什么不能只在设置面板里扫：试听/导出在启动后就可能读取共享音色库，而登记表在
+ * IndexedDB 中；没登记时只能拿 `{libId}.sf2` 去猜文件名，真实安装的库会被误判为缺失。
+ * 共享 Promise 同时解决启动竞态与多个组件重复扫描；完成后释放，用户新装音色库时
+ * 下一次调用仍会重新发现，不会一直沿用旧登记表。
+ */
+let discoveryOnce: Promise<DiscoveryResult> | null = null
+export function scanAndRegisterShared(now: number = Date.now()): Promise<DiscoveryResult> {
+  if (!discoveryOnce) {
+    discoveryOnce = scanAndRegister(now).finally(() => {
+      discoveryOnce = null
+    })
+  }
+  return discoveryOnce
 }
 
 /**
