@@ -13115,6 +13115,29 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **预防**：试听发声、时钟、进度必须共用 AudioContext 时间轴，不用 `setTimeout` 决定发声时刻；
   `stop()` 必须清掉已排的未来事件；改公共 worklet 复制文件时把来源和补丁写进文件头。
 
+## E-2026-636 试听停止后声音不停、重复播放叠声（用户 2026-12-28 实报）
+
+- **现象**：点播放后点停止，停止按钮有响应但声音不停；再点播放会同时出现两个不同播放点的声音；
+  每次停止再播放又叠加一个声源，声音不断增多。
+- **根因**：为了清掉已排到未来的音符，`public/spessasynth/spessasynth_processor.min.js` 的全局 `stopAll`
+  分支写了 `this.synthesizer.eventQueue=[]`。但 `WorkletSynthesizer` 外层对象没有 `eventQueue` 属性：
+  事件队列实际在 `this.synthesizer.synthCore.eventQueue`，`processSplit` 也绑定在 `synthCore` 上。
+  因此停止时只停了当前声部，未来事件仍在 `synthCore.eventQueue` 里按时触发；每次重新播放又排入一整批未来事件，
+  多次停止后便有多批声音同时响起。上一次修复和 smoke 的 `adj1356` 断言都只检查了错误的字符串
+  `this.synthesizer.eventQueue=[]`，没有核对真实对象层级；同时 `AudioWorklet` 的旧模块也可能被缓存。
+- **解决（2026-12-28，adj1359）**：把 worklet 的全局 `stopAll` 改为清空
+  `this.synthesizer.synthCore.eventQueue`（`length=0`），并更新文件头注释；
+  `smoke.mts` 的 `adj1356` K 断言改为检查 `synthCore.eventQueue.length=0`。
+  另在 `src/playback/spessaSynthBackend.ts` 给 worklet URL 追加构建日期与提交指纹参数（`?v=...`），
+  避免 WebView2 在升级后继续使用同一 URL 缓存的旧 AudioWorklet 模块。
+- **验证**：JP `npx tauri build --no-bundle` 成功；重建后的 `ijipu.exe` 经 WebView2 调试端口实测（全新的 WebView2 数据目录），
+  `voiceCountChange` 在停止后只出现一次 `voiceCount=0`，连续 3 轮“播放 3.2 秒→停止→等 2.2 秒”均不再回升到 1 以上；
+  此前同一观测会回升到 2、4。`npm run smoke` 的试听调度 A~K 通过。
+- **预防**：不能只凭补丁字符串存在就认为运行时生效。清队列一类行为要对着**真正持有队列的对象**写，
+  并在真实 WebView2 里用 `voiceCountChange` / `AnalyserNode` 验证“停止后不再有新声部”；smoke 断言必须与运行时代码一致。
+  另：`AudioWorklet` 模块有缓存，更新 processor 时必须让 URL 随构建版本变化。
+
+
 
 
 

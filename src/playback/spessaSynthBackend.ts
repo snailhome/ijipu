@@ -25,9 +25,16 @@ import type { WorkletSynthesizer } from 'spessasynth_lib'
 // adj954：运行环境判定收敛到品牌层唯一出处（原先本文件自己读 `__TAURI__`）
 import { tauriCore } from '../brand/env'
 import { t } from '../i18n'
+import { APP_BUILD_DATE, APP_COMMIT } from '../brand/version'
 
-/** worklet processor 文件（已拷贝到 public/spessasynth/，经 BASE_URL 定位） */
-const WORKLET_URL = `${import.meta.env.BASE_URL}spessasynth/spessasynth_processor.min.js`
+/**
+ * worklet processor 文件（已拷贝到 public/spessasynth/，经 BASE_URL 定位）。
+ *
+ * 2026-12-28：URL 带上构建日期与提交指纹。WebView2 会缓存同 URL 的 AudioWorklet
+ * 模块；只重编安装包、URL 不变时，新包里的 processor 补丁可能仍加载旧代码，
+ * 表现为「停止后未来音符继续响、重复播放叠声」。指纹变化后强制重新取模块。
+ */
+const WORKLET_URL = `${import.meta.env.BASE_URL}spessasynth/spessasynth_processor.min.js?v=${encodeURIComponent(`${APP_BUILD_DATE}-${APP_COMMIT}`)}`
 /** 排程提前量（秒）：给 Worklet 留出收到消息的时间，且与视觉时钟的 200ms 准备期相比很小 */
 const SCHEDULE_LEAD_SEC = 0.02
 

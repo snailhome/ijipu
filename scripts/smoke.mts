@@ -13139,8 +13139,11 @@ async function runAdj1356AudioSchedulingTests(): Promise<void> {
     /synth\.noteOn\(ch, note, velocity, \{ time: onSec \}\)/.test(backendCode) &&
       /synth\.noteOff\(ch, note, \{ time: offSec \}\)/.test(backendCode))
   const workletSrc = String(readFileSync('public/spessasynth/spessasynth_processor.min.js', 'utf8'))
-  check('试听调度K Worklet 全局 stopAll 同时清空 eventQueue（停止/暂停后未来音符不再响）',
-    /stopAllChannels\(e\.data===1\);this\.synthesizer\.eventQueue=\[\]/.test(workletSrc))
+  check('试听调度K Worklet 全局 stopAll 同时清空 synthCore.eventQueue（停止/暂停后未来音符不再响）',
+    /stopAllChannels\(e\.data===1\);this\.synthesizer\.synthCore\.eventQueue\.length=0/.test(workletSrc))
+  check('试听调度L worklet URL 带构建日期/提交指纹（避免 WebView2 复用同 URL 的旧 AudioWorklet 模块）',
+    /spessasynth_processor\.min\.js\?v=/.test(backendCode) &&
+      /APP_BUILD_DATE/.test(backendCode) && /APP_COMMIT/.test(backendCode))
   }
 }
 
