@@ -130,6 +130,7 @@
   "扫描失败：{error}": "Scan failed: {error}",
   "扫描过的地方：": "Scanned locations:",
   "扫描过的地方：安装目录": "Scanned locations: install directory",
+  "扫描过的地方：共享音色库目录": "Scanned locations: shared soundfont folder",
   "扫描音色库失败：{error}": "Failed to scan soundfonts: {error}",
   "找不到上次那条伴奏，请重新选择": "The previous accompaniment could not be found. Please choose it again",
   "把全部标记段打成一包（ZIP）": "Pack all marked segments into a ZIP",

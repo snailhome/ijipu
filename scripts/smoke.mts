@@ -9425,24 +9425,26 @@ console.log('[101] soundfonts are NOT bundled anymore (adj1020)')
   check('adj1020 Rust 的"发现/读取"命令仍在（扫描目录 / 读头尾 / 按库 id 读字节）',
     libRs.includes('sf_soundfont_scan') && libRs.includes('sf_soundfont_peek') &&
       libRs.includes('sf_soundfont_resource_read') && libRs.includes('sf_soundfont_builtin_path'))
-  check('adj1020 Rust 探测仍接受"安装目录根 / soundfonts/ 子目录 / 我的音色库目录"三处',
-    libRs.includes('dir.join(&file)') && libRs.includes('dir.join("soundfonts").join(&file)') &&
-      /app_data_dir\(\)[\s\S]{0,120}join\("soundfonts"\)/.test(libRs))
+  check('adj1359 Rust 探测只认共享音色库目录（%LOCALAPPDATA%\\iJipuData\\soundfonts）',
+    /fn shared_data_dir\(\)[\s\S]{0,180}join\("iJipuData"\)/.test(libRs) &&
+      /fn resource_soundfont_dir\(\)[\s\S]{0,80}join\("soundfonts"\)/.test(libRs) &&
+      /fn builtin_soundfont_candidates[\s\S]{0,220}resource_soundfont_dir\(\)\?\.join/.test(libRs))
   /**
    * adj1025（用户 2026-10-21 给定资源包落点）：`%LOCALAPPDATA%\iJipu\soundfonts\`。
    * 它和"我的音色库目录"（`%APPDATA%\com.ijipu.app\soundfonts`）不是一处 ⇒ 必须单独扫、
    * 单独报数，并且**播放时也要能读到**（候选里得有它）。
    */
-  check('adj1025 资源包目录：Rust 用 `local_data_dir()\\iJipu\\soundfonts`，并进扫描（origin=resource）',
-    /fn resource_soundfont_dir\(/.test(libRs) &&
-      /local_data_dir\(\)[\s\S]{0,120}join\("iJipu"\)[\s\S]{0,60}join\("soundfonts"\)/.test(libRs) &&
-      /scan_dir_into\(&dir, "resource"/.test(libRs))
-  check('adj1025 资源包目录也在播放候选里（否则扫得到、播不了）',
-    /resource_soundfont_dir\(app\)[\s\S]{0,160}out\.push\(res\.join\(&file\)\)/.test(libRs))
-  check('adj1025 前端把 `resource` 当独立来源：计数与位置标签都有它',
+  check('adj1359 共享音色库目录：扫描只扫这一处（origin=resource），不再读安装目录或 APPDATA',
+    /scan_dir_into\(&user_soundfont_dir\(&app\)\?, "resource"/.test(libRs) &&
+      !/scan_dir_into\(&install, "install"/.test(libRs) &&
+      !/scan_dir_into\(&user_soundfont_dir\(&app\)\?, "appdata"/.test(libRs))
+  check('adj1359 共享音色库目录也在播放候选里（否则扫得到、播不了）',
+    /fn builtin_soundfont_candidates[\s\S]{0,220}resource_soundfont_dir\(\)\?\.join/.test(libRs) &&
+      /builtin_soundfont_candidates\(&app, &lib_id\)\?[\s\S]{0,180}std::fs::read/.test(libRs))
+  check('adj1359 前端把 `resource` 当独立来源，并显示共享音色库目录标签',
     /resource: number/.test(readFileSync(join(root, 'src', 'playback', 'bankDiscovery.ts'), 'utf8')) &&
       /'resource'/.test(readFileSync(join(root, 'src', 'playback', 'bankDiscovery.ts'), 'utf8')) &&
-      /资源安装包（%LOCALAPPDATA%/.test(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
+      /共享音色库目录（%LOCALAPPDATA%/.test(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
 
   // 旧的"把音源拷到 exe 旁"脚本已删（否则 dev 有、用户没有，行为不一致）
   check('adj1020 `scripts/prepare-tauri-soundfont.mjs` 已删除（不再给 dev 制造"内置"假象）',
@@ -22250,17 +22252,19 @@ async function runAdj1014Tests() {
     /fn is_sf_name\(/.test(rs) && (rs.match(/is_sf_name\(/g) ?? []).length >= 3)
   check('adj1014 扫描**只读文件头尾**（各 `SF_HEAD_MAX`），不把 141 MB 读进内存',
     /const SF_HEAD_MAX: usize = 64 \* 1024/.test(rs) && /\.take\(max as u64\)/.test(rs) && /fn read_tail\(/.test(rs))
-  check('adj1014 扫描两处目录：安装目录（install，只读）+ 我的音色库目录（appdata，可写）',
-    /scan_dir_into\(&install, "install"/.test(rs) &&
-      /scan_dir_into\(&user_soundfont_dir\(&app\)\?, "appdata"/.test(rs))
-  check('adj1014 "我的音色库目录" = `<app_data>/soundfonts`（卸载不删、且是唯一可写处）',
-    /fn user_soundfont_dir\(/.test(rs) && /app_data_dir[\s\S]{0,80}join\("soundfonts"\)/.test(rs))
-  check('adj1014 目录不存在时**静默当空**（首次安装时我的音色库目录还不存在，不能报错）',
+  check('adj1359 扫描只读共享音色库目录（resource），不再扫安装目录或 APPDATA',
+    /scan_dir_into\(&user_soundfont_dir\(&app\)\?, "resource"/.test(rs) &&
+      !/scan_dir_into\(&install, "install"/.test(rs) &&
+      !/scan_dir_into\(&user_soundfont_dir\(&app\)\?, "appdata"/.test(rs))
+  check('adj1359 共享音色库目录 = `%LOCALAPPDATA%\\iJipuData\\soundfonts`（卸载不删、且是唯一可写处）',
+    /fn user_soundfont_dir\(/.test(rs) && /fn resource_soundfont_dir\(\)[\s\S]{0,80}join\("soundfonts"\)/.test(rs) &&
+      /resource_soundfont_dir\(\)/.test(rs.slice(rs.indexOf('fn user_soundfont_dir'))))
+  check('adj1014 目录不存在时**静默当空**（首次安装时共享音色库目录还不存在，不能报错）',
     /let Ok\(rd\) = std::fs::read_dir\(dir\) else \{ return \}/.test(rs))
   check('adj1014 导入**只传源路径**（`fs::copy`），不按 JSON 数组搬 32–141 MB 字节',
     /std::fs::copy\(&src, &dest\)/.test(rs) && /fn sf_soundfont_store\(app: tauri::AppHandle, id: String, source: String\)/.test(rs))
-  check('adj1014 随包探测的候选顺序把"我的音色库目录"也算上（用户自己放的那份也能用）',
-    /builtin_soundfont_candidates[\s\S]{0,400}app_data_dir\(\)[\s\S]{0,120}join\("soundfonts"\)/.test(rs))
+  check('adj1359 随包探测只走共享音色库目录候选',
+    /builtin_soundfont_candidates[\s\S]{0,220}resource_soundfont_dir\(\)\?\.join/.test(rs))
   check('adj1014 Rust 侧有这组命令的单测（`mod soundfont_tests`）',
     /mod soundfont_tests \{/.test(rs) && /fn lib_id_must_be_filename_safe/.test(rs) && /fn head_read_is_capped/.test(rs))
 }
@@ -22456,9 +22460,10 @@ async function runAdj1016Tests() {
 
   // 源码闸门：页面确实按四层排，且接上了"发现"
   const panel = plainCopy(String(readFileSync(join(root, 'src', 'dialogs', 'SoundBankPanel.tsx'), 'utf8')))
-  check('adj1016 页面接上"发现"：打开时扫描、按钮可重扫、能显示三个位置各扫到几个',
+  check('adj1016/adj1359 页面接上"发现"：打开时扫描、按钮可重扫、显示共享音色库目录结果',
     /scanAndRegister\(\)/.test(panel) && /重新扫描/.test(panel) &&
-      /counts\.install/.test(panel) && /counts\.appdata/.test(panel) && /counts\.cache/.test(panel))
+      /counts\.resource/.test(panel) && /counts\.cache/.test(panel) &&
+      !/counts\.install/.test(panel) && !/counts\.appdata/.test(panel))
   check('adj1016 四层标题齐备：音色库 / 管理（当前库） / 选音色 / 使用',
     /pcfg-group-title">\s*音色库/.test(panel) &&
       /pcfg-group-title">\s*管理（当前库）/.test(panel) &&

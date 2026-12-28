@@ -13137,6 +13137,22 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
   并在真实 WebView2 里用 `voiceCountChange` / `AnalyserNode` 验证“停止后不再有新声部”；smoke 断言必须与运行时代码一致。
   另：`AudioWorklet` 模块有缓存，更新 processor 时必须让 URL 随构建版本变化。
 
+## E-2026-637 共享资源安装器与旧迁移工具的边界（2026-12-28，用户要求统一资源目录）
+
+- **现象**：把音色库/工具/BP 模型移出主程序目录后，旧安装器清单与旧卸载路径还在；迁移试运行一度把同一个
+  旧目录列两次（`old_install` 与注册表读出的 `old_install_dir` 相同未去重）；资源安装器若找不到
+  `resources/bin/ijipu-resource.exe`，Tauri 构建期会因资源文件缺失直接失败。
+- **根因**：旧资源安装器把目标绑定到主程序安装目录和独立 `uninst-*.exe`；迁移源列表没有按路径去重；
+  共享助手是构建产物，未在打包前生成时构建配置中的资源路径不存在。
+- **解决**：资源安装器改为固定 `%LOCALAPPDATA%\iJipuData\`，写入共享 manifest，卸载统一走
+  `ijipu-resource.exe uninstall <id>`；主程序卸载不删共享资源；迁移工具对音色库源路径按等值去重，
+  保留旧位置跳过规则；`build-assets-installer.mjs` 与 `build-model-installer.mjs` 在需要时先编译并复制助手，
+  `resources/bin/*.exe` 写入 `.gitignore`。
+- **验证**：`npm run check:assets` 21 项全过；迁移实跑移动旧音色库/许可/BP 模型并生成 4 份共享 manifest，
+  3 个音色库卸载项改指向共享 helper；用一次性测试资源验证共享卸载器只删清单文件、manifest 与注册表项；
+  JP/CP/BP `cargo check --lib` 均通过。
+- **预防**：资源安装器不得再依赖 `ijipu.exe`/`HKCU\Software\iJipu\InstallDir`；助手构建产物由打包脚本生成；
+  迁移源先按绝对路径去重；桌面改资源路径时 JP（试听）、CP（导出）、BP（模型）三处要一起验。
 
 
 

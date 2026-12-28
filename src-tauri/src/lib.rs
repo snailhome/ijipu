@@ -365,46 +365,26 @@ fn sf_cache_remove(app: tauri::AppHandle, lib_id: String) -> Result<(), String> 
     Ok(())
 }
 
-/// adj416：内置音源候选文件（按优先级）——安装目录根的 `<lib_id>.sf2` 优先，其次
-/// `soundfonts/<lib_id>.sf2` 子目录。
-/// Windows 下 resource_dir() == exe 所在目录，故“安装目录”与“exe 旁”是同一处。
-///
-/// adj894（用户要求「把内置的 generaluser_gs.sf2 也放在 soundfonts 里，和 LICENSE 放一起」）：
-/// **随包布局改为 `soundfonts/`**（见 `tauri.conf.json` 的 `bundle.resources`），于是它与
-/// `LICENSE-GeneralUserGS.txt` / `README.md` 同目录、一眼能看出是哪来的。
-/// 两个候选都保留 ⇒ ① 旧的便携版布局照常可用；② 用户仍可把自备 sf2 放**安装目录根**来**覆盖**内置那份
-/// （根目录**优先**于 soundfonts/，这正是把"可替换"这条路留在这里的原因）。
-/// adj1025：**资源安装包目录**（用户自备的资源包落点）。
-///
-/// 用户 2026-10-21 明确：资源安装包装到 `%LOCALAPPDATA%\iJipu\soundfonts\`。
-/// 它和"我的音色库目录"（`%APPDATA%\com.ijipu.app\soundfonts`）不是一处，所以单独扫。
-fn resource_soundfont_dir(app: &tauri::AppHandle) -> Option<PathBuf> {
-    app.path()
-        .local_data_dir()
-        .ok()
-        .map(|d| d.join("iJipu").join("soundfonts"))
+/// 所有应用共用的音色库目录：`%LOCALAPPDATA%\iJipuData\soundfonts`。
+/// 安装目录、应用数据目录都只放程序/配置，不再作为音色库来源。
+pub(crate) fn shared_data_dir() -> Result<PathBuf, String> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|d| PathBuf::from(d).join("iJipuData"))
+        .ok_or_else(|| "找不到 LOCALAPPDATA".to_string())
+}
+
+fn resource_soundfont_dir() -> Result<PathBuf, String> {
+    Ok(shared_data_dir()?.join("soundfonts"))
 }
 
 /// 纯函数版：给单测用（AppHandle 在测试里造不出来）
 #[cfg(test)]
 fn resource_dir_under(local_data: &Path) -> PathBuf {
-    local_data.join("iJipu").join("soundfonts")
+    local_data.join("iJipuData").join("soundfonts")
 }
 
-fn builtin_soundfont_candidates(app: &tauri::AppHandle, lib_id: &str) -> Result<Vec<PathBuf>, String> {
-    let dir = app.path().resource_dir().map_err(|e| e.to_string())?;
-    let file = format!("{}.sf2", lib_id);
-    let mut out = vec![dir.join(&file), dir.join("soundfonts").join(&file)];
-    // adj1013：**我的音色库目录**也算"有这个库"（用户自己下载/导入的那份）。
-    // 放在最后 ⇒ 随包那份仍然优先（它一定存在），用户那份作为兜底/覆盖。
-    if let Ok(app_data) = app.path().app_data_dir() {
-        out.push(app_data.join("soundfonts").join(&file));
-    }
-    // adj1025：资源安装包那份（%LOCALAPPDATA%\iJipu\soundfonts）也要能读出来
-    if let Some(res) = resource_soundfont_dir(app) {
-        out.push(res.join(&file));
-    }
-    Ok(out)
+fn builtin_soundfont_candidates(_app: &tauri::AppHandle, lib_id: &str) -> Result<Vec<PathBuf>, String> {
+    Ok(vec![resource_soundfont_dir()?.join(format!("{lib_id}.sf2"))])
 }
 
 /// adj416：探测内置音源是否存在——命中时返回其绝对路径，未随包提供返回 None。
@@ -506,13 +486,9 @@ fn is_sf_name(p: &Path) -> bool {
     )
 }
 
-/// 我的音色库目录（可写）：`<app_data>/soundfonts`
-fn user_soundfont_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| e.to_string())?
-        .join("soundfonts"))
+/// 我的音色库目录（可写）：共享目录 `%LOCALAPPDATA%\iJipuData\soundfonts`
+fn user_soundfont_dir(_app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    resource_soundfont_dir()
 }
 
 /// 把一个目录里的音色库文件追加进结果（目录不存在/无权限 ⇒ 静默跳过，**不报错**：
@@ -544,20 +520,13 @@ fn scan_dir_into(dir: &Path, origin: &str, out: &mut Vec<ScannedSoundfont>) {
     }
 }
 
-/// 扫描四处：安装目录根、安装目录 `soundfonts/`、我的音色库目录、资源安装包目录。
+/// 只扫描共享目录 `%LOCALAPPDATA%\iJipuData\soundfonts`。
 ///
 /// 前端拿到结果后按**内容**认库（引擎 `readSf2Info` + 指纹），文件名只做兜底显示。
 #[tauri::command]
 fn sf_soundfont_scan(app: tauri::AppHandle) -> Result<Vec<ScannedSoundfont>, String> {
     let mut out = Vec::new();
-    let install = app.path().resource_dir().map_err(|e| e.to_string())?;
-    scan_dir_into(&install, "install", &mut out);
-    scan_dir_into(&install.join("soundfonts"), "install", &mut out);
-    scan_dir_into(&user_soundfont_dir(&app)?, "appdata", &mut out);
-    // adj1025：资源安装包（%LOCALAPPDATA%\iJipu\soundfonts）—— 独立来源，界面单独报数
-    if let Some(dir) = resource_soundfont_dir(&app) {
-        scan_dir_into(&dir, "resource", &mut out);
-    }
+    scan_dir_into(&user_soundfont_dir(&app)?, "resource", &mut out);
     out.sort_by(|a, b| a.origin.cmp(&b.origin).then(a.file_name.cmp(&b.file_name)));
     Ok(out)
 }
@@ -1709,7 +1678,7 @@ mod soundfont_tests {
     fn resource_dir_is_localappdata_ijipu_soundfonts() {
         let p = resource_dir_under(Path::new("C:/Users/x/AppData/Local"));
         assert!(p.ends_with("soundfonts"), "{}", p.display());
-        assert!(p.to_string_lossy().contains("iJipu"), "{}", p.display());
+        assert!(p.to_string_lossy().contains("iJipuData"), "{}", p.display());
     }
 
     /// adj1021：下载地址会直接交给 curl ⇒ 只允许 http(s)，且不许空白（防参数注入）

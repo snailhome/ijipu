@@ -212,7 +212,7 @@
 | IDB `ijipu-soundfonts-hq` | HQ 音源缓存（约 30~90MB） | 用户缓存 | 保留（建议共享缓存省流量，见 D4） |
 | IDB `ijipu-soundfonts` | 旧采样缓存 | 用户缓存 | 保留/清理 |
 | Tauri `sf_cache_read/write/remove` | 桌面版音源缓存落地（应用数据目录） | 平台实现 | 收敛为宿主能力（Obsidian 用 IDB/插件目录） |
-| Tauri 资源安装包目录 `%LOCALAPPDATA%\iJipu\soundfonts` | **adj1025**：用户把下载的 SF2 放这里，应用扫描/导入；后续“资源安装包”也落这里 | L1/桌面 | 桌面端保留；插件用自己的库目录 |
+| 共享资源目录 `%LOCALAPPDATA%\iJipuData\soundfonts` | **2026-12-28 起**：桌面应用统一从这里试听/导出扫描；资源安装包也落这里（`tools`、`models\bp` 同根） | L1/桌面 | 插件/嵌入仍用宿主自己的库目录，不读这个系统路径 |
 | `public/sw.js` + `manifest.webmanifest` + `uiStore.updateReady` | PWA 安装与更新提示 | 独立运行专用 | **嵌入时禁用**（否则抢 Obsidian 的 SW 生命周期） |
 
 ### 4.3 其他"隐式用户级"

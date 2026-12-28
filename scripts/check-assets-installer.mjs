@@ -7,9 +7,9 @@
  * 这里钉死：
  *  - 命名：iJipu-<Type>-<ResourceId>_<Version>_<Arch>-setup.exe；只允许 SoundFont / Tool；
  *  - 一个安装器只装一个资源文件（无 Components 多选页）；
- *  - 装进主程序目录下的资源子目录；卸载只删自己那一个文件/manifest；
- *  - 每个资源写自己的卸载键 + 在 ResourceUninstallers 里登记，主卸载器能枚举；
- *  - 主安装钩子仍保留旧的 iJipuAssets 兼容与「完全卸载/保留」二选一。
+ *  - 装进所有应用共用的 `%LOCALAPPDATA%\iJipuData`，不依赖主程序目录；
+ *  - 每个资源写共享 manifest，卸载交给共享 ijipu-resource.exe（只删清单内文件）；
+ *  - 主应用卸载钩子不再删除共享资源，也不再枚举旧 ResourceUninstallers。
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -33,14 +33,14 @@ const checks = [
   ['一个安装器只装一个资源文件（无 Components 多选页）', !nsi.includes('MUI_PAGE_COMPONENTS') && nsi.includes('Section "${TYPE_CN}：${RESOURCE_NAME}" SecResource')],
   ['显示名统一为「爱记谱・iJipu 类型・名称」且没有旧间距写法', nsi.includes('!define APP_NAME "爱记谱・iJipu ${TYPE_CN}・${RESOURCE_NAME}"') && !nsi.includes('爱记谱 iJipu') && nsi.includes('!define APP_KEY "iJipuAsset-${RESOURCE_ID}"')],
   ['主应用显示名统一为「爱记谱・iJipu」', hooks.includes('"DisplayName" "爱记谱・iJipu"')],
-  ['每个资源一个 manifest（assets.<Id>.manifest.json）', nsi.includes('!define MANIFEST "assets.${RESOURCE_ID}.manifest.json"')],
-  ['装进主程序目录下的资源子目录', nsi.includes('SetOutPath "$INSTDIR\\${SUBDIR}"') && nsi.includes('File "/oname=${FILENAME}" "${SOURCE}"')],
-  ['靠 HKCU Software\\iJipu InstallDir 找主程序', nsi.includes('ReadRegStr $0 HKCU "${MAIN_REG_KEY}" "InstallDir"')],
-  ['校验主程序 ijipu.exe 才允许安装', nsi.includes('IfFileExists "$INSTDIR\\${MAIN_EXE}"') && nsi.includes('Function .onVerifyInstDir')],
-  ['卸载只删自己那一个文件/manifest', nsi.includes('Delete "$INSTDIR\\${SUBDIR}\\${FILENAME}"') && nsi.includes('Delete "$INSTDIR\\${MANIFEST}"') && !nsi.includes('RMDir /r "$INSTDIR\\${SUBDIR}"')],
-  ['资源卸载器在 ResourceUninstallers 里登记/注销', nsi.includes('!define RES_KEY "Software\\iJipu\\ResourceUninstallers"') && nsi.includes('WriteRegStr HKCU "${RES_KEY}" "${RESOURCE_ID}"') && nsi.includes('DeleteRegValue HKCU "${RES_KEY}" "${RESOURCE_ID}"')],
-  ['版本用资源自身版本（不是应用版本）', nsi.includes('!define RESOURCE_VERSION') && nsi.includes('"resourceVersion": "${RESOURCE_VERSION}"') && !nsi.includes('/DVERSION=') && !build.includes('appVersion')],
-  ['音色库随附 LICENSE：安装、写 manifest、卸载、配置都有', nsi.includes('!ifdef LICENSE_SRC') && nsi.includes('File "/oname=${LICENSE_FILENAME}" "${LICENSE_SRC}"') && nsi.includes('"license":') && nsi.includes('Delete "$INSTDIR\\${SUBDIR}\\${LICENSE_FILENAME}"') && build.includes('/DLICENSE_SRC=') && (config.resources ?? []).filter((r) => r.type === 'SoundFont').every((r) => typeof r.license === 'string' && r.license.length > 0)],
+  ['每个资源共享 manifest（manifests/<Id>.manifest.json）', nsi.includes('!define MANIFEST "$LOCALAPPDATA\\iJipuData\\manifests\\${RESOURCE_ID}.manifest.json"') && nsi.includes('"schemaVersion": 1') && nsi.includes('"files": [')],
+  ['装进所有应用共用的 iJipuData 子目录', nsi.includes('!define DATA_ROOT "$LOCALAPPDATA\\iJipuData"') && nsi.includes('SetOutPath "${DATA_ROOT}\\${SUBDIR}"') && nsi.includes('File "/oname=${FILENAME}" "${SOURCE}"')],
+  ['不再依赖主程序 ijipu.exe / 安装目录', !nsi.includes('MAIN_EXE') && !nsi.includes('ReadRegStr') && !nsi.includes('MUI_PAGE_DIRECTORY')],
+  ['共享卸载器随资源安装包落盘到 bin', nsi.includes('!define HELPER "$LOCALAPPDATA\\iJipuData\\bin\\ijipu-resource.exe"') && nsi.includes('File "/oname=ijipu-resource.exe" "${HELPER_SRC}"') && build.includes('/DHELPER_SRC=')],
+  ['卸载入口指向共享卸载器，不再生成独立 uninst-*.exe', nsi.includes('"UninstallString" \'"${HELPER}" uninstall ${RESOURCE_ID}\'') && !nsi.includes('WriteUninstaller') && !nsi.includes('uninst-iJipu-')],
+  ['不再维护 ResourceUninstallers，主卸载钩子也不枚举它', !nsi.includes('ResourceUninstallers') && !hooks.includes('ResourceUninstallers') && !hooks.includes('ijipu_res_loop')],
+  ['版本用资源自身版本（不是应用版本）', nsi.includes('!define RESOURCE_VERSION') && nsi.includes('"version": "${RESOURCE_VERSION}"') && !nsi.includes('/DVERSION=') && !build.includes('appVersion')],
+  ['音色库随附 LICENSE：安装、写进 manifest 文件清单、配置都有', nsi.includes('!ifdef LICENSE_SRC') && nsi.includes('File "/oname=${LICENSE_FILENAME}" "${LICENSE_SRC}"') && nsi.includes('"${SUBDIR}/${LICENSE_FILENAME}"') && build.includes('/DLICENSE_SRC=') && (config.resources ?? []).filter((r) => r.type === 'SoundFont').every((r) => typeof r.license === 'string' && r.license.length > 0)],
   ['缺 license 的 SoundFont 被校验拒绝', validateResourceDescriptor({ ...sample, license: '' }).length > 0],
   ['构建脚本按规则生成文件名（不再有 iJipu-Assets_ 固定名）', build.includes("from './asset-naming.mjs'") && build.includes('resourceInstallerName(r.type, r.id, r.version)') && !build.includes('iJipu-Assets_')],
   ['命名函数示例：SoundFont-GeneralUserGS', resourceInstallerName('SoundFont', 'GeneralUserGS', '1.471.0') === 'iJipu-SoundFont-GeneralUserGS_1.471.0_x64-setup.exe'],
@@ -48,9 +48,8 @@ const checks = [
   ['资源描述校验：合法示例通过', validateResourceDescriptor(sample).length === 0],
   ['资源描述校验：小写 id / 未知类型 / 缺版本被拒', validateResourceDescriptor({ ...sample, id: 'generaluser' }).length > 0 && validateResourceDescriptor({ ...sample, type: 'Other' }).length > 0 && validateResourceDescriptor({ ...sample, version: '1.0' }).length > 0],
   ['中文界面 SimpChinese', nsi.includes('MUI_LANGUAGE "SimpChinese"')],
-  ['主卸载器能枚举各资源卸载器', hooks.includes('Software\\iJipu\\ResourceUninstallers') && hooks.includes('EnumRegValue')],
   ['主钩子仍保留旧 iJipuAssets 兼容', hooks.includes('Uninstall\\iJipuAssets')],
-  ['主卸载器「完全卸载」仍二选一 + keep.flag', hooks.includes('MessageBox MB_YESNO') && hooks.includes('ijipu_keep_assets') && hooks.includes('keep.flag')],
+  ['主钩子不再删除共享音色库/工具目录', !hooks.includes('RMDir /r "$INSTDIR\\soundfonts"') && !hooks.includes('RMDir /r "$INSTDIR\\tools"') && !hooks.includes('ijipu_keep_assets')],
 ]
 
 let failed = 0

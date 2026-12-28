@@ -202,41 +202,26 @@ FunctionEnd
  * 按名删除、不做目标校验：名字是我们自己起的；校验目标反而会在用户手工改过目标时漏删。
  */
 !macro NSIS_HOOK_PREUNINSTALL
-  ; adj1082：卸载二选一（完全卸载 / 保留音色库与资源包），默认保留。
-  ; 更新（$UpdateMode=1）与静默卸载（/S）不弹窗，默认保留；静默清空要走「完全卸载」请手动删目录。
+  ; 卸载二选一（完全卸载 / 保留本机配置），默认保留。新的音色库/工具/模型共享资源
+  ; 统一在 %LOCALAPPDATA%\iJipuData，由各自的安装包卸载，不在主程序这里删除。
+  ; 更新（$UpdateMode=1）与静默卸载（/S）不弹窗，默认保留。
   ${If} $UpdateMode <> 1
-    IfSilent ijipu_keep_assets
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "要完全卸载吗？$\r$\n$\r$\n是：同时删除音色库、资源包、本机配置（主题 / 卡片 / 草稿）和浏览器缓存。$\r$\n否：只删程序，以上全部保留（下次安装可直接复用）。" IDYES ijipu_full_uninstall IDNO ijipu_keep_assets
+    IfSilent ijipu_keep_config
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "要完全卸载吗？$\r$\n$\r$\n是：同时删除本机配置（主题 / 卡片 / 草稿）和浏览器缓存。$\r$\n否：只删程序，配置也保留（下次安装可直接复用）。$\r$\n$\r$\n音色库、工具和模型在共享数据目录里，不随主程序卸载。它们可以在各自安装包的卸载入口单独删除。" IDYES ijipu_full_uninstall IDNO ijipu_keep_config
     ijipu_full_uninstall:
       ; ① 旧版「一个资源包装多个音色」的卸载器（兼容）
       ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\iJipuAssets" "UninstallString"
       StrCmp $0 "" ijipu_asset_legacy_done
       ExecWait '"$0" /S'
       ijipu_asset_legacy_done:
-      ; ② 新版：每个资源文件一个卸载器，登记在 ResourceUninstallers（值名 = 资源 id）。
-      ;    逐个调用后删登记；卸载器自己也会删，但主卸载器先删可保证枚举不跳项。
-      ijipu_res_loop:
-        EnumRegValue $R1 HKCU "Software\iJipu\ResourceUninstallers" 0
-        StrCmp $R1 "" ijipu_res_done
-        ReadRegStr $R2 HKCU "Software\iJipu\ResourceUninstallers" "$R1"
-        DeleteRegValue HKCU "Software\iJipu\ResourceUninstallers" "$R1"
-        StrCmp $R2 "" ijipu_res_loop
-        IfFileExists "$R2" 0 ijipu_res_loop
-        ExecWait '"$R2" /S'
-        Goto ijipu_res_loop
-      ijipu_res_done:
-      DeleteRegKey HKCU "Software\iJipu\ResourceUninstallers"
-      ; ③ 按目录兜底（含旧版随包的那份 generaluser_gs.sf2，它已不在新卸载清单里）。
-      RMDir /r "$INSTDIR\soundfonts"
-      RMDir /r "$INSTDIR\tools"
       ; adj1085：本机配置（%APPDATA%\iJipu）与 WebView2 的浏览器存储（旧配置/缓存）。
       ; 只在「完全卸载」分支删；选「否」或静默卸载默认保留。
       RMDir /r "$APPDATA\iJipu"
       RMDir /r "$LOCALAPPDATA\${IJIPU_AUMI}"
       Goto ijipu_assets_done
-    ijipu_keep_assets:
+    ijipu_keep_config:
       FileOpen $0 "$INSTDIR\keep.flag" w
-      FileWrite $0 "iJipu 按用户选择保留了音色库/资源包。$\r$\n下次安装会直接复用；要彻底删除请重新运行卸载并选「完全卸载」。$\r$\n"
+      FileWrite $0 "iJipu 按用户选择保留了本机配置。$\r$\n下次安装会直接复用；要彻底删除请重新运行卸载并选「完全卸载」。$\r$\n"
       FileClose $0
     ijipu_assets_done:
   ${EndIf}

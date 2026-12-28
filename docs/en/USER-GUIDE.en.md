@@ -243,11 +243,11 @@ The "Export" dialog supports:
   - On desktop, use "Soundfonts → Discover" to scan a directory, read SF2 headers, and import into "My Soundfonts";
   - To download recommended libraries see the official site's **[Soundfont Recommendations](/soundfonts/)** (links only to the original authors' pages), then use "Add Soundfont Library…" in the app;
   - On desktop, downloads go through the system curl with progress and are not subject to browser CORS restrictions.
-- **Resource installer directory**: on desktop, `%LOCALAPPDATA%\iJipu\soundfonts` is additionally recognized. When resource packs ship later, just put the library here — no need to import them one by one.
+- **Shared soundfont directory**: desktop playback and export both recognize `%LOCALAPPDATA%\iJipuData\soundfonts`, shared by all iJipu desktop apps. Resource installers place libraries here, and you can also copy soundfont files in directly. Uninstalling the main app does not delete this directory.
 - **Installing resource packs**: from the **separate resources Release** on GitHub (`releases/tag/resources`), download the **individual** resource installers you need,
   for example `iJipu-SoundFont-GeneralUserGS_1.471.1_x64-setup.exe`,
   `iJipu-SoundFont-FluidR3GM_1.0.1_x64-setup.exe`,
-  `iJipu-Tool-FFmpeg_1.0.0_x64-setup.exe`. The installer finds the main program directory automatically (verifying `ijipu.exe`),
+  `iJipu-Tool-FFmpeg_1.0.0_x64-setup.exe`. The installer installs directly into the shared directory and does not depend on where the main app is installed,
   and installs only that one resource file (**including the third-party LICENSE**); afterwards just click "Use" in "Soundfonts". **Resource installers do not upgrade with the app version** —
   a new version is released only when the resource itself is updated. When uninstalling the main program you are asked **full uninstall / keep soundfonts and resource packs**
   (kept by default, reused directly on the next install); each resource can also be uninstalled separately in "Apps & features".

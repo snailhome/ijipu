@@ -45,16 +45,19 @@ iJipu-SoundFont-GeneralUserGS_0.75.1_... # 应用版本 ≠ 资源版本（不�
 iJipu-SoundFont-GeneralUserGS-setup.exe  # 缺资源版本
 ```
 
-## 三、装到哪里 / 怎么卸
+## 三、装到哪里 / 怎么卸（2026-12-28 共享目录口径）
 
-| 类型 | 安装目录（主程序目录下） | 许可文件 | manifest | 卸载键 |
+| 类型 | 安装位置（`%LOCALAPPDATA%\iJipuData\` 下） | 许可文件 | manifest | 卸载键 |
 |---|---|---|---|---|
-| `SoundFont` | `soundfonts\<file>` | `soundfonts\LICENSE-*.txt`（随资源） | `assets.<Id>.manifest.json` | `iJipuAsset-<Id>` |
-| `Tool` | `tools\<file>` | 可选 | `assets.<Id>.manifest.json` | `iJipuAsset-<Id>` |
+| `SoundFont` | `soundfonts\<file>` | `soundfonts\LICENSE-*.txt`（随资源） | `manifests\<Id>.manifest.json` | `iJipuAsset-<Id>` |
+| `Tool` | `tools\<file>` | 可选 | `manifests\<Id>.manifest.json` | `iJipuAsset-<Id>` |
 
-- 安装器靠 `HKCU\Software\iJipu\InstallDir` 找主程序，并校验 `ijipu.exe` 存在才允许安装；
-- 每个资源写自己的卸载键与 manifest；卸载**只删自己那一个文件与自己的许可**，用户自己导入/下载的其它库不动；
-- 每个资源还在 `HKCU\Software\iJipu\ResourceUninstallers` 登记卸载器路径；主安装器「完全卸载」会枚举它逐个调用（旧 `iJipuAssets` 键保留兼容）。
+- 资源安装器直接装到共享目录，**不再寻找主程序安装目录、不再校验 `ijipu.exe`**；
+- 每个资源自带一份共享卸载器 `%LOCALAPPDATA%\iJipuData\bin\ijipu-resource.exe`（覆盖即更新）；
+- 卸载入口 `UninstallString` 为 `ijipu-resource.exe uninstall <Id>`：只删 manifest 列出的文件/许可、
+  自己的 manifest 与卸载项，不动用户自己放进共享目录的其它文件；
+- 主程序卸载只删程序，即使「完全卸载」也**不删共享资源目录**；
+- 完整口径与旧位置迁移见 **`docs/SHARED-RESOURCES.md`**。
 
 ## 四、发布到**独立 Release**（不跟应用版本）
 

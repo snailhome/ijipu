@@ -1,0 +1,51 @@
+Timbres of Heaven SoundFont Changelog:
+
+11-18-21: Added a Chorused DX7 Piano and other Piano optimizations. (Can't remember exactly as my twin brother passed away on the 22nd. It was rough............
+
+11-18-21: Created a new Slow Strings for GM.
+
+11-18-21: Numerous optimizations to existing patches.
+
+11-18-21: Reworked the Slap Bass 2.
+
+11-18-21: swapped the Gibson ES-335 Semi-Hollow Body Guitar with the Fender Strat,
+making the Gibson the default Electric Guitar.
+
+11-10-21: Added Slow Strings 2 to Bank 1 in accordance with GS standards.
+
+11-10-21: Worked on tuning several drum sets/kits. Should have fixed the Rock or (Power)  Drums for GM/GS
+
+110-10-21: Moved the Soft Chorused Rhodes from Bank 3 to Bank 26 and changed the patch number to 4 to be in compliance with Roland GS mapping for such patch/program.
+
+11-10-21: Moved the Crystal Chorused Rhodes EP from Bank 1 to Bank 9 and changed the patch number to match Roland GS mapping for a Chorused EP.
+
+8-4-2018: Made some adjustments to GM Slap Bass 1 & 2. They should be more balanced and not so 'hot'. Still may be hot for some people's liking, but I am a Bass Player. They do not hurt my ears anymore. They were newly modified and I didn't quite get them tweaked right before compiling V 3.84.
+
+8-4-2018: Made some voume Envelope adjustments to the Asian Yang Qin 'Yang-Chin' Harp.
+
+8-4-2018: Made some transpositional adjustments and did some tweaking of the Avatar Swell Pad 1. This is a totally custom creation. Sampled from the Avatar ST Pro VSTi by HG Fortune (Freeware).
+
+8-4-2018: Released Timbres of Heaven SoundFont V 3.85 Beta.
+
+8-5-2018: Redesigned GM Synth Bass 2 to make it more usable and more typical of a Synth Bass, instead of the dominant Saw Wave timbre. It is now more percussive like it used to be in the past and I adjusted the Release Time of one of the layers to eliminate a pop.
+
+8-9-2018: Did some further tweaking to the Volume Envelope of the Yang Qin 'Yang-Chin'.
+
+8-20-2018: Tweaked the Misc. "Shared" Percussion and Scratches in the Electronic Misc. Percussion.
+8-20-2018: Tweaked the C-64 Waveforms by adjusting the Release Time and Attenuation.
+
+9-1-2018: Added Guzheng Harp.
+
+12-16-2018: Worked on improving the GM Synth Drum by adding another sample.
+
+1-27-2019: Made some adjustments to the attenuation and balance of the Ocarina, Rhodes EP, Shakuhachi, & Pan Flute. Also adjusted filtering on some of those layers.
+
+1-30-2019: Tweaked The Glory Piano, Dry Grand, & Flatwound Bass.
+
+1-30-2019: Added GS Bell Harp & Renamed Synth 301 to Synth Bass 301 as it should have been.
+
+3-11-2020: Redesigned the GM Synth Drum. It's Badass!
+
+3-24-2020: Finished adjusting percussion levels on Std. Kit mostly.
+
+3-24-2020: Toned down the new Slap Bass 2 and removed a very old layer. Kinda "Funky!" but not over the top and I love the new timbre after balancing the other layers.

@@ -299,8 +299,8 @@ ijipu-cp/
 - 伴奏：WebAudio decode（`accompaniment.ts` 的 `decodeAccompaniment`）；
 - 混音：`mixPlanOf`（`syncDoc.ts` 里的纯函数，已定义"伴奏/合成/视频原声"三路与音量）。
 
-音色库目录建议：**默认读应用那份**（`%APPDATA%\com.ijipu.app\soundfonts`），
-用户不必下载两遍；新工具自己的库目录作为可选覆盖。已拍板（第十一节第 7 条）。
+音色库目录（2026-12-28 起）：CP 与应用共用桌面共享目录 `%LOCALAPPDATA%\iJipuData\soundfonts`，
+用户不必下载两遍；旧的应用数据目录不再作为 CP 来源（见 `docs/SHARED-RESOURCES.md`）。
 
 ### 5.6 CLI（给 ijipu-mv 用）
 
@@ -546,7 +546,7 @@ src/store/cardImageStore.ts             277   （卡片背景图等大附件；�
 | 4 | 分发 | **闭源**，GitHub **私有仓库**（见 11.1 的两个前提） |
 | 5 | 音源 | 抽 `packages/ijipu-audio`，两边 vendor 同一份 |
 | 6 | 卡片模板库 | 两边各存各的，靠 zip 搬运 |
-| 7 | 音色库目录 | 默认读应用那份 `%APPDATA%\com.ijipu.app\soundfonts` |
+| 7 | 音色库目录 | 与应用共用共享目录 `%LOCALAPPDATA%\iJipuData\soundfonts` |
 | 8 | 应用侧 | 彻底删，**一处提示都不留** |
 | 9 | 应用版本 | 0.78.0 → **0.79.0**（0.x 下 minor 承载破坏性变更） |
 | 10 | 开工顺序 | 先 M0 骨架，再 M1 抽包 |

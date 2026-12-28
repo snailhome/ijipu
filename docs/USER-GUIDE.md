@@ -247,11 +247,11 @@
   - 桌面端可在「音色库 → 发现」扫描目录、读 SF2 头并导入到“我的音色库”；
   - 下载推荐库请看官网 **[音色库推荐](/soundfonts/)**（只链原作者页面），下载后在应用里「添加音色库…」；
   - 桌面端下载会走系统 curl，带进度，不受浏览器 CORS 限制。
-- **资源安装包目录**：桌面端额外识别 `%LOCALAPPDATA%\iJipu\soundfonts`。以后发「资源包」时，把库放到这里即可，不必再逐个导入。
+- **共享音色库目录**：桌面端试听与导出统一识别 `%LOCALAPPDATA%\iJipuData\soundfonts`（所有 iJipu 应用共用）。资源包装到这里，或把音色库文件直接放进去即可；主程序卸载不会删除这个目录。
 - **安装资源包**：在 GitHub 的**独立资源 Release**（`releases/tag/resources`）里按需下载**单个**资源安装包，
   例如 `iJipu-SoundFont-GeneralUserGS_1.471.1_x64-setup.exe`、
   `iJipu-SoundFont-FluidR3GM_1.0.1_x64-setup.exe`、
-  `iJipu-Tool-FFmpeg_1.0.0_x64-setup.exe`。安装器会自动找主程序目录（校验 `ijipu.exe`），
+  `iJipu-Tool-FFmpeg_1.0.0_x64-setup.exe`。安装器直接装到共享目录，不依赖主程序安装位置；
   只装这一个资源文件（**含第三方 LICENSE**）；装完在「音色库」里点「使用」即可。**资源安装包不随应用版本升级**，
   只有资源本身更新时才发新版本。卸载主程序时会问 **完全卸载 / 保留音色库与资源包**
   （默认保留，下次安装直接复用）；每个资源也能在「应用和功能」里单独卸载。

@@ -107,6 +107,7 @@
   "{title}（点此收起）": "{title} (click to collapse)",
   "· 安装目录": "· Install folder",
   "· 安装目录\\soundfonts\\ ——": "· Install folder \\soundfonts\\ —",
+  "· 共享音色库目录（%LOCALAPPDATA%\\iJipuData\\soundfonts）——": "· Shared soundfont folder (%LOCALAPPDATA%\\iJipuData\\soundfonts) —",
   "· 导出音频 / MIDI：用本库的声音。": "· Export audio / MIDI: uses this library's sound.",
   "· 我的目录": "· My folder",
   "· 我的音色库目录 ——": "· My sound library folder —",
@@ -173,5 +174,12 @@
   "不导出片头片尾，只导出动态谱": "Skip the intro and outro; export the animated score only",
   "不支持的图片类型：{mime}": "Unsupported image type: {mime}",
   "不是 SF2/SF3（文件头不是 RIFF…sfbk）": "Not SF2/SF3 (file header is not RIFF…sfbk)",
-  "不是有效的 SF2/SF3 文件（文件头不是 RIFF…sfbk）。请确认下载完整、且不是改后缀名得来的。": "Not a valid SF2/SF3 file (file header is not RIFF…sfbk). Make sure the download finished and the file was not renamed from another format."
+  "不是有效的 SF2/SF3 文件（文件头不是 RIFF…sfbk）。请确认下载完整、且不是改后缀名得来的。": "Not a valid SF2/SF3 file (file header is not RIFF…sfbk). Make sure the download finished and the file was not renamed from another format.",
+  "共享音色库目录": "Shared soundfont folder",
+  "共享音色库目录（%LOCALAPPDATA%\\iJipuData\\soundfonts）": "Shared soundfont folder (%LOCALAPPDATA%\\iJipuData\\soundfonts)",
+  "旧安装目录": "Old install folder",
+  "旧安装目录（不再扫描）": "Old install folder (no longer scanned)",
+  "旧本机目录": "Old local folder",
+  "旧本机目录（不再扫描）": "Old local folder (no longer scanned)",
+  "随包（只读）": "Bundled (read-only)"
 }

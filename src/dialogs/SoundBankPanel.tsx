@@ -74,11 +74,11 @@ const ROW_BOX = {
 const MB = (n: number): string => (n / 1_000_000).toFixed(1)
 const SMALL = { color: HIGHLIGHT, fontSize: 11 } as const
 
-/** 位置 → 人话（用户要能照着去找文件）—— 模块级常量，走 `localized` 惰性翻译 */
+/** 位置 → 人话（用户要能照着去找文件）—— 模块级常量，走 `localized` 惰性翻译；旧记录只作兼容显示 */
 const LOCATION_LABEL: Record<string, string> = localized({
-  install: '随包（安装目录，只读）',
-  appdata: '我的音色库目录（%APPDATA%\\…\\soundfonts）',
-  resource: '资源安装包（%LOCALAPPDATA%\\iJipu\\soundfonts）',
+  install: '旧安装目录（不再扫描）',
+  appdata: '旧本机目录（不再扫描）',
+  resource: '共享音色库目录（%LOCALAPPDATA%\\iJipuData\\soundfonts）',
   plugin: '插件目录',
   cache: '本机缓存',
 })
@@ -523,9 +523,9 @@ export function SoundBankPanel() {
     const rec = row.record
     if (!rec) return row.known ? tt('未加载') : tt('缺文件')
     if (rec.present === false) return tt('文件不在了')
-    if (rec.location === 'install') return tt('随包')
-    if (rec.location === 'appdata') return tt('本机')
-    if (rec.location === 'resource') return tt('资源包')
+    if (rec.location === 'install') return tt('旧安装目录')
+    if (rec.location === 'appdata') return tt('旧本机目录')
+    if (rec.location === 'resource') return tt('共享音色库目录')
     if (rec.location === 'plugin') return tt('插件目录')
     if (rec.location === 'cache') return tt('缓存')
     return rec.origin === 'imported' ? tt('已导入') : tt('已下载')
@@ -564,20 +564,24 @@ export function SoundBankPanel() {
           </span>
         </div>
 
-        {/* 1a. 扫描状态：三个位置各扫到几个 —— 这是"为什么没找到"的唯一线索 */}
+        {/* 1a. 扫描状态：共享音色库目录、插件目录、缓存各扫到几个 —— 这是"为什么没找到"的唯一线索 */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
           <button className="btn" style={BTN} disabled={scanning} onClick={() => void rescan()}>
             {scanning ? tt('扫描中…') : tt('重新扫描')}
           </button>
-          <button className="btn" style={BTN} onClick={() => void openBankDir()} title={tt('打开 %APPDATA%\\\\…\\\\soundfonts')}>
+          <button
+            className="btn"
+            style={BTN}
+            onClick={() => void openBankDir()}
+            title={tt('共享音色库目录（%LOCALAPPDATA%\\iJipuData\\soundfonts）')}
+          >
             
             {tt('打开音色库目录')}
           </button>
           {scanInfo ? (
             <span style={SMALL}>
               
-              {tt('上次扫描')} {scanTime}  {tt('· 安装目录')} {scanInfo.counts.install}  {tt('· 我的目录')} {scanInfo.counts.appdata}
-              {scanInfo.counts.resource > 0 ? tt(' · 资源包 {n}', { n: scanInfo.counts.resource }) : ''}
+              {tt('上次扫描')} {scanTime}  {tt('共享音色库目录')} {scanInfo.counts.resource}
               {scanInfo.counts.plugin > 0 ? tt(' · 插件目录 {n}', { n: scanInfo.counts.plugin }) : ''}  {tt('· 缓存')} {scanInfo.counts.cache}
             </span>
           ) : (
@@ -625,9 +629,7 @@ export function SoundBankPanel() {
             <div style={SMALL}>
               
               {tt('扫描过的地方：')}
-              <br />{tt('· 安装目录\\soundfonts\\ ——')} {scanInfo ? (scanInfo.counts.install > 0 ? tt('{n} 个文件', { n: scanInfo.counts.install }) : tt('不存在或为空')) : tt('未扫描')}
-              <br />{tt('· 我的音色库目录 ——')} {scanInfo ? (scanInfo.counts.appdata > 0 ? tt('{n} 个文件', { n: scanInfo.counts.appdata }) : tt('不存在或为空')) : tt('未扫描')}
-              <br />{tt('· 资源包目录（%LOCALAPPDATA%\\iJipu\\soundfonts）——')} {scanInfo ? (scanInfo.counts.resource > 0 ? tt('{n} 个文件', { n: scanInfo.counts.resource }) : tt('不存在或为空')) : tt('未扫描')}
+              <br />{tt('· 共享音色库目录（%LOCALAPPDATA%\\iJipuData\\soundfonts）——')} {scanInfo ? (scanInfo.counts.resource > 0 ? tt('{n} 个文件', { n: scanInfo.counts.resource }) : tt('不存在或为空')) : tt('未扫描')}
               <br />{tt('· 本机缓存 ——')} {scanInfo ? (scanInfo.counts.cache > 0 ? tt('{n} 个库', { n: scanInfo.counts.cache }) : tt('空')) : tt('未扫描')}
             </div>
           </div>
@@ -851,8 +853,7 @@ export function SoundBankPanel() {
             </div>
             <div style={SMALL}>
               
-              {tt('扫描过的地方：安装目录')} {scanInfo?.counts.install ?? 0}  {tt('· 我的目录')} {scanInfo?.counts.appdata ?? 0}  {tt('· 资源包')}{' '}
-              {scanInfo?.counts.resource ?? 0}  {tt('· 缓存')} {scanInfo?.counts.cache ?? 0}
+              {tt('扫描过的地方：共享音色库目录')} {scanInfo?.counts.resource ?? 0}  {tt('· 缓存')} {scanInfo?.counts.cache ?? 0}
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>

@@ -184,6 +184,16 @@
       "入口在相机位里"被挡住（2026-10-24 现状）；一旦要分端，必须补显式闸门，别只靠隐蔽。
     - 改某一端边界时：同步方案文档里的「平台」表 + 在 `docs/ERRORS-LOG.md` 记一条（要求 → 边界 → 验证）。
 
+14. **【共享资源目录】音色库、工具、模型与卸载统一（用户 2026-12-28 定）**：
+    - 共享目录固定 `%LOCALAPPDATA%\iJipuData\`：`soundfonts\`、`tools\`、`models\bp\`、
+      `bin\ijipu-resource.exe`、`manifests\<id>.manifest.json`。
+    - JP 试听音色库只扫共享 `soundfonts\`；主程序安装目录不再作为来源。资源安装包不再依赖
+      `ijipu.exe` 或安装目录。
+    - 主程序卸载只删程序，即使「完全卸载」也不删共享资源；每个资源用自己的卸载入口
+      （`ijipu-resource.exe uninstall <id>`）。
+    - 旧位置迁移用独立工具 `ijipu-migrate.exe`，不塞进主程序；完整口径见
+      `docs/SHARED-RESOURCES.md`。
+
 ## 六、临时验证脚本
 - 命名 `scripts/_tmp_*.mts`，用后**必删**、禁提交 git；引擎验证优先并入 smoke
 - 只读 samples/、docs/ 真实文件；产物只写 `dist-smoke/`、`dist-preview/`，验证后清理

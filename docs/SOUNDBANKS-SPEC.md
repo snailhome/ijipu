@@ -131,21 +131,20 @@ GM 的 128 个中文名曾与 MIDI 标准**成段错位**，已按标准更正�
 - 反向闸门：`scripts/check-installer.mjs` 会**检查 `bundle.resources` 里不许再出现音色库**
   （`adj1020` 那段），smoke `[101]` 同样只做反向断言 —— 免得哪天"顺手加回来"让安装包悄悄变大 32 MB。
 
-**来源优先级（`src/playback/spessaCache.ts` 的 `resolveHqBank`，试听/导出共用）**：
+**来源优先级（2026-12-28 共享资源口径）**：
 1. **宿主给的地址**（仅 Obsidian 嵌入版：插件目录里那份，随文库走）；
 2. **IndexedDB 缓存**（`ijipu-soundfonts-hq`，键 = 库 id）——用户导入/下载的音色；
-3. **安装目录 / 我的音色库目录里的文件**（`<id>.sf2`）——给"便携版手动放文件"和资源包留的口子；
+3. **桌面共享文件目录**（见下）——资源安装包装入或用户自己放进去的音色库；
 4. **远端下载**——`HQ_LIBRARIES[].source`（GitHub raw），失败再试 `fallbackSource`；只有这一条的结果会写回缓存。
 
 **桌面（Tauri）的文件位置**：
-- **我的音色库目录**（可写、推荐）：`<app_data>\soundfonts\`，Windows 下即 `%APPDATA%\com.ijipu.app\soundfonts\`。
-  应用内「打开音色库目录」按钮会建好并打开它；下载/导入都落这里。
-- **资源安装包目录**（adj1025，用户 2026-10-21 给定）：`%LOCALAPPDATA%\iJipu\soundfonts\`。
-  用户自备的资源安装包装到这里；界面单独报「资源包 N 个文件」，位置标签写「资源安装包」。
-- **安装目录**（只读、可选）：`<安装目录>\<id>.sf2` 或 `<安装目录>\soundfonts\<id>.sf2`。
-- 扫描四处：`sf_soundfont_scan`（安装目录根 / `soundfonts/` / 我的音色库目录 / 资源包目录），
-  只读文件头尾各 64 KB；音色表在该库**首次被选中**时读一次全量并缓存（SF2 的 `pdta` 在文件尾部）。
-  播放读取的候选顺序：安装目录根 → `soundfonts/` → 我的音色库目录 → 资源包目录。
+- **唯一文件目录**：`%LOCALAPPDATA%\iJipuData\soundfonts\`（所有 iJipu 应用共用）。
+  应用内「打开音色库目录」按钮打开这里；安装目录、`%APPDATA%\com.ijipu.app\soundfonts\`
+  以及旧的 `%LOCALAPPDATA%\iJipu\soundfonts\` 不再作为桌面音色库来源。
+- `sf_soundfont_scan` 只扫这一处；只读文件头尾各 64 KB，音色表在该库**首次被选中**时读一次全量并缓存
+  （SF2 的 `pdta` 在文件尾部）。爱出片（CP）导出的音色库列表也读这一处。
+- **主程序卸载不删共享目录**；每个资源安装包用自己的卸载入口
+  `ijipu-resource.exe uninstall <id>`。迁移与完整口径见 `docs/SHARED-RESOURCES.md`。
 - 校验：smoke `[101]`（不许随包 + 其余资源仍在 + 发现命令仍在）、`[204]`（命令与安全边界）、`[205]`（发现编排）。
 
 **Web（PWA）**：没有"目录"，缓存即目录 —— 下载/导入一律进 IndexedDB，之后离线可用。

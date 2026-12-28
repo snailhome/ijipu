@@ -20,7 +20,7 @@
  *
  * 工具链：直接复用 Tauri 下载的 NSIS（`%LOCALAPPDATA%\tauri\NSIS`），不额外装 `makensis`。
  */
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { dirname, basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,6 +28,9 @@ import { resourceInstallerName, validateResourceDescriptor } from './asset-namin
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const script = join(root, 'src-tauri', 'nsis', 'assets-installer.nsi')
+const helper = join(root, 'resources', 'bin', 'ijipu-resource.exe')
+const helperManifest = join(root, 'tools', 'ijipu-resource', 'Cargo.toml')
+const helperBundle = join(root, 'tools', 'ijipu-resource', 'target', 'release', 'ijipu-resource.exe')
 
 function arg(name, fallback = '') {
   const i = process.argv.indexOf(`--${name}`)
@@ -72,6 +75,28 @@ const nsisDir = makensis.includes(join('tauri', 'NSIS'))
 
 mkdirSync(outDir, { recursive: true })
 
+// 共享卸载器由独立 Rust 工具产出；本机没编过就先编，产物缓存到 resources/bin（不入库）。
+if (!existsSync(helper)) {
+  if (!existsSync(helperBundle)) {
+    const built = spawnSync('cargo', ['build', '--release', '--manifest-path', helperManifest], {
+      cwd: root,
+      stdio: 'inherit',
+    })
+    if (built.status !== 0) {
+      console.error('[assets-installer] 构建共享卸载器 ijipu-resource 失败')
+      process.exit(built.status ?? 1)
+    }
+  }
+  if (existsSync(helperBundle)) {
+    mkdirSync(dirname(helper), { recursive: true })
+    copyFileSync(helperBundle, helper)
+  }
+}
+if (!existsSync(helper)) {
+  console.error(`[assets-installer] 找不到共享卸载器：${helper}`)
+  process.exit(1)
+}
+
 let built = 0
 let skipped = 0
 for (const r of config.resources) {
@@ -109,6 +134,7 @@ for (const r of config.resources) {
     `/DSOURCE=${source}`,
     `/DRESOURCE_VERSION=${r.version}`,
     `/DOUTFILE=${outFile}`,
+    `/DHELPER_SRC=${helper}`,
   ]
   if (license) args.push(`/DLICENSE_SRC=${license}`, `/DLICENSE_FILENAME=${basename(license)}`)
   console.log(`[assets-installer] ${r.type}/${r.id} -> ${outFile}`)

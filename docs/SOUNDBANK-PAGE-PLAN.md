@@ -212,9 +212,9 @@ Timbres of Heaven / SGM-V2.01），每款给体积、特点、许可、**原作�
 其余库按内容指纹导入即可（`imported_<指纹>`），不需要逐个登记。
 
 - 装机后「已安装」为空 ⇒ 提示下载基础音色库（`RECOMMENDED_BANKS` 第一条）。
-- 落点：`%APPDATA%\com.ijipu.app\soundfonts\`；面板上新增「打开音色库目录」按钮（`sf_soundfont_open_dir`）。
-  **资源安装包**装到另一处：`%LOCALAPPDATA%\iJipu\soundfonts\`（adj1025，用户给定），
-  扫描与播放都覆盖它，界面单独报「资源包 N 个文件」。
+- 落点（2026-12-28 起）：桌面统一用共享目录 `%LOCALAPPDATA%\iJipuData\soundfonts\`；
+  「打开音色库目录」按钮（`sf_soundfont_open_dir`）打开这里。旧的 `%APPDATA%\com.ijipu.app\soundfonts\`
+  与 `%LOCALAPPDATA%\iJipu\soundfonts\` 不再作为桌面来源；完整口径见 `docs/SHARED-RESOURCES.md`。
 - **下载走系统 curl**（adj1021）：桌面端由 Rust 调 `curl.exe` 下到上面那个目录（绕开浏览器 CORS；
   先写 `.part` 再改名、边下边发进度），调不起/失败时回退浏览器下载并提示"可点下载页手动下、再导入"。
 - 反向闸门：`check-installer` 与 smoke `[101]` 都断言**不许再随包**（防哪天被顺手加回来）。
