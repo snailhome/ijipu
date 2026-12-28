@@ -1,21 +1,29 @@
-## [0.90.0] — 2026-12-28（**谱尾说明 `S:` 支持逐行左/中/右对齐**；`adj1356`。**本版为 MINOR**）
+## [0.90.0] — 2026-12-28（**谱尾说明逐行对齐 + 试听停止再播不再变速**；`adj1357`，`E-2026-635`。**本版为 MINOR**）
 
 > `S:` 谱尾说明原来整块默认右对齐。现在每行行首可写方向符，按行选择左对齐、居中对齐或右对齐；
 > 不写方向符的行仍保持默认右对齐，旧谱不受影响。
 
 ### 新增
 
-- **谱尾说明 `S:` 支持逐行对齐**（`adj1356`）：每行行首写 `<` 表示左对齐、`^` 表示居中、`>` 表示右对齐；
+- **谱尾说明 `S:` 支持逐行对齐**（`adj1357`）：每行行首写 `<` 表示左对齐、`^` 表示居中、`>` 表示右对齐；
   不写方向符的行仍默认右对齐。方向符只对这一行生效、不会显示成正文，与正文之间的空格可写可不写。
   超宽自动换行时，每个子行都按该行的方向对齐；居中行以左右边距的中点为中线，左对齐行左缘贴左边距。
   语法说明见 `docs/SYNTAX.md` §2.2。
 - **配套同步**：编辑器 `S:` 补全提示（中/英）说明方向符；预览拖拽改读渲染端给出的文本左缘
   `data-notes-left`，居中或右对齐的说明第一次拖动不会跳位；应用内中英文语法说明同步；
-  引擎与预览渲染同步，`scripts/smoke.mts` 增加逐行对齐、拖拽、换行与默认右对齐回归检查，`LATEST_ADJ` 1356。
+  引擎与预览渲染同步，`scripts/smoke.mts` 增加逐行对齐、拖拽、换行与默认右对齐回归检查，`LATEST_ADJ` 1357。
+
+### 修复
+
+- **试听停止后再播速度不稳**（`E-2026-635`）：SpessaSynth 试听后端原先用主线程 `setTimeout` 逐个发 `noteOn` / `noteOff`，
+  与试听时钟、进度条使用的 AudioContext 时钟不同源，主线程一忙就会漂移，停止再播可能换速度。
+  现在改用 `eventOptions.time`（AudioContext 绝对秒）统一排程 `programChange`、`noteOn`、`noteOff`；
+  `stop()` 清空排程基准，`load()` 同库分支先恢复被挂起的音频上下文并清基准；
+  worklet 的全局 `stopAll` 同时清空 `eventQueue`，停止后已经排到未来的音符不会再响。
 
 ### English
 
-- **Per-line alignment for `S:` footer notes** (`adj1356`): start a line with `<` for left alignment,
+- **Per-line alignment for `S:` footer notes** (`adj1357`): start a line with `<` for left alignment,
   `^` for center, or `>` for right. Lines without a marker stay right-aligned as before. The marker
   applies only to its own line and is not rendered; spaces between it and the text are optional.
   When a line wraps, each visual sub-line follows that line's alignment: centered lines use the midpoint
@@ -24,7 +32,12 @@
   in the preview now reads the renderer's `data-notes-left` text origin, so centered or right-aligned notes
   do not jump on the first drag; the in-app Chinese/English syntax guide is updated. Engine and preview
   rendering are synced, and `scripts/smoke.mts` adds per-line alignment, drag, wrapping, and default
-  right-alignment regression checks. `LATEST_ADJ` is 1356.
+  right-alignment regression checks. `LATEST_ADJ` is 1357.
+- **Playback speed no longer drifts after stop and replay** (`E-2026-635`): the SpessaSynth backend now schedules
+  `programChange`, `noteOn`, and `noteOff` with `eventOptions.time` on the AudioContext timeline instead of
+  main-thread `setTimeout`, so audible timing shares the same clock as playback progress. `stop()` clears the
+  scheduling baseline, `load()` resumes a suspended context on the same-bank path, and the worklet's global
+  `stopAll` clears `eventQueue` so already-scheduled notes do not sound after stopping.
 
 ## [0.89.0] — 2026-12-24（**命令行新增 `reflow` 重排命令**；`adj1355`。**本版为 MINOR**）
 

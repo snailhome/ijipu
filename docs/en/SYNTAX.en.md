@@ -207,7 +207,7 @@ S: end-of-score notes (may be multiple lines, supports \n line breaks)
   and with every auto-wrapped sub-line of an over-wide paragraph, the right edge sits on the same line), and vertically it goes **bottom-up** — **the last line hugs the bottom margin line** (text bottom 2px from the line),
   and each line above follows (line spacing = notes font size × 1.4). **Change either margin line and the whole block moves with it** (`margin_right` / `margin_bottom`).
   For scores where you dragged it in the preview (leaving `notes_i` in `metaPos`), the block is offset to where you dragged it; "Restore defaults" puts it back in the bottom-right corner.
-- **Per-line alignment (adj1356)**: each line of `S:` (including lines split by `\n`) may begin with a direction marker —
+- **Per-line alignment (adj1357)**: each line of `S:` (including lines split by `\n`) may begin with a direction marker —
   `<` left-aligned, `^` centered, `>` right-aligned. **A line without a marker stays right-aligned** (the old behavior).
   The marker applies only to that line and is not rendered; spaces between the marker and the text are optional (they are ignored).
   Example: `S: <左对齐\n^居中对齐\n>右对齐\n默认（也是右对齐）`. When a line wraps, every sub-line follows that line's alignment;

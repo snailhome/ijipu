@@ -561,7 +561,7 @@ export function PreviewPane({ disableGuides = false }: { disableGuides?: boolean
         by = base ? base.y : Number(el.getAttribute('y')) - baseY
       } else {
         // 新 metaPos["notes_i"]（adj151）：基准 = 左边距（左对齐）
-        // adj1356：说明文字现在可逐行左/中/右对齐；居中行的 x 是**中心点**、右对齐行是右缘，
+        // adj1357：说明文字现在可逐行左/中/右对齐；居中行的 x 是**中心点**、右对齐行是右缘，
         // 都不能直接当左缘用。渲染端另写了 `data-notes-left`（文本左缘），有它就用它，
         // 这样第一次拖动不会跳位；没有（旧产物）再退回 x。
         const baseX = cfg.margin_left
