@@ -23936,7 +23936,10 @@ function runAdj982Tests() {
       'adj982 结构：段层两条路径（bz/dsb 的块放置 + 替谱/叠加层的分量拆分）都改用 `DOT_AFTER_DIGIT_GAP` 贴紧数字，且**不再**用"余白三等分"给附点定位',
       /dotGap982 = DOT_AFTER_DIGIT_GAP\(m\.noteSize\)/.test(laySrc) &&
         // adj1361：数字位改为 `digitX`（段层带左伸墨迹时在拍格内右移），附点仍贴数字右缘。
-        /dotHugX982 = digitX \+ digitSlotW\(ns\) \+ DOT_AFTER_DIGIT_GAP\(ns\)/.test(laySrc) &&
+        // adj1361 批 7（宽字体墨迹回灌）：数字锚点 `x` 已含实测左伸 `dLead`，而 `digitSlotW` 是
+        // 「槽宽 = 左伸 + 数字墨迹 + 余量」；要回到数字墨迹右缘必须扣回 `dLead`
+        // （与 layout/ink.ts 的 `digitSlotW − inkDigitLead` 同口径）。附点仍贴数字右缘，口径未变。
+        /dotHugX982 = digitX \+ digitSlotW\(ns\) - dLead \+ DOT_AFTER_DIGIT_GAP\(ns\)/.test(laySrc) &&
         // 负对照：把"贴紧"那半句去掉（只剩旧的三等分/栅格口径）⇒ 判假
         !/dotCX = curX \+ g \+ n\.noteBodyW \+ g \+ n\.dotBodyW \/ 2\s*\n\s*\}/.test(laySrc),
       '',
@@ -36225,9 +36228,14 @@ async function runAdj1358TextInkTests(): Promise<void> {
     `inkLeft=${gNext?.inkLeftX} expect=${expectGraceLeft.toFixed(2)}`)
   const graceBaseNext = graceBase.pages[0].notes.filter((n) => n.token.kind === 'note')[1]
   check('adj1358 前倚音实测比旧估算更靠左/不被重复扣宽（与旧布局同源口径，不压到倚音）',
-    !!gNext && !!graceBaseNext && (gNext.inkLeftX ?? NaN) <= (graceBaseNext.inkLeftX ?? NaN) + 0.01 &&
+    !!gNext && !!graceBaseNext &&
+      // adj1361 批 7（宽字体墨迹回灌）：数字锚点 x 现含实测左伸（`x = 槽左缘 + digitLead`），
+      // 实测路径的 x 比无测量旧布局的 x 右移了一个 digitLead；两种布局的绝对 x 不在同一把尺上，
+      // 故按「相对数字锚点的偏移」比较（各自减掉自己的 x）。口径不变：实测前倚音左缘比槽左预留更靠左，
+      // 且不越过倚音锚点（`x − gs.width`），即没有把倚音宽重复扣一遍。
+      (gNext.inkLeftX ?? NaN) - gNext.x <= (graceBaseNext.inkLeftX ?? NaN) - graceBaseNext.x + 0.01 &&
       (gNext.inkLeftX ?? NaN) < gNext.x - gs.width,
-    `old=${graceBaseNext?.inkLeftX} new=${gNext?.inkLeftX} x=${gNext?.x}`)
+    `old=${graceBaseNext?.inkLeftX} new=${gNext?.inkLeftX} x=${gNext?.x} oldX=${graceBaseNext?.x} oldRel=${((graceBaseNext?.inkLeftX ?? NaN) - (graceBaseNext?.x ?? NaN)).toFixed(2)} newRel=${((gNext?.inkLeftX ?? NaN) - (gNext?.x ?? NaN)).toFixed(2)}`)
 
   const quotedCfg = {
     ...defaultPageConfig,

@@ -10170,6 +10170,7 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 
 | v0.89.0 | 2026-12-24 | 发布 v0.89.0（**命令行新增 `reflow` 重排命令**：`adj1355` `ijipu cli reflow` 按版面重排小节断行，支持 `--max-bars`/`--max-measures`、`--target-lines`、`--ink-ratio`、`--check`、`--diff`、`--in-place`、`-o`、`--json`；先做语法预检，有语法错误退出 3 且不写文件。同步帮助、中英文 CLI 手册、`docs/CLI.md`、站点说明与 `cli-assert` 测试（命令门槛 15）；`jps-script` 技能同步。验证：`npx tsc -b`、`npm run lint` 0 error、`npm run build`、`npm run smoke` 全绿（CLI 断言 204 项）；引擎 `0.50.0` 未动；CLI `0.89.0`；插件不跟随） |
 
+| v0.91.2 | 2026-12-31 | 发布 v0.91.2（**墨迹布局统一预算（批 1–7）+ 试听停止修复 + 共享资源目录**：`adj1358`～`adj1361`，含 `E-2026-636`～`E-2026-645`。批 1–5 新增 `layout/ink.ts`、`layout/budget.ts` 行宽统一预算与 `minInkGap` 设置、段层拍格重分配、跨反复连音线/跳房子/收尾贴线等；批 6 `c984c29b` 重排与布局同源；批 7 新增 `layout/fontInk.ts` 把实测数字墨迹回灌 `InkMetrics`，默认字体 72×2 全过，真实宽字体遗留 18 例记入 `docs/INK-LAYOUT-PLAN.md` 第十一节；`adj1358` 色块按实测墨迹夹紧；`adj1359` 试听停止清空队列；`adj1360` 共享音色库可用；`2e1d7ea6` 共享资源目录。验证：`npx tsc -b`、`npm run lint` 0 error、`npm run build`、`npm run smoke` 全绿（CLI 204 项）、默认字体语料 72×2 全过；引擎 `0.51.1`；CLI `0.91.2`；插件 `0.54.1` 跟随） |
 | v0.90.0 | 2026-12-28 | 发布 v0.90.0（**谱尾说明 `S:` 逐行对齐 + 试听停止再播修复**：`adj1357` 每行行首 `<`/`^`/`>` 定方向，不写默认右对齐，方向符不显示；换行子行按该行对齐，预览拖拽读 `data-notes-left` 不跳位；随版包含 `d7151184` 试听时间基准修复（`E-2026-635`）：SpessaSynth 改用 AudioContext 绝对时间排程，停止清空排程基准与 worklet 事件队列。中英文语法说明与 `S:` 补全同步。验证：`npx tsc -b`、`npm run lint` 0 error（103 warnings 基线）、`npm run build`、`npm run smoke` 全绿（CLI 断言 204 项）、`npm run verify:app-ui` 185 项全过；引擎 `0.51.0`；CLI `0.90.0`；插件 `0.54.0` 跟随） |
 
 ### E-2026-474 标记段端点解析四连坑：页号漂移 → 段层 id → 终点无事件 → 连音线自动延长（用户逐轮实报，adj987）
@@ -13220,6 +13221,13 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **解决**：新增 `wrapEndBarX(rowIdx, note)`：在 `note` 之后（同视觉行）找最近的 `:|`/`:|:` 小节线，取 `rowBarX`；`xEndA = wrapEndBar ?? 原行末/右边界逻辑`。不改 `beatToX`/拍宽，不影响普通跨行线。
 - **验证**：诊断脚本 `scripts/_tmp_slur.mts`（临时）复跑：左半 `{"x1":95,"x2":161.6,"row":6,"half":"l"}`，与 `:|@161.6` 对齐；另一条普通跨行线仍到 545.3；2x 重渲染裁图 `.tmp/duzou-row2.png` 目视弧线止于 `:|`、2 房子处无延伸；`scripts/smoke.mts` 的 `runAdj983Tests` 新增两条断言（左半 x2=同行 `:|`；回到开头不重复画 `half:"r"`），冒烟全过、语料 72×2 全过。
 - **预防**：跨反复线的左半终点是「同行 `:|`」，不是行末；补夹具必须让 `:|` 位于行中且后面还有 `["2."` 房子，否则测不出越界；右半的抑制仍由普通线覆盖关系决定，不要改回无条件不画。
+
+## E-2026-645 批 7 真字体墨迹回灌：宽字体下段层/长音/小节线仍压墨迹（2026-12-31，adj1361）
+- **现象**：开启数字字体的真实墨迹（宽字体 `digitLead=8.5`、`fontDigitBody=15.05px`）后，复合谱（含 `{bz}`/`{tp}` 段层、长音增时线、行末小节线）72 份语料在 `gap=1` 口径有 13 文件 27 例间隙不足，`gap=0` 口径有 8 文件 18 例真重叠（`世界赠予我的` 段层 `tp` 10.40px、`bz` 3.00px，`久别草原` `bz` 3.30px、`bar:||` 4.00px，`望月` `bar:||` 4.00px、`bz` 1.00px 等）；默认字体 144/144 全过。
+- **根因**：数字墨迹左伸 `digitLead` 与实测 `fontDigitBody` 未进入 `digitSlotW`/`noteInkRightX`/`noteTailInkRightX` 等口径，布局仍按 0.62em 估算；`r1` 向下取整在 0.1 网格上累积 0.05–0.15px，回头压住下一元素；长音尾墨迹与附点/增时线基宽在替代分支仍用旧常量；段层 `duration` 拍内推进与小节线 `vbar` 宽未统一到实测墨迹口径。
+- **解决**：新增 `layout/fontInk.ts`（`fontDigitBody`/`inkDigitLead`/`makeInkMetrics`/`setInkMetrics`/`getInkMetrics`），把 `refineNoteInkByFont` 实测结果回灌 `InkMetrics`；`digitSlotW = fontDigitBody + (inkGap−1)`；`placeNoteSpace` 单声部/段层 `x = blockX + accW + leftExt + digitLead`、`inkLeftX`/`inkRightX` 按实测；`noteTailInkRightX` 的 aug 分支用 `lastAug.x + augBodyW`、dots 分支用 `digitSlotW − inkDigitLead`；`placeNoteAt` 两分支消费 `inkDigitLead`；`fillWholeBarLongNotes` 用段层/尾括号尾墨基宽；推进用向上取整 `r1Ceil`。宽字体残留 18 例记入 `docs/INK-LAYOUT-PLAN.md` 第十一节遗留（不靠放宽断言/调大常量掩盖）。
+- **验证**：`npx tsc -b` 通过；`npm run smoke` 全绿（CLI 204 项）；默认字体语料钩子 `IJIPU_INK_CORPUS_DIR` 72×2 全过；宽字体诊断：`gap=1` 13 文件 27 例、`gap=0` 8 文件 18 例（根因如上，未收口）；默认配置 0 例。
+- **预防**：新增/改动任何横向占位或尾墨口径时，必须同时过 `fontInk` 的实测回灌；推进取整只能用向上 `r1Ceil`，不能用 `r1` 截断；宽字体对比必须进冒烟（未闭环前先在 `INK-LAYOUT-PLAN` 登记遗留）。
 
 
 

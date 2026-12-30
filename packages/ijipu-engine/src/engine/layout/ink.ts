@@ -7,7 +7,8 @@
  */
 import type { PlacedBarline, PlacedBracket, PlacedToken, ScorePage } from '../types'
 import { barlineTotalW, DOT_AFTER_DIGIT_GAP, DOT_R_DOT, inkGapPx, noteScaleOf } from './spacing'
-import { digitSlotW } from './spaceLayout'
+import { augBodyW, digitSlotW } from './spaceLayout'
+import { getInkMetrics, inkDigitLead } from './fontInk'
 import { tokenDuration } from '../duration'
 
 /** 浮点比较容差（px）：r1 取整后的累计误差不应判成重叠 */
@@ -59,26 +60,55 @@ export function noteInkRightX(n: PlacedToken, noteSize: number): number {
   if (n.inkRightX !== undefined) return n.inkRightX
   const t = n.token
   if (t.kind !== 'note' && t.kind !== 'rest' && t.kind !== 'rhythm') return n.x + Math.min(n.width, noteSize * 0.62)
+  // adj1361 批 7：数字锚点 x 已按实测左伸右移（`x = 槽左缘 + inkDigitLead`），
+  // 所以「从 x 起算的数字槽宽」要扣掉 lead，右缘才仍落在槽右缘（无实测 lead=0 原样）。
+  const digitW = digitSlotW(noteSize) - inkDigitLead(noteSize)
+  let right = n.x + Math.min(n.width, digitW)
+  const tail = noteTailInkRightX(n, noteSize)
+  if (tail !== undefined) right = Math.max(right, tail)
+  return right
+}
+
+/**
+ * 尾部墨迹（附点圆 / 末条增时线）的右缘，**不含纯数字槽**；无尾部返回 undefined。
+ * 为什么单列（adj1361 批 7）：字体实测后纯数字的右缘要按真实字形算（`x + right×字号 + 安全余量`），
+ * 不能再拿占宽槽右端冒充墨迹；而附点/增时线仍是真实几何，两者取大。
+ * 口径与 `noteInkRightX` / render 的附点/增时线绘制公式同源。
+ */
+export function noteTailInkRightX(n: PlacedToken, noteSize: number): number | undefined {
+  const t = n.token
+  if (t.kind !== 'note' && t.kind !== 'rest' && t.kind !== 'rhythm') return undefined
   const s = noteScaleOf(noteSize)
   const rDot = DOT_R_DOT * s
-  let right = n.x + Math.min(n.width, digitSlotW(noteSize))
+  let tail: number | undefined
   if (t.augmentCount > 0) {
     const augSegs = (n.segments ?? []).filter((sg) => sg.el === 'aug')
     const lastAug = augSegs.length > 0 ? augSegs[augSegs.length - 1] : n.segments?.[t.augmentCount]
-    right = Math.max(right, lastAug !== undefined ? lastAug.x + digitSlotW(noteSize) : n.x + n.width)
+    // adj1361 批 7：增时线墨迹右缘按**渲染实际口径**（``-`` 居中于 `0.62em` 槽）取 `lastAug.x + augBodyW`，
+    // 不能用 `digitSlotW`——宽字体下后者随实测数字墨迹变宽（16.05），而渲染端增时线不随之变，
+    // 会把尾墨迹虚大 8px 造成假重叠。
+    // adj1361 批 7：只在**有实测**时改按渲染实际口径 `augBodyW`（``-`` 居中 0.62em 槽、与字体无关）；
+    // 没有实测（默认字体 / 旧调用）仍沿用旧的 `digitSlotW`，既有谱面几何与断言零变化。
+    const augRight = lastAug !== undefined ? lastAug.x + (getInkMetrics() ? augBodyW(noteSize) : digitSlotW(noteSize)) : n.x + n.width
+    const v = augRight
+    tail = tail === undefined ? v : Math.max(tail, v)
   }
   if (t.dots > 0) {
+    // adj1361 批 7：数字锚点 x 已含实测左伸（`x = 槽左缘 + inkDigitLead`），从 x 起算的数字槽宽
+    // 要扣掉 lead；无实测 lead=0，与旧公式同值。
+    const digitW = digitSlotW(noteSize) - inkDigitLead(noteSize)
     const seg0 = n.segments?.[0]
     const dotSeg = n.segments?.find((sg) => sg.el === 'dot')
     const mainDur = tokenDuration({ diminishCount: t.diminishCount, augmentCount: t.augmentCount, dots: 0 })
-    const atBeatEnd = seg0 ? noteBeatX(n, mainDur, seg0.perBeat) : n.x + digitSlotW(noteSize) + rDot
+    const atBeatEnd = seg0 ? noteBeatX(n, mainDur, seg0.perBeat) : n.x + digitW + rDot
     const dotCx =
       dotSeg !== undefined
         ? dotSeg.x
-        : Math.max(atBeatEnd, n.x + digitSlotW(noteSize) + DOT_AFTER_DIGIT_GAP(noteSize) + rDot)
-    right = Math.max(right, dotCx + (t.dots - 1) * 2 * rDot + rDot)
+        : Math.max(atBeatEnd, n.x + digitW + DOT_AFTER_DIGIT_GAP(noteSize) + rDot)
+    const v = dotCx + (t.dots - 1) * 2 * rDot + rDot
+    tail = tail === undefined ? v : Math.max(tail, v)
   }
-  return right
+  return tail
 }
 
 export interface HorizontalInkBox {

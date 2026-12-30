@@ -1,3 +1,49 @@
+## [0.91.2] — 2026-12-31（**墨迹布局统一预算（批 1–7）+ 试听停止修复 + 共享资源目录**；`adj1358`～`adj1361`。**本版为 PATCH**）
+
+> 自 0.90.0 后的改动合集（0.91.0/0.91.1 未单独发版）。谱面排版改为按真实墨迹占位：
+> 元素占位宽 = 实际字形墨迹 + 最小间隙（`INK_GAP` 默认 1px），行宽不够就换行/重排，不再事后夹紧；
+> 换字体时数字墨迹宽度按字体实测回灌；试听停止后不再叠声；音色库/工具/模型统一到共享目录 `iJipuData\`。
+
+### 新增
+
+- **墨迹行宽统一预算**（`adj1361`，批 1–5）：新增 `layout/ink.ts`（墨迹几何）与 `layout/budget.ts`（`fixedReserve`、`durationMinWidth`、`compressionFloor`、`fits`、`beatWidths`）。单声部、多声部 `placeVoiceBlock`、`{bz}`/`{dsb}`/`{tp}` 段层、小节线/括号/变音角标/倚音/滑音/附点/增时线都计入同一份行宽预算；`minInkGap`（0~5，默认 1）成为唯一间隙设置项，`minNoteW`/`digitSlotW` 随它变化，`INK_GAP` 默认值改为 1px。行宽不够时断行/重排，不再压缩到墨迹相碰。
+- **段层拍格按主声部同时值占宽与最小墨迹宽重分配**（`adj1361`，批 1–5）：替谱按主旋律拍格放置，拍格不足时只在内容区内重排；附点混合拍按拍内各音最小占宽之和定宽；`{bz}`/`{dsb}` 的拍内步进不再虚高；段层变音角标左伸在拍格内预留；临时多声部上层音参与小节线避让；跨反复连音线左半只画到同行 `:|`；跳房子起点落在行末时移到下一行行首；末小节带段层括号的收尾贴线；替谱括号间距改为 `0.5×字号`。
+- **重排与布局同源**（`adj1361`，批 6，`c984c29b`）：`reflow/index.ts` 完全改走 `measureInkWidth`；`reflow` 与 `layout` 共用 `segBeatNeedsOfTokens`/`segBeatTargetOf`/`spaceSegDeficitByBar`；段层拍格按实际格跨度取 `perBeat`，宿主附点/增时线经 `leadToSeg` 计入首拍。
+- **真字体墨迹回灌**（`adj1361`，批 7）：新增 `layout/fontInk.ts`（`fontDigitBody`/`inkDigitLead`/`makeInkMetrics`/`setInkMetrics`/`getInkMetrics`），把 `refineNoteInkByFont` 的实测数字墨迹（`fontDigitBody`、左伸 `digitLead`、右伸 `digitTrail`）回灌 `InkMetrics`；`digitSlotW`、`noteInkRightX`、`noteTailInkRightX`、`placeNoteSpace`（单声部与段层）、`placeNoteAt`、`fillWholeBarLongNotes` 消费同一份实测宽度；推进取整改用向上取整 `r1Ceil`。默认字体 72 份语料 × 2 模式全部通过；真实宽字体下仍有 8 文件 18 例段层/长音/小节线相邻墨迹重叠，已记入 `docs/INK-LAYOUT-PLAN.md` 第十一节遗留。
+- **色块按实测墨迹与下一音前倚音左缘夹紧**（`adj1358`）：播放色块左右界按 `InkMetrics` 实测数字墨迹与下一音前倚音左缘计算，不再盖住相邻音符墨迹；渲染端双引号字体转义修正。
+- **共享资源目录**：音色库、工具、BP 模型统一放到 `%LOCALAPPDATA%\iJipuData\`（`soundfonts\`、`tools\`、`models\bp\`），JP/CP/BP 共用；资源安装包不再依赖主程序目录（`2e1d7ea6`）；新增 Timbres of Heaven 音色库安装程序（`7865a067`）。
+- **Windows 添加/删除程序显示名统一**（`a0a25bc7`）：主程序「爱记谱・iJipu」，分应用与资源包按统一口径。
+
+### 修复
+
+- **试听停止后声音不停、重复播放叠声**（`E-2026-636`，`adj1359`，`6a14d07e`）：worklet 清空真正的 `synthCore.eventQueue`，模块 URL 加构建指纹。
+- **音色库列出了却用不了、试听回退下载基础库**（`E-2026-638`，`adj1360`，`a12ef77e`）：共享音色库可用，避免试听回退下载。
+- 布局墨迹类修复：段层变音角标压前音（`E-2026-639`）、没烦恼伴奏拍宽虚高/行尾空洞与 tp 括号偏宽（`E-2026-640`）、空间优先 tp 与主声部同时值占宽不一致（`E-2026-641`）、临时多声部上层音被小节线避让忽略（`E-2026-642`）、重排跳房子起点落行末（`E-2026-643`）、跨反复连音线左半越过 `:|`（`E-2026-644`）、批 7 真字体墨迹回灌（`E-2026-645`）。
+
+### 已知遗留
+
+- 真实宽字体（数字墨迹宽 15.05px、左伸 8.5px）下：72 份语料中 8 个文件 18 例墨迹重叠（`gap=0` 口径）、13 个文件 27 例间隙不足（`gap=1` 口径），集中在 `duration` 段层拍内与长音/小节线相邻；默认字体全部通过。详见 `docs/INK-LAYOUT-PLAN.md` 第十一节。
+
+### English
+
+- **Unified ink-width budget for horizontal layout** (`adj1361`, batches 1–5): added `layout/ink.ts` (ink geometry) and `layout/budget.ts` (`fixedReserve`, `durationMinWidth`, `compressionFloor`, `fits`, `beatWidths`). Single-voice, multi-voice `placeVoiceBlock`, `{bz}`/`{dsb}`/`{tp}` layers, barlines, brackets, accidentals, grace notes, slides, dots and augmentation lines all share the same row-width budget; `minInkGap` (0–5, default 1) is the only gap setting and `minNoteW`/`digitSlotW` follow it; the default `INK_GAP` is now 1px. When a row does not fit, it breaks/reflows instead of squeezing until ink touches.
+- **Segment beats redistributed by main-voice beat cells and minimum ink widths** (`adj1361`, batches 1–5): substitute layers follow main-voice beat cells and redistribute only inside the content area; dotted mixed beats use the sum of per-note minimum widths; `{bz}`/`{dsb}` beat steps are no longer inflated; segment accidentals reserve their left overhang; upper voices of temporary multi-voice blocks join barline avoidance; the left half of a cross-repeat slur stops at the same-row `:|`; volta starts move to the next line start when they land at a line end; closing bars with segment brackets are pulled flush; substitute-layer bracket gap is `0.5×font-size`.
+- **Reflow and layout share one source** (`adj1361`, batch 6, `c984c29b`): `reflow/index.ts` now uses `measureInkWidth` throughout; `reflow` and `layout` share `segBeatNeedsOfTokens`/`segBeatTargetOf`/`spaceSegDeficitByBar`; segment beat cells take `perBeat` over their actual span, and host dots/augmentation lines enter the first beat via `leadToSeg`.
+- **Real-font ink feedback** (`adj1361`, batch 7): added `layout/fontInk.ts` (`fontDigitBody`/`inkDigitLead`/`makeInkMetrics`/`setInkMetrics`/`getInkMetrics`) so the measured digit ink from `refineNoteInkByFont` (`fontDigitBody`, left overhang `digitLead`, right overhang `digitTrail`) feeds back into `InkMetrics`; `digitSlotW`, `noteInkRightX`, `noteTailInkRightX`, `placeNoteSpace` (single voice and layers), `placeNoteAt` and `fillWholeBarLongNotes` all consume the same measured widths; advance rounding uses ceiling `r1Ceil`. With default fonts all 72 corpus scores pass in both layout modes; under a real wide font 8 files / 18 cases of layer, long-note and barline ink overlap remain and are recorded in `docs/INK-LAYOUT-PLAN.md` §11.
+- **Playback highlight clips to measured digit ink and next-note grace ink** (`adj1358`): highlight left/right edges use measured `InkMetrics` digit ink and the next note's grace-note ink so they no longer cover neighboring notes; double-quote font escaping fixed in the renderer.
+- **Shared resources directory**: soundfonts, tools and BP models now live under `%LOCALAPPDATA%\iJipuData\` (`soundfonts\`, `tools\`, `models\bp\`) and are shared by JP/CP/BP; resource installers no longer depend on the main program directory (`2e1d7ea6`); added the Timbres of Heaven soundfont installer (`7865a067`).
+- **Unified Windows Add/Remove Programs display names** (`a0a25bc7`): the main program shows 「爱记谱・iJipu」 and sub-apps/resource packs follow the same convention.
+
+### English — Fixes
+
+- **Playback keeps sounding after stop and overlaps on replay** (`E-2026-636`, `adj1359`, `6a14d07e`): the worklet now clears the real `synthCore.eventQueue` and the module URL carries a build fingerprint.
+- **Listed soundfonts were unusable and playback fell back to downloading the base bank** (`E-2026-638`, `adj1360`, `a12ef77e`): shared soundfonts are usable and preview no longer falls back to a download.
+- Layout ink fixes: segment accidentals pressing on the previous note (`E-2026-639`), inflated backing beat widths / hollow line ends and wide `tp` brackets (`E-2026-640`), space-first `tp` widths disagreeing with the main voice on equal durations (`E-2026-641`), upper voices of temporary multi-voice blocks ignored by barline avoidance (`E-2026-642`), reflow volta start landing at a line end (`E-2026-643`), left half of a cross-repeat slur crossing `:|` (`E-2026-644`), and batch 7 real-font ink feedback (`E-2026-645`).
+
+### English — Known limitation
+
+- With a real wide font (digit ink width 15.05px, left overhang 8.5px): 8 of 72 corpus scores still have 18 ink-overlap cases (`gap=0`), and 13 scores have 27 insufficient-gap cases (`gap=1`), concentrated inside `duration` layer beats and long notes next to barlines; default fonts all pass. See `docs/INK-LAYOUT-PLAN.md` §11.
+
 ## [0.90.0] — 2026-12-28（**谱尾说明逐行对齐 + 试听停止再播不再变速**；`adj1357`，`E-2026-635`。**本版为 MINOR**）
 
 > `S:` 谱尾说明原来整块默认右对齐。现在每行行首可写方向符，按行选择左对齐、居中对齐或右对齐；

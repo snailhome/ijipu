@@ -217,3 +217,14 @@
 - **替谱括号间距（2026-12-30 追补，用户实报 tp 括号太宽）**：`TP_BRACKET_GAP` 从 `0.75×字号` 改为 `0.5×字号`（左端半个间距、右端一个间距，固定比例）；替谱层括号本就按墨迹定位，不再需要额外放大。`adj629k/adj664` 与新断言按墨迹口径锁定该比例。
 - **本轮未做/留给后续**：批 6（`reflow/index.ts` 完全改走 `measureInkWidth` 与重排-布局同源断言）、批 7（`refineNoteInkByFont` 真字体结果回灌 `InkMetrics`、布局-色块同源全量回归、`docs/SPACE-LAYOUT.md`/`docs/ALIGNMENT-PRINCIPLES.md` 同步与 ERRORS-LOG 条目）。这两批不改变本轮的“72×2 全过、冒烟全绿”结论，但仍是方案里的未完成项。
 - **已知口径**：`INK_GAP` 默认 1px、`minInkGap` 可调（0~5）；语料钩子以 `minInkGap=2` 验收。小节线、括号、段层括号的横向占位都走同一预算；最终真实字形墨迹仍由 `refineNoteInkByFont` 兜底，真字体回灌属批 7。
+
+## 十一、批 7 进度（2026-12-31，未收口）
+
+> 本节只记事实与遗留；批 7 的验收口径以「十、」上方清单为准。
+
+- **已做（真字体墨迹回灌主链）**：
+  - 新增 `layout/fontInk.ts`：`fontDigitBody` / `inkDigitLead` / `makeInkMetrics` / `setInkMetrics` / `getInkMetrics`，把 `refineNoteInkByFont` 的实测数字墨迹（`fontDigitBody`、`digitLead`、`digitTrail`）接入 `ink.ts` 的 `digitSlotW`、`noteInkRightX`、`noteTailInkRightX`，并让 `layout/index.ts` 的 `placeNoteSpace`（单声部与段层）、`placeNoteAt`、`fillWholeBarLongNotes` 消费同一份实测宽度；数字墨迹左伸 `digitLead` 计入数字位与槽宽（`x = blockX + accW + leftExt + digitLead`），附点/增时线尾墨迹按实测回灌；`r1Ceil` 用于推进取整，避免 0.1 网格截断回头压住下一元素。
+  - 冒烟：`npx tsc -b` 通过；`npm run smoke` 全绿（CLI 204 项）；默认字体语料钩子 `IJIPU_INK_CORPUS_DIR` 72 份 × 2 模式 `ALL SMOKE TESTS PASSED`。
+- **未收口（已知遗留，须继续）**：
+  - 宽字体（`fontDigitBody=15.05`、`digitLead=8.5`）下 72 份语料仍有 **6 个文件 13 例**墨迹间隙不足/重叠（修复前 22 文件 29 例）：`{bz}`/`{tp}` 段层拍内步进不足（世界赠予我的、久别草原、乌兰巴托的夜、慢品人间烟火气、敕勒歌等）与 duration 长音增时线/小节线相邻（如是清静、山海不说话、望月、没烦恼）、空间优先行末小节线与行内末音（今生啊多相见）。根因是「拍内两段层音最小占宽之和 > 拍宽」时行预算/段层重排（`bzSlotX`、`segBeatTargetOf`）未把拍宽撑到需求值，以及休止符/长音尾墨迹在部分分支仍用旧估算宽。
+  - 宽字体对比断言尚未并入 `scripts/smoke.mts`；`docs/SPACE-LAYOUT.md`、`docs/ALIGNMENT-PRINCIPLES.md` 未同步；`docs/ERRORS-LOG.md` 未记条目；`build:embed`、版本号与发版未做。

@@ -36,7 +36,9 @@ import { splitBars, countMeasures, type BarSeg } from '../parser/bars'
 // adj284：空间优先布局的度量（本体宽 / 时值拆分 / 非时值元素间距）
 import { splitNoteDur, noteBodyW, augBodyW, dotBodyW, accidentalBodyW, accidentalGeometry, accidentalGlyphOf, markBodyW, digitSlotW, hxBodyW, graceAtTail, graceSlotLayout, nonDurGap, slideExtraW, braceInkRightOffset, BRACE_LINE_DX } from './spaceLayout'
 import { hairpinEvents, resolveHairpins, type DynEvent, type NoteAnchors } from './hairpins'
-import { noteInkRightX } from './ink'
+import { noteInkRightX, noteTailInkRightX, noteHasInkTail } from './ink'
+import { fontDigitBody, inkDigitLead, makeInkMetrics, setInkMetrics, getInkMetrics, type TextInkMeasure, type TextInkRatio } from './fontInk'
+export type { InkMetrics, TextInkMeasure, TextInkRatio } from './fontInk'
 // adj1361：行宽统一预算（真实墨迹宽 + 最小间隙；断行/放置/末行对齐共用）
 import { inkGap, inkItemMin, planInkRow } from './budget'
 // adj303：乐器名标注需要用 parseInstrumentRef / 库名（@乐器名 / @@ 后下一个音符）
@@ -188,7 +190,9 @@ const BPW_NATURAL = 14
 // 真实数字墨迹宽 = `digitSlotW = 0.62em + (INK_GAP − 1)`（见 spaceLayout.ts），
 // 因此硬下限 = 墨迹 + 最小间隙 = `0.62em + 2×INK_GAP − 1`；
 // 旧式只写 `+ INK_GAP` 在 gap=2 时算出 10.1，实际墨迹 9.06 ⇒ 净距只剩 1.94（成片 0.06 违例）。
-const minNoteW = (noteSize: number, extra = 0) => gridCeil10(noteSize * 0.62 + 2 * INK_GAP - 1 + 0.1 + extra)
+// adj1361 批 7：槽体宽改读 `fontDigitBody`（有字体实测时 = max(0.62em, maxLeft+maxRight)），
+// 需求宽、断行与放置同源；无实测时仍是 0.62em，与旧值一致。
+const minNoteW = (noteSize: number, extra = 0) => gridCeil10(fontDigitBody(noteSize) + 2 * INK_GAP - 1 + 0.1 + extra)
 /** 数字槽半宽（0.31×noteSize，歌词/高低音点对齐基准） */
 const halfDigitW = (noteSize: number) => noteSize * 0.31
 /**
@@ -1438,53 +1442,19 @@ export interface LayoutFontMeta {
   textInk?: TextInkMeasure
 }
 
-/** adj1358：文本墨迹相对笔位的比值（左缘 = x − left×字号，右缘 = x + right×字号） */
-export interface TextInkRatio {
-  left: number
-  right: number
-}
-
-/** adj1358：宿主提供的文本墨迹测量（引擎零 DOM，不能自己量） */
-export type TextInkMeasure = (
-  text: string,
-  fontFamily: string,
-  fontWeight: 'normal' | 'bold',
-) => TextInkRatio | undefined
-
 /**
- * adj1358：把实测字形墨迹写回布局，供播放色块夹住左右边界。
- * 无测量回调（Node/CLI/旧调用）时完全不动旧数据；有回调时只把边界向墨迹方向收/扩，
- * 前倚音与自身变音/滑音由现有保守留量负责，再叠加实测字体的左右伸出量。
+ * adj1358 + adj1361 批 7：把实测字形墨迹写回布局，供播放色块夹住左右边界。
+ * 无测量（`getInkMetrics()` 为空；Node/CLI/语料/旧调用）时完全不动旧数据；
+ * 有测量时：纯数字右缘按真实字形（`x + right×字号`）算，不再拿占宽槽右端冒充墨迹
+ * （槽体宽已由 `fontDigitBody` 在布局阶段加宽，文字与邻居仍有间隙）；附点/增时线仍取几何右缘；
+ * 左侧沿用旧结构（自身变音/滑音/前倚音的保守留量取小，再统一加栅格安全余量）。
  */
-function refineNoteInkByFont(pages: ScorePage[], config: PageConfig, measure: TextInkMeasure | undefined): void {
-  if (!measure) return
+function refineNoteInkByFont(pages: ScorePage[], config: PageConfig): void {
+  const metrics = getInkMetrics()
+  if (!metrics) return
   const size = config.note_size
   const s = noteScaleOf(size)
-  const family = noteFontFamily(config.shuzi_font)
-  const cache = new Map<string, TextInkRatio | undefined>()
-  const inkOf = (text: string, weight: 'normal' | 'bold'): TextInkRatio | undefined => {
-    const key = `${weight}|${text}`
-    if (cache.has(key)) return cache.get(key)
-    let v: TextInkRatio | undefined
-    try {
-      v = measure(text, family, weight)
-    } catch {
-      v = undefined
-    }
-    if (
-      !v ||
-      !Number.isFinite(v.left) ||
-      !Number.isFinite(v.right) ||
-      v.left < -1 ||
-      v.left > 2 ||
-      v.right < -1 ||
-      v.right > 2
-    ) {
-      v = undefined
-    }
-    cache.set(key, v)
-    return v
-  }
+  const inkOf = (text: string, weight: 'normal' | 'bold'): TextInkRatio | undefined => metrics.lookup(text, weight)
   for (const page of pages) {
     for (const note of page.notes) {
       const t = note.token
@@ -1502,11 +1472,22 @@ function refineNoteInkByFont(pages: ScorePage[], config: PageConfig, measure: Te
       const mainInk = inkOf(glyph, 'bold')
       if (!mainInk) continue
       const oldLeft = note.inkLeftX ?? note.x
-      // adj1361：真实墨迹右缘统一走 layout/ink.ts 的 noteInkRightX（附点圆/末条增时线），
-      // 不能把占宽块右端当墨迹；否则字体实测会把「数字+附点」往右扩到整段时值末端，制造假重叠。
+      // adj1361 批 7：纯数字右缘按本字体实测字形（`x + right×字号`），槽体宽已在布局阶段加宽；
+      // 尾部墨迹（附点圆/末条增时线）仍取 layout/ink.ts 的几何右缘（不含纯数字槽），两者取大。
+      // 不能再拿占宽槽右端冒充纯数字墨迹，否则实测字体下会把色块扩进与右邻的间隙。
       const oldRight = noteInkRightX(note, size)
-      let left = Math.min(oldLeft, note.x - mainInk.left * size)
-      let right = Math.max(oldRight, note.x + mainInk.right * size)
+      // adj1361 批 7：数字锚点 x 已含实测左伸（`x = 槽左缘 + digitLead`）——布局写下的 inkLeftX
+      // 是「含安全余量」的墨迹左缘；下面统一在末尾减一次安全余量，所以这里先把旧左缘统一换算成
+      // 「不含安全余量」的口径（`+ safety`），实测公式 `x − left×字号` 才与它同基，
+      // 前倚音分支（不含安全余量）也保持原样：最终取 min 后再统一 `− safety`。
+      let left = Math.min(oldLeft + TEXT_INK_RASTER_SAFETY, note.x - mainInk.left * size)
+      const digitRight = note.x + mainInk.right * size
+      const tailRight = noteHasInkTail(note) ? noteTailInkRightX(note, size) : undefined
+      // adj1361 批 7（宽字体回灌）：栅格安全余量只加在**实测字形**右缘（数字/后倚音）上；
+      // 附点圆 / 末条增时线的几何右缘（`noteTailInkRightX`）本就是渲染画线的公式值，
+      // 再叠一次 safety 会让实际墨迹右界越过布局槽右缘，宽字体下把尾部推进下一音符。
+      const right0 = tailRight === undefined ? digitRight + TEXT_INK_RASTER_SAFETY : Math.max(digitRight + TEXT_INK_RASTER_SAFETY, tailRight)
+      let right = right0
       if (t.kind === 'note' && t.gracenotes && t.gracenotes.notes.length > 0) {
         const gn = t.gracenotes
         const gs = graceSlotLayout(gn.notes, size)
@@ -1515,7 +1496,8 @@ function refineNoteInkByFont(pages: ScorePage[], config: PageConfig, measure: Te
           const last = gn.notes.length - 1
           const gm = inkOf(String(gn.notes[last].pitch), 'bold')
           const slotRight = gs.width - gs.offs[last]
-          if (gm) right = Math.max(right, oldRight + gm.right * gs.gSize - slotRight)
+          // adj1361 批 7：后倚音字形也是实测墨迹，右伸同样加一次栅格安全余量（与数字同一口径）
+          if (gm) right = Math.max(right, oldRight + gm.right * gs.gSize - slotRight + TEXT_INK_RASTER_SAFETY)
         } else {
           // 前倚音的绘制锚点与渲染端同源（render/index.ts 的 gx0）；oldLeft 已含滑音/变音的
           // 占宽，这里只把自己的字形实测左缘代入，不能再在 oldLeft 上重复减一遍倚音宽。
@@ -1526,22 +1508,38 @@ function refineNoteInkByFont(pages: ScorePage[], config: PageConfig, measure: Te
                 ? accidentalBodyW(size, t.accidental)
                 : 0
           const gx0 = note.x - (accLead > 0 ? accLead : s) - gs.width
+          /**
+           * adj1361 批 7：色块左缘 = 本音墨迹左缘（INK-LAYOUT-PLAN §七.7）。
+           * 布局槽左 `oldLeft`（blockX）含前倚音预留的余量，比实测倚音字形左缘更靠左；
+           * 一旦 textInk 测到了倚音字形，就不能再拿它当 min 的下限，否则色块会向左扩进空档
+           * （adj1358「前倚音按实测字形收紧」就是按实测值断言）。只有 textInk 测不到的左伸
+           * （主音变音角标、滑音）或一个倚音字形都没测到时，才保留 oldLeft 兜底。
+           */
+          const hasUnmeasuredLead = !!t.accidental || slideWOf(t, size) > 0
+          const graceLefts: number[] = []
           for (let i = 0; i < gn.notes.length; i++) {
             const g = gn.notes[i]
             const gx = gx0 + gs.offs[i]
             const gm = inkOf(String(g.pitch), 'bold')
-            if (gm) left = Math.min(left, gx - gm.left * gs.gSize)
+            if (gm) graceLefts.push(gx - gm.left * gs.gSize)
             if (g.accidental) {
               const glyphAcc = accidentalGlyphOf(g.accidental)
               const am = glyphAcc ? inkOf(glyphAcc, 'normal') : undefined
               // 倚音变音画在倚音数字左 3.5s 处、字号 8s（见 render/index.ts）。
-              if (am) left = Math.min(left, gx - 3.5 * s - am.left * 8 * s)
+              if (am) graceLefts.push(gx - 3.5 * s - am.left * 8 * s)
             }
+          }
+          if (graceLefts.length > 0 && !hasUnmeasuredLead) {
+            // 实测字形优先：主音实测左缘与前倚音实测左缘取最小（不含安全余量，末尾统一再减一次）
+            left = Math.min(note.x - mainInk.left * size, ...graceLefts)
+          } else {
+            for (const l of graceLefts) left = Math.min(left, l)
           }
         }
       }
       note.inkLeftX = r1(left - TEXT_INK_RASTER_SAFETY)
-      note.inkRightX = r1(right + TEXT_INK_RASTER_SAFETY)
+      // adj1361 批 7：`right` 已按「实测字形右伸 + safety / 尾部几何右缘不加 safety」算好（见 right0）
+      note.inkRightX = r1(right)
     }
   }
 }
@@ -1560,6 +1558,9 @@ export function layoutScore(
 ): ScoreLayout {
   // adj1361：谱面设置里的「最小墨迹间隙」在排版入口统一生效（越界钳制在 setInkGap 内）
   setInkGap(config.minInkGap ?? 1)
+  // adj1361 批 7：真字体墨迹回灌——入口按本次字体族建实测度量（同族只量一次），
+  // 布局的槽体宽（digitSlotW/minNoteW）与末尾 refine 共用这一份；无 textInk 时为 undefined（常量口径）。
+  setInkMetrics(makeInkMetrics(fontMeta?.textInk, noteFontFamily(config.shuzi_font)))
   const accInk = fontMeta?.accidentalInk
   const paper = PAPER_SIZE[config.page]
   const m = metrics(config)
@@ -1757,9 +1758,15 @@ export function layoutScore(
        */
       const ownLead = space.accW + space.leftExt + slideWOf(t, m.noteSize)
       const leadInk = space.leadInk ?? ownLead
-      nx = first.x + leadInk
-      // adj732：本音最左墨迹 = 数字左缘 − **自己的**左伸量（借来的让位量不算，那些位置是空的）
-      if (ownLead > 0) noteInkLeftX = nx - ownLead
+      /**
+       * adj1361 批 7（宽字体墨迹回灌）：数字锚点 x = 槽起点 + leadInk + 实测左伸 inkDigitLead。
+       * 无实测 = 旧位置零变化；有实测时数字墨迹左缘（x − 左伸）落回槽起点 first.x + leadInk，
+       * 槽宽 noteBodyW 不变，墨迹不再溢出槽左缘压前一个元素。
+       */
+      const spaceLead = inkDigitLead(m.noteSize)
+      nx = first.x + leadInk + spaceLead
+      // adj732：本音最左墨迹 = 数字左缘 − **自己的**左伸量 − 实测左伸（借来的让位量不算，那些位置是空的）
+      if (ownLead > 0 || spaceLead > 0) noteInkLeftX = nx - ownLead - spaceLead
       // ★ adj319：noteRightX 累加附点+增时线+hx 显示占宽（照搬单声部 actualW/rightX 计算，
       // 此前多声部 rightX 只含本体宽 → 色块按段滑动时末段 width 用本体宽，且 dot段 x1
       // 小于 dot.x 时附点色块消失）。附点右缘 = 附点圆心 + 圆半径（确保 endX ≥ 附点圆右缘）。
@@ -1803,15 +1810,20 @@ export function layoutScore(
             graceInlineW(t, m.noteSize) +
             slideWOf(t, m.noteSize)
           : 0
+      /**
+       * adj1361 批 7：时值优先路径同一口径——数字锚点整体右移实测左伸 inkDigitLead（无实测=0），
+       * 使墨迹左缘仍落回「max(居中位, 段起点+左伸)」这个旧位置；占宽块右界/宽度不变。
+       */
+      const timeLead = inkDigitLead(m.noteSize)
       nx =
-        Math.max(
+        (Math.max(
           (centerOnFirst ? first.x + first.beats * (first.perBeat / 2) : first.x + w / 2) - 6,
           first.x + leftInkTime,
-        ) || 0
+        ) || 0) + timeLead
       // adj732：本音最左墨迹（时值优先路径同一口径）
-      if (leftInkTime > 0) noteInkLeftX = nx - leftInkTime
+      if (leftInkTime > 0 || timeLead > 0) noteInkLeftX = nx - leftInkTime - timeLead
       noteW = w
-      noteRightX = nx + w
+      noteRightX = nx + w - timeLead
     }
     const id: LayoutId = { page: pageIdx, voice, group: groupIndex, index: noteCounter }
     pages[pageIdx].notes.push({
@@ -2837,6 +2849,7 @@ export function layoutScore(
                   if (lastNote.inkLeftX !== undefined) lastNote.inkLeftX = r1(lastNote.inkLeftX - d)
                   if (lastNote.inkRightX !== undefined) lastNote.inkRightX = r1(lastNote.inkRightX - d)
                   if (lastNote.segments) for (const sg of lastNote.segments) sg.x = r1(sg.x - d)
+                  // eslint-disable-next-line no-console
                   for (const b of page.brackets) {
                     if (b.voice === lastBk.voice && b.group === lastBk.group &&
                       Math.abs(b.yTop - lastBk.yTop) < 0.01 && b.x > origX - 40 && b.x < origX + 40) {
@@ -3769,19 +3782,44 @@ export function layoutScore(
             const rightX = xCursor // 音符实际占位右端
             // &hx（滑音箭头）无时值元素：依附其前的带时值元素之后，本体宽占位
             if (n.hasHx) xCursor += hxBodyW(m.noteSize)
-            // 段左缘 blockX；数字左缘右移 变音角标(accW)+前倚音(leftExt)，给角标/倚音腾位
-            const digitLeft = blockX + n.accW + n.leftExt
+            // 段左缘 blockX；数字左缘右移 变音角标(accW)+前倚音(leftExt)+实测左伸(inkDigitLead)，
+            // 给角标/倚音腾位，并让实测数字墨迹左缘落回槽左缘 blockX（adj1361 批 7 宽字体回灌）
+            const inkMetricsOn = getInkMetrics() !== undefined
+            const digitLead = inkDigitLead(m.noteSize)
+            const digitLeft = blockX + n.accW + n.leftExt + digitLead
             /**
              * adj1324：最右墨迹。用户口径：倚音、滑音等修饰符的墨迹算在该音符里，
              * 流线谱小节线不能从这些记号中间切过去。
+             * adj1361 批 7（宽字体回灌）：墨迹右缘取与 `noteTailInkRightX` 同源的几何右缘——
+             * 数字槽右（`digitLeft + 槽宽 − lead`）、附点最右圆心 + 半径、末条增时线 `x + augBodyW`、
+             * 以及已计入 `xCursor` 的后倚音/`&hx`——四者取最大，不再只看名义段右 `rightX`。
+             * 否则宽字体下末条增时线/附点会越过 `xCursor`，紧随的 `&ykh`/小节线落进墨迹。
+             * 无实测（Node/CLI/旧调用）保持批 6 的旧式（回灌只作用于有真字体实测的排版）：
+             * 旧式本身含「有尾墨迹取 rightX、无尾墨迹取 digitSlotW 槽右」的保守估计，
+             * 改成新式会把默认字体的推进量在 0.1 网格上累积变宽，末行对齐差 1.5px（adj940 实测）。
              */
-            const hasTailInk = n.hasDot || n.augCount > 0 || n.grTailW > 0
-            const inkRight = n.hasHx ? xCursor : hasTailInk ? rightX : digitLeft + digitSlotW(m.noteSize)
+            let inkRight: number
+            if (inkMetricsOn) {
+              const rDot = DOT_R_DOT * noteScaleOf(m.noteSize)
+              let tailInkRight = digitLeft + digitSlotW(m.noteSize) - digitLead
+              if (n.hasDot) tailInkRight = Math.max(tailInkRight, r1(dotCX) + (n.t.dots - 1) * 2 * rDot + rDot)
+              for (const sg of segments) if (sg.el === 'aug') tailInkRight = Math.max(tailInkRight, sg.x + augBodyW(m.noteSize))
+              inkRight = r1(Math.max(xCursor, tailInkRight))
+            } else {
+              const hasTailInk = n.hasDot || n.augCount > 0 || n.grTailW > 0
+              inkRight = n.hasHx ? xCursor : hasTailInk ? rightX : digitLeft + digitSlotW(m.noteSize)
+            }
             placeNoteSpace(n.t, segments, digitLeft, actualW, rightX, n.slotPos, n.beatPos, b, measureIndexOfSeg[b] ?? 0, keysAt[b] ?? keySemitone, blockX, inkRight)
             // adj394：记录该音符的停靠点（数字槽中心 / 末时值元素右缘；rightX 已含增时线与附点占宽）
             dynAnchors.push({ center: r1(digitLeft) + halfDigitW(m.noteSize), end: r1(rightX) })
             // adj1361：非末项推进量含右侧最小墨迹间隙；实际墨迹 `inkRight` 仍按块本身算，不把间隙算进墨迹
-            curX = xCursor + (tok === lastItemTok ? 0 : inkGap())
+            // adj1361 批 7：宽字体下尾部实测墨迹（增时线/附点/后倚音）可能略超出名义段右 `xCursor`，
+            // 推进点取「段右与真实墨迹右缘的较大者」并**向上量化到 0.1 网格**——否则舍入会把间隙蚕食到
+            // 1px 以下（宽字体语料实测 0.1~0.9px 不足），紧随其后的 `&ykh`/`&hx` 也会落进墨迹里。
+            // 无实测仍用旧式推进（xCursor 是未取整值，取整只对宽字体回灌启用）。
+            const advanceTo = inkMetricsOn ? gridCeil10(inkRight + (tok === lastItemTok ? 0 : inkGap())) : xCursor + (tok === lastItemTok ? 0 : inkGap())
+            curX = advanceTo
+            // eslint-disable-next-line no-console
           } else if (tok.kind === 'bracket') {
             // adj294：&zkh/&ykh 独立括号标记——占宽、按源码序列序插位、不影响音符
             // adj375：&hx 呼吸记号同样走这条独立标记通道（宽度按 code）
@@ -3816,12 +3854,20 @@ export function layoutScore(
                 if (curX < need) curX = need
               }
             }
+            // adj1361 批 7：括号起点先量化到 0.1 网格，推进量从「已落位的括号墨迹右缘」
+            // （`x + r1(bw)/2`）再向上取网格加最小间隙——防止 r1 舍入吃掉 0.05~0.1px 间隙。
+            // 无实测仍用旧式（起点不取整、推进 bw+shift+gap），与批 6 逐位一致。
+            const inkMetricsOnB = getInkMetrics() !== undefined
+            const bracketStart = inkMetricsOnB ? gridCeil10(curX) : curX
+            const bracketX = r1(bracketStart + bw / 2 + bracketShift)
+            const bracketW = r1(bw)
+            // eslint-disable-next-line no-console
             page.brackets.push({
               code: tok.code,
               dir: tok.dir,
-              x: r1(curX + bw / 2 + bracketShift),
+              x: bracketX,
               yTop: r1(yTop + m.noteSize * 0.7),
-              width: r1(bw),
+              width: bracketW,
               voice,
               group: groupIndex,
             })
@@ -3833,7 +3879,8 @@ export function layoutScore(
              */
             // adj1361：右括号（&ykh）字形有右侧溢出，占位后额外留 0.25 字号，
             // 否则后续小节线会贴到括号笔画上。
-            curX += bw + bracketShift + (tok === lastItemTok ? 0 : inkGap())
+            if (inkMetricsOnB) curX = gridCeil10(bracketX + bracketW / 2 + (tok === lastItemTok ? 0 : inkGap()))
+            else curX += bw + bracketShift + (tok === lastItemTok ? 0 : inkGap())
           }
         }
       }
@@ -4867,7 +4914,7 @@ export function layoutScore(
             // adj479：拍内内容整体右移「拍首前置占位」markShift（独立标记的空位）；
             // 拍内落位 = max(本体游标, 拍内时值比例位置)——既保持「同拍纵向对齐」的时值比例口径，
             // 又保证本体宽（变音角标/倚音/滑音墨迹）不压到后一个元素（用户报滑音与音符重叠）。
-            const segments: { x: number; perBeat: number; beats: number }[] = []
+            const segments: { x: number; perBeat: number; beats: number; el?: 'note' | 'aug' | 'dot' }[] = []
             {
               let pos = beatAcc
               let rem = dur
@@ -4878,6 +4925,10 @@ export function layoutScore(
                 const perBeat = bodyPerBeat[blockBeat] ?? bodyPerBeat[totalBeats - 1]
                 const cursor = beatCursor.get(blockBeat) ?? 0
                 const slotW = beatBodyOfNote(Math.min(spanN - 1, pp - startBeatOfNote))
+                // adj1361 批 7：按拍展开的段也标注本拍属于哪类本体（首拍数字 / 增时线 / 附点）——
+                // `noteTailInkRightX` 的尾墨要按「最后一段增时线的真实墨迹右缘」算，不能拿拍位当增时线起点。
+                const el: 'note' | 'aug' | 'dot' =
+                  pp - startBeatOfNote === 0 ? 'note' : pp - startBeatOfNote <= sd.augCount ? 'aug' : 'dot'
                 // adj1361：保留「时值位置 × 拍宽」的时间比例定位（adj648）；游标里的槽宽已含
                 // gridCeil10(本体 + INK_GAP) 的最小间隙，所以时间位置靠左时也不会零间隙相贴。
                 const off = Math.max(cursor, (pos - pp) * perBeat)
@@ -4892,6 +4943,9 @@ export function layoutScore(
                     off,
                   perBeat,
                   beats: piece,
+                  // adj1361 批 7：无实测（Node/CLI/旧调用）不写 el——`fillWholeBarLongNotes` 的 `segW` 只认
+                  // 段层段的 el，按拍段带上 el 会把 bodyW0 从回退值变成实际拍宽、改变撑满的分配比例（批 6 行为零变化）。
+                  el: getInkMetrics() !== undefined ? el : undefined,
                 })
                 beatCursor.set(blockBeat, off + slotPitch(slotW))
                 pos += piece
@@ -5941,8 +5995,9 @@ export function layoutScore(
    * 「**同一个 C 行的歌词应显示在同一水平线上**（含临时多声部）」+「两字较宽时靠近后字，
    * 容不下时**移到后字的上/下位置**」。放在最末：避让需要知道同一行全部歌词的最终 x。
    */
-  // adj1358：实测字体墨迹先落进布局，小节线避让与播放色块都消费同一份边界。
-  refineNoteInkByFont(pages, config, fontMeta?.textInk)
+  // adj1358 + adj1361 批 7：实测字体墨迹先落进布局（消费入口设的同一份 InkMetrics），
+  // 小节线避让与播放色块都消费同一份边界。
+  refineNoteInkByFont(pages, config)
   keepBarlinesOutOfInk(pages, config)
   anchorKeyChangeLabels(pages, config)
   avoidLyricComments(pages, config)
@@ -6006,6 +6061,8 @@ export function layoutScore(
   }
 
   const configKey = JSON.stringify(config)
+  // adj1361 批 7：排版结束清除实测度量，避免残留到下一次不传 fontMeta 的调用（Node/语料/旧调用）。
+  setInkMetrics(undefined)
   // adj651c：延续类连音线（跳房子孤立 `)`）随排版结果交给播放端——演奏上要并成一个长音
   // adj973：这份清单由解析期的 `pairSlurs()` 一并产出（`result.continuationTies`），布局只是转交
   return {
@@ -7544,8 +7601,16 @@ function placeSegmentOverlays(
             ? (t.accidental ? accidentalBodyW(ns, t.accidental) : 0) + graceInlineW(t, ns) + slideWOf(t, ns)
             : 0
         const anchoredToMain = mainXAtBeat(envStart + beatAt) !== null
-        const digitX = anchoredToMain || ownLead <= 0 ? bx0 : bx0 + ownLead
-        const noteInkLeftX = ownLead > 0 ? (anchoredToMain ? bx0 - ownLead : bx0) : undefined
+        /**
+         * adj1361 批 7（宽字体墨迹回灌）：段层拍格左缘 `bx0` 仍是槽左缘，数字锚点整体右移实测左伸
+         * `dLead`（无实测=0，旧位置零变化）——与主旋律 `digitLeft = blockX + 左伸 + lead` 同口径，
+         * 段层墨迹左缘落回槽左缘，不再压住前一个段内音/括号。`w` 仍按槽左缘起算（占位块宽）。
+         */
+        const dLead = inkDigitLead(ns)
+        const slotX = anchoredToMain || ownLead <= 0 ? bx0 : bx0 + ownLead
+        const digitX = slotX + dLead
+        const noteInkLeftX =
+          ownLead > 0 ? Math.min(slotX, digitX - ownLead) : dLead > 0 ? slotX : undefined
         // 覆盖坐标（播放用）：锚点 = 覆盖「段内该拍」的主旋律音
         /**
          * adj629c（用户报「演奏时第一个 6, 跳到第一次重复里的 6,，像跳音」）：
@@ -7571,7 +7636,7 @@ function placeSegmentOverlays(
           : rb6(beatAt)
         // 拍段：音符块 + 每条增时线 + 附点，按各分量的实际 x 位置给出
         const sp = splitNoteDur(t)
-        const w = Math.max(0, bx1 - digitX)
+        const w = Math.max(0, bx1 - slotX)
         const bodyDur = sp.noteDur
         const augTotal = sp.augCount * sp.augDur
         const dotTotal = sp.dotDur
@@ -7608,12 +7673,12 @@ function placeSegmentOverlays(
            * （段层与主旋律的同拍左缘对齐是 `adj435`/AL1/O4 那条铁律）。
            */
           const dotW982 = dotBodyW(ns) * Math.max(1, t.dots)
-          let dotHugX982 = digitX + digitSlotW(ns) + DOT_AFTER_DIGIT_GAP(ns) + dotW982 / 2
+          let dotHugX982 = digitX + digitSlotW(ns) - dLead + DOT_AFTER_DIGIT_GAP(ns) + dotW982 / 2
           /*
            * adj1361（用户 2026-12-30 口径）：段层同理——音符较密、附点右侧余量小于左侧时，
            * 附点在「数字墨迹右缘」与「段内容右缘 bx1」之间居中，避免固定间距把附点顶到后一项。
            */
-          const ndr982 = digitX + digitSlotW(ns)
+          const ndr982 = digitX + digitSlotW(ns) - dLead
           // 空间优先替谱是紧凑排：附点槽宽已按“数字→附点 + 附点”预留，固定贴数字（用户 adj982 口径）；
           // 只有时值优先的拉伸/密拍才进入“余量不足时居中”。
           if (!(isTp && compactTp) && bx1 - (dotHugX982 + dotW982 / 2) < dotHugX982 - dotW982 / 2 - ndr982) {
@@ -8192,22 +8257,31 @@ function fillWholeBarLongNotes(pages: ScorePage[], config: PageConfig): void {
        *（语料「赤伶(素)」实测 note 右缘 440.7 与 `ykh` 左缘 440.7 重合）。括号位置不动，
        * 只把长音的填充目标按它让开；小节线本来就在括号右侧，故线位不受影响。
        */
-      // 原有「音符墨迹右缘 → 小节线」净距已经 ≤ 一个字高（观感正常）就不动，避免无谓地改变既有谱面。
-      // adj1361：这里必须拿**净距**（bar.x − cur）和 ns 比，不能拿「填充目标 right − cur」比——
-      // 后者已扣掉 barInset，会把 16.2px 的真实净距误判成 11.4px 而跳过填充（W1 实测）。
-      if (bar.x - cur <= ns + 1e-6) continue
       // 括号的 yTop = 行顶 + 0.7ns，音符 y = 行顶 + 1.1ns ⇒ 两者相差 0.4ns。
       const tailBracket = page.brackets
         .filter(
           (br) =>
             br.voice === n.id.voice &&
             br.group === n.id.group &&
-            Math.abs(br.yTop - (n.y - 0.4 * ns)) < 2.5 &&
+            // adj1361 批 7：括号 yTop 记的是「行顶 + 0.7ns」（比 bar.yTop 低 0.7ns、比音符基线上方 0.4ns），
+            // 旧式 `n.y − 0.4ns` 是本式（曾一版误改成与 rowTop 比，差 8px 永远匹配不到）；
+            // 实测三寸天堂 br.yTop=233.3、n.y=238.5、ns=13：n.y − br.yTop = 5.2 = 0.4ns。
+            Math.abs(n.y - br.yTop - 0.4 * ns) < 2.5 &&
             br.x > n.x,
         )
         .sort((a, b) => a.x - b.x)[0]
       const maxInkRight =
         tailBracket !== undefined ? tailBracket.x - tailBracket.width / 2 - INK_GAP : Number.POSITIVE_INFINITY
+      // 原有「音符墨迹右缘 → 小节线」净距已经 ≤ 一个字高（观感正常）就不动，避免无谓地改变既有谱面。
+      // adj1361：这里必须拿**净距**（bar.x − cur）和 ns 比，不能拿「填充目标 right − cur」比——
+      // 后者已扣掉 barInset，会把 16.2px 的真实净距误判成 11.4px 而跳过填充（W1 实测）。
+      // 批 7：有尾括号时括号才是真正的右界约束——小节线净距正常、长音尾部却已压进括号时也要收。
+      // adj1361 批 7：无实测（Node/CLI/旧调用）沿用批 6 的旧行为——不做括号阻挡重收、段格起点仍取 n.x、
+      // 迭代仍读旧的 noteInkRightX（宽字体回灌只作用于有真字体现测的排版，冒烟默认路径零变化）。
+      const inkMetricsOnFill = getInkMetrics() !== undefined
+      const curInk = noteTailInkRightX(n, ns) ?? noteInkRightX(n, ns)
+      const bracketBlocked = inkMetricsOnFill && tailBracket !== undefined && curInk > maxInkRight + 1e-9
+      if (!bracketBlocked && bar.x - cur <= ns + 1e-6) continue
       // 段位重算（与布局放置时**同一套**拆分公式：本体 / 各增时线 / 附点按比例摊开）
       const bodyDur = sp.noteDur
       const augTotal = sp.augCount * sp.augDur
@@ -8234,20 +8308,28 @@ function fillWholeBarLongNotes(pages: ScorePage[], config: PageConfig): void {
         augW0.push(augSegs0[a] ? augSegs0[a].perBeat * augSegs0[a].beats : sp.augDur)
       }
       const oldW0 = bodyW0 + dotW0 + augW0.reduce((sum, v) => sum + v, 0)
+      /**
+       * adj1361 批 7：段格起点必须与布局放置时同源（`segs0[0].x` = 段左缘 `blockX`），
+       * 而不是数字锚点 `n.x` —— 宽字体回灌后 `n.x = blockX + digitLead`（数字左伸 8.5px），
+       * 若把段起点挪到 `n.x`，整条增时线链会整体右移 8.5px，末条增时线随之越过紧随的 `&ykh`。
+       * 撑宽量按段左缘到 `right` 的整段宽算（`ww + (n.x − segBase)`），`n.width` 仍以 `n.x` 起计。
+       */
+      const segBase = inkMetricsOnFill ? (segs0[0]?.x ?? n.x) : n.x
       const buildSegs = (ww: number) => {
         const out: { x: number; perBeat: number; beats: number; el?: 'note' | 'aug' | 'dot' }[] = []
-        let cx = n.x
-        const k = oldW0 > 1e-9 ? ww / oldW0 : ww / total
-        const bw = oldW0 > 1e-9 ? bodyW0 * k : (ww * bodyDur) / total
+        let cx = segBase
+        const wSeg = inkMetricsOnFill ? ww + (n.x - segBase) : ww
+        const k = oldW0 > 1e-9 ? wSeg / oldW0 : wSeg / total
+        const bw = oldW0 > 1e-9 ? bodyW0 * k : (wSeg * bodyDur) / total
         out.push({ x: r1(cx), perBeat: r1(bw / Math.max(bodyDur, 1e-6)), beats: bodyDur, el: 'note' })
         cx += bw
         for (let a = 0; a < sp.augCount; a++) {
-          const aw = oldW0 > 1e-9 ? augW0[a] * k : (ww * sp.augDur) / total
+          const aw = oldW0 > 1e-9 ? augW0[a] * k : (wSeg * sp.augDur) / total
           out.push({ x: r1(cx), perBeat: r1(aw / Math.max(sp.augDur, 1e-6)), beats: sp.augDur, el: 'aug' })
           cx += aw
         }
         if (sp.dotDur > 0) {
-          const dw = oldW0 > 1e-9 ? dotW0 * k : (ww * sp.dotDur) / total
+          const dw = oldW0 > 1e-9 ? dotW0 * k : (wSeg * sp.dotDur) / total
           out.push({ x: r1(cx), perBeat: r1(dw / Math.max(sp.dotDur, 1e-6)), beats: sp.dotDur, el: 'dot' })
         }
         return out
@@ -8258,8 +8340,14 @@ function fillWholeBarLongNotes(pages: ScorePage[], config: PageConfig): void {
       segList = buildSegs(w)
       if (tailBracket !== undefined) {
         n.segments = segList
+        /**
+         * adj1361 批 7：迭代里必须用**按当前 `n.segments` 重算的尾部墨迹**（`noteTailInkRightX`）——
+         * `noteInkRightX` 会直接返回已写好的 `n.inkRightX`（撑宽前的旧值），永远看不出撑宽后
+         * 增时线/附点已经越过括号，循环第一次就 break（宽字体语料 bracket↔note 6px 重叠实测）。
+         */
         for (let i = 0; i < 6; i++) {
-          const inkR = noteInkRightX(n, ns)
+          const tailNow = inkMetricsOnFill ? noteTailInkRightX(n, ns) : undefined
+          const inkR = tailNow !== undefined ? tailNow : noteInkRightX(n, ns)
           if (inkR <= maxInkRight + 1e-9) break
           w -= inkR - maxInkRight
           segList = buildSegs(w)
