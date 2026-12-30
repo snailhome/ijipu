@@ -889,6 +889,7 @@ function rowFloorW(
   noteSize: number,
   ink: AccidentalInkMetrics | undefined,
   barGap: number,
+  segNeeds?: Map<number, { minDur: number; extra: number }>,
 ): number {
   const leadingEmpty = start < end && segs[start].notes.length === 0 ? 1 : 0
   const leadVoltaBar =
@@ -912,6 +913,16 @@ function rowFloorW(
   let floorTotal = 0
   let totalBeats = 0
   let bracketPad = 0
+  // adj1361：段层（bz/dsb/tp）与主旋律共用拍格——同一拍取更密的一层（与 placeMusicRow 的
+  // beatsInfo 同口径）。此前硬下界只看主旋律，追光者 4 小节行的 tp 16 分拍被漏算，
+  // 断行放行后放置按 tp 密度撑开，整行右溢。
+  let rowBeatBase = 0
+  for (let b = 0; b < start; b++) {
+    for (const t of segs[b].notes) {
+      if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') rowBeatBase += tokenDuration(t)
+    }
+  }
+  let absBeatBase = rowBeatBase
   for (let b = start; b < end; b++) {
     const seg = segs[b]
     if (leadingEmpty === 1 && b === start) continue
@@ -919,6 +930,7 @@ function rowFloorW(
     // 本小节每拍的总时值（一拍里可能有两枚八分）
     const durOf = new Map<number, number>()
     let pos = 0
+    let barBeats = 0
     for (const t of seg.notes) {
       if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') {
         const dur = tokenDuration(t)
@@ -932,14 +944,19 @@ function rowFloorW(
           rem -= piece
         }
         totalBeats += dur
+        barBeats += dur
       }
       // adj1361：夹在两项之间的括号要占「自身墨迹 + 左右两侧最小间隙」，与放置处同口径
       if (t.kind === 'bracket') bracketPad += markBodyW(t.code, noteSize) + 2 * INK_GAP
     }
     for (const [p, e] of byBeat) {
       const d = durOf.get(p) ?? 1
-      if (e.minDur > 0) floorTotal += (minNoteW(noteSize, e.extra) / e.minDur) * d
+      const segNeed = segNeeds?.get(absBeatBase + p)
+      const minDur = segNeed ? Math.min(e.minDur, segNeed.minDur) : e.minDur
+      const extra = segNeed ? Math.max(e.extra, segNeed.extra) : e.extra
+      if (minDur > 0 && Number.isFinite(minDur)) floorTotal += (minNoteW(noteSize, extra) / minDur) * d
     }
+    absBeatBase += barBeats
   }
   const noteGap = noteGapOf(Math.max(1, Math.round(totalBeats)))
   return (
@@ -964,6 +981,7 @@ function breakRows(
   noteSize = 18,
   ink?: AccidentalInkMetrics,
   barGap = 8,
+  segNeeds?: Map<number, { minDur: number; extra: number }>,
 ): LayoutRow[] {
   const rows: LayoutRow[] = []
   let start = 0
@@ -1014,7 +1032,7 @@ function breakRows(
         if (t.kind === 'bracket') bp += markBodyW(t.code, noteSize)
       }
       const nw = segW + bp
-      const hardOver = i > start && rowFloorW(segs, start, i + 1, noteSize, ink, barGap) > availW
+      const hardOver = i > start && rowFloorW(segs, start, i + 1, noteSize, ink, barGap, segNeeds) > availW
       const trailMeter = rowTrailMeterGap(segs, start, i + 1, noteSize)
       if (i > start && (w + nw + trailMeter > availW || hardOver)) {
         rows.push({ kind: 'bars', start, end: i })
@@ -3356,18 +3374,19 @@ export function layoutScore(
      */
     const segAddNote = new Map<(typeof noteList)[number], number>()
     const segAddAug = new Map<(typeof noteList)[number], number[]>()
-    if (segNeedsS.size > 0) {
-      // 每小节的曲行起始拍（前缀和）——把 (barIdx, beatPos) 映射到**曲行全局拍**
-      const barBase: number[] = []
-      {
-        let acc = 0
-        for (let b = 0; b < segs.length; b++) {
-          barBase[b] = acc
-          for (const t of segs[b]?.notes ?? []) {
-            if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') acc += tokenDuration(t)
-          }
+    // 每小节的曲行起始拍（前缀和）——把 (barIdx, beatPos) 映射到**曲行全局拍**；
+    // 段层拍需求与 tp 锚点判定都要用同一份绝对拍位。
+    const barBase: number[] = []
+    {
+      let acc = 0
+      for (let b = 0; b < segs.length; b++) {
+        barBase[b] = acc
+        for (const t of segs[b]?.notes ?? []) {
+          if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') acc += tokenDuration(t)
         }
       }
+    }
+    if (segNeedsS.size > 0) {
       /** 本拍目标每拍宽：段层最密处需要的最小墨迹间隙（与断行同源） */
       const targetOf = (gb: number): number => {
         const need = segNeedsS.get(gb)
@@ -3809,7 +3828,7 @@ export function layoutScore(
     const rows =
       config.noteSpaceLayout === 'space'
         ? breakRowsSpace(segs, availW, m.noteSize, accInk, segBeatNeedsOf(groupIndex), config)
-        : breakRows(segs, availW, m.noteSize, accInk, config.bar_gap)
+        : breakRows(segs, availW, m.noteSize, accInk, config.bar_gap, segBeatNeedsOf(groupIndex))
     const geciSize = config.geci_size
     const lyricMaps = buildLyricMaps(lyrics)
 
