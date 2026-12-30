@@ -705,7 +705,9 @@ const rb6 = (v: number) => Math.round(v * 1e6) / 1e6
  */
 function inkWOf(t: DurationalToken, noteSize: number): number {
   const sp = splitNoteDur(t)
-  return digitSlotW(noteSize) + (sp.dotDur > 0 ? dotBodyW(noteSize) : 0) + sp.augCount * augBodyW(noteSize)
+  // adj1361：附点与数字之间有固定间隙（DOT_AFTER_DIGIT_GAP），它属于附点墨迹的一部分；
+  // 漏掉它会让 tp 右括号按“数字+附点”算时少算一个间隙，括号压到附点上（adj657 实测 -0.6px）。
+  return digitSlotW(noteSize) + (sp.dotDur > 0 ? DOT_AFTER_DIGIT_GAP(noteSize) + dotBodyW(noteSize) : 0) + sp.augCount * augBodyW(noteSize)
 }
 
 /** 按小节切分见 `parser/bars.ts`（adj1323：与解析期归一化、播放小节号共用一份口径） */
@@ -7063,8 +7065,36 @@ function placeSegmentOverlays(
        * 起音仍在拍格锚点，与主旋律同拍左缘对齐不变。
        */
       const tpSlotX = new Map<number, { x0: number; x1: number }>()
+      // adj1361（用户口径）：空间优先下替谱不按“拍位比例”把首音撑宽，而是取**同一小节
+      // 主声部里相同时值音符的占宽**（同时值同宽）；拍宽不够再由最小时值间隙兜底。
+      // 时值优先仍按拍位比例分配。
+      const compactTp = config.noteSpaceLayout !== 'duration'
+      let tpLastItem: { seq: number; beatAt: number; t: DurationalToken; ownLead: number } | null = null
       if (isTp) {
-        const groups = new Map<number, { seq: number; beatAt: number; dur: number; minW: number; tailInk: boolean }[]>()
+        // 同一小节的主声部时值→占宽/步进。`w` 让 tp 的块宽与主声部同时值一致；
+        // `step` 至少要保证“数字墨迹 + inkGap”，否则 16 分按主声部宽度直接排会贴住下一音。
+        const tpDurW = new Map<number, number>()
+        const tpDurStep = new Map<number, number>()
+        let tpBarIdx = -1
+        for (let k = 0; k < cnt; k++) {
+          if (envStart >= spans[k].startBeat - 1e-9 && envStart < spans[k].startBeat + spans[k].beats - 1e-9) {
+            tpBarIdx = placed[k].note.barIndex
+            break
+          }
+        }
+        if (tpBarIdx >= 0) {
+          for (let k = 0; k < cnt; k++) {
+            const nn = placed[k].note
+            if (nn.barIndex !== tpBarIdx) continue
+            const key = Math.round((nn.duration ?? 0) * 100)
+            if (!tpDurW.has(key)) tpDurW.set(key, nn.width)
+            if (!tpDurStep.has(key)) {
+              const nxt = k + 1 < cnt && placed[k + 1].note.barIndex === tpBarIdx ? placed[k + 1].note.x - nn.x : nn.width + inkGap()
+              tpDurStep.set(key, nxt)
+            }
+          }
+        }
+        const groups = new Map<number, { seq: number; beatAt: number; dur: number; minW: number; w: number; step: number; tailInk: boolean; t: DurationalToken; ownLead: number }[]>()
         let tb = 0
         let tseq = 0
         for (const t of seg.tokens) {
@@ -7076,16 +7106,37 @@ function placeSegmentOverlays(
           // 否则单尾音或带附加墨迹的 16 分仍会贴住前音。
           const extra = t.kind === 'note' ? noteExtraW(t, ns) : 0
           const spT = splitNoteDur(t)
+          // 附点属于数字、占数字之后的墨迹：紧凑槽宽要含「数字→附点」与附点后各一个最小间隙，
+          // 否则附点右侧余量小于左侧，会被密时居中规则拉离数字（adj982）。
+          const dotW = spT.dotDur > 0 ? 2 * DOT_AFTER_DIGIT_GAP(ns) + dotBodyW(ns) * Math.max(1, t.dots) : 0
           // 末拍以增时线/附点收尾时，主音拍格把墨迹贴在格右端（格内只剩 1.6px），
           // 下一拍若没有主音锚点，必须再让出一个 inkGap，否则相邻拍墨迹不足 2px。
           const tailInk = spT.augCount > 0 || spT.dotDur > 0
-          const item = { seq: tseq, beatAt: tb, dur: d, minW: minNoteW(ns, extra), tailInk }
+          const baseMin = minNoteW(ns, extra) + dotW
+          // 只让“八分及更短”的音继承主声部占宽：长音在密集替谱里本来就会跨拍压缩，
+          // 若也照抄主声部四分音符的整拍宽，会把段末推出小节线（adj629 实测 418.7 > 413）。
+          const shortDur = d <= 0.5 + 1e-9
+          const mainW = compactTp && shortDur ? tpDurW.get(Math.round(d * 100)) : undefined
+          const mainStep = compactTp && shortDur ? tpDurStep.get(Math.round(d * 100)) : undefined
+          // 带变音/倚音/滑音的 tp 音不能用主声部普通音的窄宽，否则角标会越出槽位。
+          const w = compactTp
+            ? Math.max(mainW ?? baseMin, extra > 0 ? baseMin : 0)
+            : baseMin
+          const step = compactTp
+            ? Math.max(w, mainStep ?? 0, extra > 0 ? baseMin : digitSlotW(ns) + inkGap())
+            : w
+          const item = { seq: tseq, beatAt: tb, dur: d, minW: baseMin, w, step, tailInk, t, ownLead: extra }
+          tpLastItem = { seq: tseq, beatAt: tb, t, ownLead: extra }
           if (arr) arr.push(item)
           else groups.set(gb, [item])
           tseq++
           tb += d
         }
         const xOfTp = (b: number): number => xContent0 + (beatToXTp(envStart + b) - segNaturalXStart)
+        // adj1361：锚点音（与主音同拍）自己按拍位映射占一部分拍宽；它后面的细分音必须从
+        // 锚点音的**自然右缘**起排，不能用「锚点 + 最小占宽」，否则 `5/ 5,// 6,//`
+        // 里 8 分音（0.5 拍）的宽度会被后面的 16 分音盖掉，出现「占宽倒挂」。
+        const xOfTpEnd = (b: number): number => xContent0 + (beatToXEndOf(envStart + b) - segNaturalXStart)
         let prevLast: { tailInk: boolean } | null = null
         for (const arr of groups.values()) {
           // 同拍同位：落在主旋律音起点上的替谱音，x 必须与主旋律完全一致（adj629k）。
@@ -7103,10 +7154,16 @@ function placeSegmentOverlays(
           for (let i = 0; i < arr.length; i++) {
             if (mainXAtBeat(envStart + arr[i].beatAt) !== null) anchors.push(i)
           }
+          if (compactTp) {
+            for (const ai of anchors) {
+              const ax = xOfTp(arr[ai].beatAt)
+              tpSlotX.set(arr[ai].seq, { x0: ax, x1: ax + arr[ai].w })
+            }
+          }
           // 本组第一个音没有主音锚点时，才在上一组以增时线/附点收尾后补一个 inkGap；
           // 锚点音仍必须咬住主音数字位（同拍同位）。
           const freeStart = xOfTp(arr[0].beatAt) + (prevLast?.tailInk ? inkGap() : 0)
-          const runs: { from: number; to: number; start: number; end: number }[] = []
+          const runs: { from: number; to: number; start: number; end: number; minStart?: number }[] = []
           if (anchors.length === 0) {
             runs.push({ from: 0, to: arr.length, start: freeStart, end: Math.min(xOfTp(arr[arr.length - 1].beatAt + arr[arr.length - 1].dur), noteClampRight) })
           } else {
@@ -7121,7 +7178,10 @@ function placeSegmentOverlays(
                 runs.push({
                   from: a + 1,
                   to: b,
-                  start: xOfTp(arr[a].beatAt) + arr[a].minW,
+                  // 锚点音自身块宽可能大于最小占宽（如 8 分音符占半拍）；从它的自然右缘起排，
+                  // 但也不能小于「锚点 + 最小占宽」，否则短锚点会贴住下一音。
+                  start: compactTp ? xOfTp(arr[a].beatAt) + arr[a].step : xOfTpEnd(arr[a].beatAt + arr[a].dur),
+                  minStart: compactTp ? undefined : xOfTp(arr[a].beatAt) + arr[a].minW,
                   end: xOfTp(arr[b].beatAt),
                 })
               }
@@ -7132,28 +7192,47 @@ function placeSegmentOverlays(
               runs.push({
                 from: lastA + 1,
                 to: arr.length,
-                start: xOfTp(arr[lastA].beatAt) + arr[lastA].minW,
-                end: Math.min(xOfTp(last.beatAt + last.dur), noteClampRight),
+                start: compactTp ? xOfTp(arr[lastA].beatAt) + arr[lastA].step : xOfTpEnd(arr[lastA].beatAt + arr[lastA].dur),
+                minStart: compactTp ? undefined : xOfTp(arr[lastA].beatAt) + arr[lastA].minW,
+                end: Math.min(compactTp ? xOfTp(last.beatAt + last.dur) : xOfTpEnd(last.beatAt + last.dur), noteClampRight),
               })
             }
           }
           for (const run of runs) {
             const notes = arr.slice(run.from, run.to)
             const sumMin = notes.reduce((s, n) => s + n.minW, 0)
+            // 紧凑 tp 按“主声部同时值占宽/步进”排；可用区间至少要不小于步进总和，否则退回自然拍位映射。
+            const sumNeed = compactTp ? notes.reduce((s, n) => s + n.step, 0) : sumMin
+            // 锚点后的细分拍：自然拍界放不下时，可在「锚点+最小占宽」与自然右缘之间向左借位，
+            // 把本组最小占宽完整放进拍内（例：带变音角标的 tp 音比自然拍格宽 1px）。
+            if (run.minStart !== undefined && run.end - run.start + 1e-6 < sumNeed) {
+              run.start = Math.max(run.minStart, run.end - sumNeed)
+            }
             const avail = run.end - run.start
-            if (avail + 1e-6 < sumMin) continue
+            if (avail + 1e-6 < sumNeed) continue
             const sumDur = notes.reduce((s, n) => s + n.dur, 0)
             const leftover = avail - sumMin
             let cur = run.start
             for (const n of notes) {
-              const w = n.minW + (leftover * n.dur) / sumDur
+              const w = compactTp ? n.w : n.minW + (leftover * n.dur) / sumDur
               tpSlotX.set(n.seq, { x0: cur, x1: cur + w })
-              cur += w
+              cur += compactTp ? n.step : w
             }
             const lastSlot = tpSlotX.get(notes[notes.length - 1].seq)
-            if (lastSlot) lastSlot.x1 = run.end
+            if (lastSlot && !compactTp) lastSlot.x1 = run.end
           }
           prevLast = arr[arr.length - 1]
+        }
+        // adj1361：空间优先的紧凑播放里，末音若带附点，槽宽收到“附点实际墨迹右缘”为止；
+        // 它后面只剩右括号/小节线，不会再压到下一个音，右括号才能贴住末音（adj657）。
+        if (compactTp && tpLastItem && tpLastItem.t.dots > 0) {
+          const lastInfo = tpLastItem
+          const s = tpSlotX.get(lastInfo.seq)
+          if (s) {
+            const anchored = mainXAtBeat(envStart + lastInfo.beatAt) !== null
+            const dotWLast = dotBodyW(ns) * Math.max(1, lastInfo.t.dots)
+            s.x1 = s.x0 + (anchored ? 0 : lastInfo.ownLead) + digitSlotW(ns) + DOT_AFTER_DIGIT_GAP(ns) + dotWLast
+          }
         }
       }
       /**
@@ -7457,7 +7536,9 @@ function placeSegmentOverlays(
            * 附点在「数字墨迹右缘」与「段内容右缘 bx1」之间居中，避免固定间距把附点顶到后一项。
            */
           const ndr982 = digitX + digitSlotW(ns)
-          if (bx1 - (dotHugX982 + dotW982 / 2) < dotHugX982 - dotW982 / 2 - ndr982) {
+          // 空间优先替谱是紧凑排：附点槽宽已按“数字→附点 + 附点”预留，固定贴数字（用户 adj982 口径）；
+          // 只有时值优先的拉伸/密拍才进入“余量不足时居中”。
+          if (!(isTp && compactTp) && bx1 - (dotHugX982 + dotW982 / 2) < dotHugX982 - dotW982 / 2 - ndr982) {
             // 居中不能吃掉左侧最小墨迹间隙：以「数字右缘 + INK_GAP + 半附点」为下限。
             dotHugX982 = Math.max(ndr982 + INK_GAP + dotW982 / 2, (ndr982 + bx1) / 2)
           }

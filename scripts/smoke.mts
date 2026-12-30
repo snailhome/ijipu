@@ -26260,10 +26260,10 @@ function runAdj629Tests() {
   const kBz = kl.pages[0].brackets.filter((b) => b.layerScale !== undefined)
   const kZkh = kBz.find((b) => b.code === 'zkh')
   const kYkh = kBz.find((b) => b.code === 'ykh')
-  // adj1361：括号间距按替谱层实际用的**墨迹右缘**（`digitSlotW + dotBodyW`，同 `inkWOf`）量；
-  // 末音 `1/.` 带附点，用占宽块右缘会把间隙算小（块里还有富余留白）。
+  // adj1361：括号间距按替谱层实际用的**墨迹右缘**量；附点墨迹 = 数字右缘 + 附点前间隙 + 附点本体
+  // （与 `inkWOf` 同口径；旧断言漏了 DOT_AFTER_DIGIT_GAP，会把带附点末音的间隙算小 3.6px）。
   const kInkL = kTp[0].x
-  const kInkR = kTp[4].x + digitSlotW(defaultPageConfig.note_size) + (kTp[4].token.dots > 0 ? dotBodyW(defaultPageConfig.note_size) : 0)
+  const kInkR = kTp[4].x + digitSlotW(defaultPageConfig.note_size) + (kTp[4].token.dots > 0 ? DOT_AFTER_DIGIT_GAP(defaultPageConfig.note_size) + dotBodyW(defaultPageConfig.note_size) : 0)
   const kGapL = kZkh ? kInkL - (kZkh.x + kZkh.width / 2) : Number.NaN
   const kGapR = kYkh ? kYkh.x - kYkh.width / 2 - kInkR : Number.NaN
   // adj664（用户要求「`(` 间距还可以再缩小」）：左括号取**半个间距** —— 它的基准是"音符块左缘"，
