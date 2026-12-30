@@ -1083,6 +1083,73 @@ export function measureSpaceWidth(seg: BarSeg, noteSize = 18, ink?: AccidentalIn
 }
 
 /**
+ * adj1361（批 6）：从一组 token 算段层（`{bz}`/`{dsb}`/`{tp}`）的逐拍最小需求。
+ * 布局 `segBeatNeedsOf` 与重排 `planStartsForParts` 共用同一份口径——
+ * 重排断行必须拿到与 `breakRowsSpace` 一样的段层缺口，否则「估得下、放置时缺口 > 富余」。
+ */
+export function segBeatNeedsOfTokens(
+  tokens: MusicToken[],
+  noteSize: number,
+  ink?: AccidentalInkMetrics,
+): Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }> {
+  const out = new Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }>()
+  /** adj1361：只有“附点长音后还接同拍短音”的拍才按各音最小占宽之和定宽；
+   *  纯密拍（如 `1/ 2// 3//` 的 2:1:1）仍沿用时长比例口径，避免破坏段层子拍比例。 */
+  const mixDottedBeats = new Set<number>()
+  for (const s of computeSegments(tokens)) {
+    /**
+     * adj629m（用户要求）：「临时伴奏 / 临时多声部 / 替谱**相应的曲部**，都要参考**多声部**的规则
+     * 做占宽计算与对齐」——三种段层**一律**参与行宽分配（原先 `{tp}` 被排除在外）。
+     *
+     * 口径与多声部块一致：**同一拍取各层里更密的那一层**（`minNoteW/minDur` 更大者）。
+     * 于是替谱层比主旋律密的拍（例：主旋律该拍是 `6,/ 1/`，替谱是 `6,// 1/.`）也能拿到足够宽度，
+     * 段内 16 分音符不再被挤成 7px；替谱层的"逐拍同位"因此是**同一套拍宽**下的对齐，
+     * 而不是"借主旋律的拍宽再用比例插值"。
+     */
+    let beat = 0
+    for (const t of s.tokens) {
+      if (t.kind !== 'note' && t.kind !== 'rest' && t.kind !== 'rhythm') continue
+      const d = tokenDuration(t)
+      /**
+       * adj702（用户选方案 B：「临时多声部内的宽度分配要与主音符的宽度分布**综合考虑**，
+       * 避免一个松一个紧」）：`{dsb}` 的拍位必须用**绝对拍位**（`s.startBeat + beat`），
+       * 与主旋律的 `spans[].startBeat` 同一坐标系，两边才能合并成"同一拍取更密需求"。
+       *
+       * 旧写法把相对拍位**四舍五入到整拍**：`{dsb … (3// 2// 1//) …}` 首音落在 `4.5` 拍时
+       * 会算成第 `5` 拍 ⇒ 与主旋律第 4~/5 拍的需求**错位**，段层更密的拍拿不到额外宽度，
+       * 只能把自己的音符挤成最小占宽（实测末几个音只剩 2px）。
+       *
+       * `bz` / `tp` 保留旧的"贴到整拍"口径：`bz` 是正上方叠层、`tp` 是另起一遍，
+       * 两者与主旋律不是"同一拍位上下叠"的关系，改基准会牵动既有全部几何。
+       */
+      const b = s.type === 'dsb' ? s.startBeat + beat : s.startBeat + (Math.abs(beat - Math.round(beat)) < 1e-3 ? Math.round(beat) : Math.floor(beat + 1e-9))
+      const e = out.get(b) ?? { minDur: Infinity, extra: 0, sumAll: 0 }
+      e.minDur = Math.min(e.minDur, d)
+      if (t.kind === 'note') e.extra = Math.max(e.extra, noteExtraW(t, noteSize, ink))
+      /**
+       * adj1361（用户拍板 B）：`bz` 的拍宽不再按"最密音的速率 × 整拍"放大，
+       * 改成**这一拍实际各音最小占宽之和**（`3/. 2//` 这类附点+短音混合拍因此不再虚高）。
+       * 附点占宽 = 数字右缘到附点的固定间隙 + 附点本体；休止符同样要算。
+       */
+      const dotCount = t.kind === 'note' || t.kind === 'rest' ? (t.dots ?? 0) : 0
+      if (s.type === 'bz') {
+        const dotNeed = dotCount > 0 ? DOT_AFTER_DIGIT_GAP(noteSize) + dotBodyW(noteSize) * dotCount : 0
+        e.sumAll = (e.sumAll ?? 0) + minNoteW(noteSize, t.kind === 'note' ? noteExtraW(t, noteSize, ink) : 0) + dotNeed
+        // 附点音在本拍内结束（后面还有同拍音）才触发“按最小宽顺序重排”
+        // 注意用段内本地拍位（`beat`）的小数部分；`b` 是含 `s.startBeat` 的全局拍号，
+        // 拿 `beat - b` 会把小数部分算成负数、把所有附点拍都误判成混合拍。
+        const localBeat = beat - Math.floor(beat + 1e-9)
+        if (dotCount > 0 && localBeat + d < 1 - 1e-9) mixDottedBeats.add(b)
+      }
+      out.set(b, e)
+      beat += d
+    }
+  }
+  for (const [b, e] of out) if (mixDottedBeats.has(b)) e.sumMin = e.sumAll
+  return out
+}
+
+/**
  * adj288：空间优先模式的断行——按「带时值元素本体宽 + 非时值元素占位」的最小需求宽
  * 累计，超过页面有效宽则断行（对应「可分配宽 < 0 一定换行」）。
  * 不再用时值优先的拍级 need（会高估小节宽，导致过早断行）。超长小节首版不拆 frag。
@@ -1092,9 +1159,176 @@ export function measureSpaceWidth(seg: BarSeg, noteSize = 18, ink?: AccidentalIn
  * 「估得下、放置时缺口 > 富余」⇒ 行右溢（W1 用户原行实测越过末线 12.2px）。
  * 这里按与 `segAddOfNote` 同一算式预估每小节的段层缺口，一起计入断行需求。
  */
-function spaceSegDeficitByBar(
+export function inkBaseNeed(
   segs: BarSeg[],
-  segNeeds: Map<number, { minDur: number; extra: number }>,
+  start: number,
+  end: number,
+  noteSize: number,
+  ink?: AccidentalInkMetrics,
+  config?: PageConfig,
+): number {
+  if (!config) {
+    let s = 0
+    for (let i = start; i < end; i++) s += measureSpaceWidth(segs[i], noteSize, ink)
+    return s
+  }
+  const leadingEmpty = start < end && segs[start].notes.length === 0 ? 1 : 0
+  let dur = 0
+  let itemGap = 0
+  for (let b = start; b < end; b++) {
+    const seg = segs[b]
+    const skip = leadingEmpty === 1 && b === start
+    let cnt = 0
+    if (!skip) {
+      for (const t of seg.notes) {
+        if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') {
+          const s = splitNoteDur(t)
+          const accW = t.kind === 'note' && t.accidental ? accidentalBodyW(noteSize, t.accidental, ink) : 0
+          const grW = t.kind === 'note' ? graceInlineW(t, noteSize) : 0
+          const grTailW = t.kind === 'note' ? graceTailW(t, noteSize) : 0
+          const slideW = t.kind === 'note' ? slideWOf(t, noteSize) : 0
+          dur += noteBodyW(noteSize, grW) + accW + slideW + (t.dots > 0 ? dotBodyW(noteSize) * t.dots : 0) + s.augCount * augBodyW(noteSize) + grTailW
+          if (t.symbols.includes('hx')) dur += hxBodyW(noteSize)
+          cnt++
+        } else if (t.kind === 'bracket') {
+          // adj1361：右括号放置时整体右移 0.25 字号（见 placeGroup 的 bracketShift），断行预算同口径计入。
+          dur += markBodyW(t.code, noteSize) + (t.dir === 'close' ? noteSize * 0.25 : 0)
+          cnt++
+        }
+        if (t.kind === 'segment' && t.children) {
+          for (const ct of t.children) if (ct.kind === 'bracket') dur += markBodyW(ct.code, noteSize)
+        }
+      }
+      if (cnt > 1) itemGap += (cnt - 1) * inkGap()
+    }
+  }
+  let fixed = 0
+  const bp = barlinePad(noteSize)
+  for (let b = start; b < end; b++) {
+    const bk = segs[b].bar
+    if (!bk) continue
+    if (leadingEmpty === 1 && b === start) {
+      // adj1361：行首“只有拍号注释的空段”仍会画线并占右侧间距（见 placeGroup 的 isLeadAnnoBar），
+      // 旧式直接 continue 把这段 26px 少算进 B，久别 `|/"p:2/4"` 行尾越出右界 15px。
+      const zeroBar = bk.voltaOnly === true || bk.type === '|/'
+      const barW = zeroBar ? 0 : barlineTotalW(bk.type)
+      const meterGap = meterGapRight(bk.comment, noteSize)
+      const zkhExtra = zkhExtraAfterBar(segs, b, noteSize)
+      const isLeadAnnoBar = zeroBar && (bk.comment !== undefined || bk.keyChange !== undefined)
+      let gapR = zeroBar ? 0 : bp
+      if (meterGap !== null && !isLeadAnnoBar) gapR = Math.max(gapR, meterGap + zkhExtra)
+      if (isLeadAnnoBar) {
+        gapR = Math.max(gapR, (meterGap ?? 0) + zkhExtra, bk.comment !== undefined ? Math.round(noteSize * 2) : 0)
+      }
+      fixed += barW + gapR
+      continue
+    }
+    const lineW = barlineTotalW(bk.type)
+    const meterGap = meterGapRight(bk.comment, noteSize)
+    const zkhExtra = zkhExtraAfterBar(segs, b, noteSize)
+    fixed += lineW + bp + Math.max(bp, (meterGap ?? bp) + zkhExtra)
+  }
+  // 段边界额外间距（与 placeGroup 同一算法，tp 不占主旋律行）
+  const rowTokens: MusicToken[] = []
+  for (let b = start; b < end; b++) rowTokens.push(...segs[b].notes)
+  const rowSegs = computeSegments(rowTokens)
+  if (rowSegs.length > 0) {
+    const barEndBeat: number[] = []
+    let acc = 0
+    for (let b = start; b < end; b++) {
+      for (const t of segs[b].notes) if (isDurational(t)) acc += tokenDuration(t)
+      barEndBeat.push(acc)
+    }
+    const SEG_BOUNDARY_PAD = noteSize * 0.8
+    for (const sg of rowSegs) {
+      if (sg.type === 'tp') continue
+      if (barEndBeat.some((v) => Math.abs(v - sg.startBeat) < 1e-6)) fixed += SEG_BOUNDARY_PAD
+      if (barEndBeat.some((v) => Math.abs(v - (sg.startBeat + sg.beats)) < 1e-6)) fixed += SEG_BOUNDARY_PAD
+    }
+    // 段括号预留
+    for (const pad of segmentBracePads(rowTokens, config).values()) fixed += pad.lead + pad.tail
+    // 替谱段在行末收尾的右括号预留
+    const segFont = noteSize * (2 / 3)
+    let total = 0
+    let tpEnds: number[] = []
+    let batch = 0
+    for (const t of rowTokens) {
+      if (t.kind === 'segment') {
+        if (t.type !== 'tp') continue
+        let beats = 0
+        for (const c of t.children ?? []) if (c.kind === 'note' || c.kind === 'rest' || c.kind === 'rhythm') beats += tokenDuration(c)
+        tpEnds.push(batch + beats)
+        continue
+      }
+      if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') {
+        batch += tokenDuration(t)
+        total = batch
+      }
+    }
+    if (total > 0 && tpEnds.some((e) => e >= total - 1e-6)) {
+      fixed += TP_BRACKET_GAP(segFont) + markBodyW('ykh', segFont) + 1
+    }
+  }
+  return dur + itemGap + fixed
+}
+
+/**
+ * adj1361（批 6）：把「断行需要多宽」收敛成一个纯函数（布局断行、重排规划、冒烟同源）。
+ * 返回区间 [start,end) 的行需求宽 = inkBaseNeed（逐项本体 + 项间隙 + 固定项）
+ * + spaceSegDeficitByBar 的区间累加（段层同拍更密时的额外缺口，与 placeGroup 同一算式）。
+ */
+export function makeInkRowNeed(
+  segs: BarSeg[],
+  noteSize: number,
+  ink?: AccidentalInkMetrics,
+  segNeeds?: Map<number, { minDur: number; extra: number }>,
+  config?: PageConfig,
+): (start: number, end: number) => number {
+  const deficit = segNeeds ? spaceSegDeficitByBar(segs, segNeeds, noteSize, ink) : []
+  const pref = new Array<number>(segs.length + 1).fill(0)
+  for (let i = 0; i < segs.length; i++) pref[i + 1] = pref[i] + (deficit[i] ?? 0)
+  return (start, end) => {
+    const a = Math.max(0, Math.min(segs.length, start))
+    const b = Math.max(a, Math.min(segs.length, end))
+    return inkBaseNeed(segs, a, b, noteSize, ink, config) + pref[b] - pref[a]
+  }
+}
+
+/** adj1361：区间 [start,end) 的最小行需求宽（墨迹口径）——断行与重排共用的唯一入口。 */
+export function measureInkWidth(
+  segs: BarSeg[],
+  start: number,
+  end: number,
+  noteSize: number,
+  ink?: AccidentalInkMetrics,
+  segNeeds?: Map<number, { minDur: number; extra: number }>,
+  config?: PageConfig,
+): number {
+  return makeInkRowNeed(segs, noteSize, ink, segNeeds, config)(start, end)
+}
+
+/**
+ * adj1361（批 6）：段层某拍的「目标每拍宽」唯一口径——布局放置 `computeAdds` 的 `targetOf`
+ * 与行宽需求 `spaceSegDeficitByBar` 必须同一算式，否则需求少算、断行估得下而放置溢出。
+ */
+export function segBeatTargetOf(
+  need: { minDur: number; extra: number; sumMin?: number } | undefined,
+  noteSize: number,
+): number {
+  if (!need || !(need.minDur > 0)) return 0
+  // adj1361（用户拍板 B）：`bz` 按这一拍各音最小占宽之和定目标；dsb/tp 沿用原速率口径。
+  if (need.sumMin !== undefined && need.sumMin > 0) return Math.max(BPW_NATURAL, need.sumMin)
+  return Math.max(BPW_NATURAL, minNoteW(noteSize, need.extra) / need.minDur)
+}
+
+/**
+ * adj1361（批 6）：每小节的段层缺口之和——与布局放置 `computeAdds` 同一拍元拆分、同一目标口径。
+ * 旧实现只按 `floor(起始拍)` 记一条、且不含增时线的拍元，导致 `6---` 的 beat 1..3 段层缺口
+ * 在断行需求里完全漏算（望月 space 实测：「估得下、放置溢出」右溢 44.7px、压到小节线）。
+ */
+export function spaceSegDeficitByBar(
+  segs: BarSeg[],
+  segNeeds: Map<number, { minDur: number; extra: number; sumMin?: number }>,
   noteSize: number,
   ink?: AccidentalInkMetrics,
 ): number[] {
@@ -1102,7 +1336,6 @@ function spaceSegDeficitByBar(
   if (segNeeds.size === 0) return out
   let barBase = 0
   for (let b = 0; b < segs.length; b++) {
-    const byBeat = new Map<number, { dur: number; cur: number }>()
     let cumBeat = 0
     for (const t of segs[b]?.notes ?? []) {
       if (t.kind !== 'note' && t.kind !== 'rest' && t.kind !== 'rhythm') continue
@@ -1112,21 +1345,15 @@ function spaceSegDeficitByBar(
       const slideW = t.kind === 'note' ? slideWOf(t, noteSize) : 0
       const elDur = s.noteDur + s.dotDur
       const elW = noteBodyW(noteSize, grW) + accW + slideW + (t.dots > 0 ? dotBodyW(noteSize) * t.dots : 0)
-      const per = elDur > 0 ? elW / elDur : 0
-      const gb = barBase + Math.floor(cumBeat + 1e-9)
-      const e = byBeat.get(gb) ?? { dur: 0, cur: Number.POSITIVE_INFINITY }
-      e.dur += elDur
-      e.cur = Math.min(e.cur, per)
-      byBeat.set(gb, e)
-      // 拍索引与 `segAddOfNote` 的 barBase 同源：增时线占完整拍数（tokenDuration），
-      // elDur 只用于“每拍宽 = 本体宽 / 有效时值”的分母（与 noteElDur 一致）。
-      cumBeat += s.noteDur * (1 + s.augCount) + s.dotDur
-    }
-    for (const [gb, e] of byBeat) {
-      const need = segNeeds.get(gb)
-      if (!need || !(need.minDur > 0) || e.dur <= 0 || !Number.isFinite(e.cur)) continue
-      const segPerBeat = Math.max(BPW_NATURAL, minNoteW(noteSize, need.extra) / need.minDur)
-      if (segPerBeat > e.cur) out[b] += (segPerBeat - e.cur) * e.dur
+      // 音符本体拍元（与 `computeAdds` 的 `gbNote` 同式）
+      const t0 = segBeatTargetOf(segNeeds.get(barBase + Math.floor(cumBeat + 1e-9)), noteSize)
+      if (t0 > 0 && elDur > 0) out[b] += Math.max(0, t0 * elDur - elW)
+      // 增时线拍元（与 `computeAdds` 的 `gbAug` 同式：beatPos + noteDur + a*augDur）
+      for (let a = 0; a < s.augCount; a++) {
+        const ta = segBeatTargetOf(segNeeds.get(barBase + Math.floor(cumBeat + s.noteDur + a * s.augDur + 1e-9)), noteSize)
+        if (ta > 0 && s.augDur > 0) out[b] += Math.max(0, ta * s.augDur - augBodyW(noteSize))
+      }
+      cumBeat += tokenDuration(t)
     }
     barBase += cumBeat
   }
@@ -1141,129 +1368,12 @@ function breakRowsSpace(
   segNeeds?: Map<number, { minDur: number; extra: number }>,
   config?: PageConfig,
 ): LayoutRow[] {
-  const segDeficit = segNeeds ? spaceSegDeficitByBar(segs, segNeeds, noteSize, ink) : []
   /**
-   * 候选行 [start,end) 的真实最小需求宽——与 placeGroup 的 `rowPlan` 同一份账：
-   * 时值项本体 + 同小节项间隙 + 固定项（小节线占位、括号、段边界、段括号、&hx）+ 段层缺口。
-   * 不能再用 measureSpaceWidth 累加：它不含 bracePads / segPadTotal / 行首备注等固定项，
-   * W1 正是「自然宽估 423 < 495，但固定项实扣 245 + 38 ⇒ 509 > 495」而没断行。
+   * adj1361（批 6）：行需求宽改由模块级 `makeInkRowNeed` 统一产出（布局断行、重排规划、冒烟同一份）。
+   * 原先此处的 `baseNeed` 与 `spaceSegDeficitByBar` 两个闭包已提为模块级
+   * `inkBaseNeed` / `makeInkRowNeed` / `measureInkWidth`，行为逐字不变。
    */
-  const needParts = new Map<string, { dur: number; itemGap: number; fixed: number }>()
-  const baseNeed = (start: number, end: number): number => {
-    if (!config) {
-      let s = 0
-      for (let i = start; i < end; i++) s += measureSpaceWidth(segs[i], noteSize, ink)
-      return s
-    }
-    const leadingEmpty = start < end && segs[start].notes.length === 0 ? 1 : 0
-    let dur = 0
-    let itemGap = 0
-    for (let b = start; b < end; b++) {
-      const seg = segs[b]
-      const skip = leadingEmpty === 1 && b === start
-      let cnt = 0
-      if (!skip) {
-        for (const t of seg.notes) {
-          if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') {
-            const s = splitNoteDur(t)
-            const accW = t.kind === 'note' && t.accidental ? accidentalBodyW(noteSize, t.accidental, ink) : 0
-            const grW = t.kind === 'note' ? graceInlineW(t, noteSize) : 0
-            const grTailW = t.kind === 'note' ? graceTailW(t, noteSize) : 0
-            const slideW = t.kind === 'note' ? slideWOf(t, noteSize) : 0
-            dur += noteBodyW(noteSize, grW) + accW + slideW + (t.dots > 0 ? dotBodyW(noteSize) * t.dots : 0) + s.augCount * augBodyW(noteSize) + grTailW
-            if (t.symbols.includes('hx')) dur += hxBodyW(noteSize)
-            cnt++
-          } else if (t.kind === 'bracket') {
-            // adj1361：右括号放置时整体右移 0.25 字号（见 placeGroup 的 bracketShift），断行预算同口径计入。
-            dur += markBodyW(t.code, noteSize) + (t.dir === 'close' ? noteSize * 0.25 : 0)
-            cnt++
-          }
-          if (t.kind === 'segment' && t.children) {
-            for (const ct of t.children) if (ct.kind === 'bracket') dur += markBodyW(ct.code, noteSize)
-          }
-        }
-        if (cnt > 1) itemGap += (cnt - 1) * inkGap()
-      }
-    }
-    let fixed = 0
-    const bp = barlinePad(noteSize)
-    for (let b = start; b < end; b++) {
-      const bk = segs[b].bar
-      if (!bk) continue
-      if (leadingEmpty === 1 && b === start) {
-        // adj1361：行首“只有拍号注释的空段”仍会画线并占右侧间距（见 placeGroup 的 isLeadAnnoBar），
-        // 旧式直接 continue 把这段 26px 少算进 B，久别 `|/"p:2/4"` 行尾越出右界 15px。
-        const zeroBar = bk.voltaOnly === true || bk.type === '|/'
-        const barW = zeroBar ? 0 : barlineTotalW(bk.type)
-        const meterGap = meterGapRight(bk.comment, noteSize)
-        const zkhExtra = zkhExtraAfterBar(segs, b, noteSize)
-        const isLeadAnnoBar = zeroBar && (bk.comment !== undefined || bk.keyChange !== undefined)
-        let gapR = zeroBar ? 0 : bp
-        if (meterGap !== null && !isLeadAnnoBar) gapR = Math.max(gapR, meterGap + zkhExtra)
-        if (isLeadAnnoBar) {
-          gapR = Math.max(gapR, (meterGap ?? 0) + zkhExtra, bk.comment !== undefined ? Math.round(noteSize * 2) : 0)
-        }
-        fixed += barW + gapR
-        continue
-      }
-      const lineW = barlineTotalW(bk.type)
-      const meterGap = meterGapRight(bk.comment, noteSize)
-      const zkhExtra = zkhExtraAfterBar(segs, b, noteSize)
-      fixed += lineW + bp + Math.max(bp, (meterGap ?? bp) + zkhExtra)
-    }
-    // 段边界额外间距（与 placeGroup 同一算法，tp 不占主旋律行）
-    const rowTokens: MusicToken[] = []
-    for (let b = start; b < end; b++) rowTokens.push(...segs[b].notes)
-    const rowSegs = computeSegments(rowTokens)
-    if (rowSegs.length > 0) {
-      const barEndBeat: number[] = []
-      let acc = 0
-      for (let b = start; b < end; b++) {
-        for (const t of segs[b].notes) if (isDurational(t)) acc += tokenDuration(t)
-        barEndBeat.push(acc)
-      }
-      const SEG_BOUNDARY_PAD = noteSize * 0.8
-      for (const sg of rowSegs) {
-        if (sg.type === 'tp') continue
-        if (barEndBeat.some((v) => Math.abs(v - sg.startBeat) < 1e-6)) fixed += SEG_BOUNDARY_PAD
-        if (barEndBeat.some((v) => Math.abs(v - (sg.startBeat + sg.beats)) < 1e-6)) fixed += SEG_BOUNDARY_PAD
-      }
-      // 段括号预留
-      for (const pad of segmentBracePads(rowTokens, config).values()) fixed += pad.lead + pad.tail
-      // 替谱段在行末收尾的右括号预留
-      const segFont = noteSize * (2 / 3)
-      let total = 0
-      let tpEnds: number[] = []
-      let batch = 0
-      for (const t of rowTokens) {
-        if (t.kind === 'segment') {
-          if (t.type !== 'tp') continue
-          let beats = 0
-          for (const c of t.children ?? []) if (c.kind === 'note' || c.kind === 'rest' || c.kind === 'rhythm') beats += tokenDuration(c)
-          tpEnds.push(batch + beats)
-          continue
-        }
-        if (t.kind === 'note' || t.kind === 'rest' || t.kind === 'rhythm') {
-          batch += tokenDuration(t)
-          total = batch
-        }
-      }
-      if (total > 0 && tpEnds.some((e) => e >= total - 1e-6)) {
-        fixed += TP_BRACKET_GAP(segFont) + markBodyW('ykh', segFont) + 1
-      }
-    }
-    needParts.set(`${start}-${end}`, { dur, itemGap, fixed })
-    return dur + itemGap + fixed
-  }
-  // 段层缺口直接与行富余 1:1 对账：`baseNeed` 已含 tp 行末括号预留，
-  // 所以 `slack = availW − B` 就是可拿来吸收缺口的那份 W；D > slack 即必然右溢。
-  // （旧式 `D > 2×slack` 把缺口当“可被两倍富余抵消”，追光者 0-4 行 D=136.9/slack=97.5
-  //  因此没断行，实际放置 total=132.6 > W0=95.5，末音越出右内容界 6.4px。）
-  const D = (start: number, end: number): number => {
-    let s = 0
-    for (let i = start; i < end; i++) s += segDeficit[i] ?? 0
-    return s
-  }
+  const needOf = makeInkRowNeed(segs, noteSize, ink, segNeeds, config)
   // 段（tp/bz/dsb）跨越的切点不能断行，否则段层跨行（tp 实测会整段不画）
   const cutBlocked = (cutIdx: number): boolean => {
     if (cutIdx <= 0 || cutIdx >= segs.length) return false
@@ -1278,9 +1388,10 @@ function breakRowsSpace(
   let start = 0
   for (let i = 0; i < segs.length; i++) {
     if (i === start) continue
-    const B = baseNeed(start, i + 1)
-    const slack = availW - B
-    const hardOver = slack < 0 || (D(start, i + 1) > slack + 1e-6)
+    // adj1361（批 6）：B + D 合并成同一个 `needOf` 区间需求宽；`rowW > availW` 与旧的
+    // `slack < 0 || D > slack` 数学等价（B + D > availW），断行行为不变。
+    const rowW = needOf(start, i + 1)
+    const hardOver = rowW > availW + 1e-6
     if (i > start && hardOver && !cutBlocked(i)) {
       rows.push({ kind: 'bars', start, end: i })
       start = i
@@ -1764,63 +1875,9 @@ export function layoutScore(
   const segBeatNeedsOf = (gi: number): Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }> => {
     const hit = segBeatNeedsCache.get(gi)
     if (hit) return hit
-    const out = new Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }>()
-    /** adj1361：只有“附点长音后还接同拍短音”的拍才按各音最小占宽之和定宽；
-     *  纯密拍（如 `1/ 2// 3//` 的 2:1:1）仍沿用时长比例口径，避免破坏段层子拍比例。 */
-    const mixDottedBeats = new Set<number>()
+    // adj1361（批 6）：段层逐拍需求抽成模块级纯函数，重排断行读的是同一份。
     const grp = result.groups[gi]
-    if (grp) {
-      for (const s of computeSegments(grp.music.tokens)) {
-        /**
-         * adj629m（用户要求）：「临时伴奏 / 临时多声部 / 替谱**相应的曲部**，都要参考**多声部**的规则
-         * 做占宽计算与对齐」——三种段层**一律**参与行宽分配（原先 `{tp}` 被排除在外）。
-         *
-         * 口径与多声部块一致：**同一拍取各层里更密的那一层**（`minNoteW/minDur` 更大者）。
-         * 于是替谱层比主旋律密的拍（例：主旋律该拍是 `6,/ 1/`，替谱是 `6,// 1/.`）也能拿到足够宽度，
-         * 段内 16 分音符不再被挤成 7px；替谱层的"逐拍同位"因此是**同一套拍宽**下的对齐，
-         * 而不是"借主旋律的拍宽再用比例插值"。
-         */
-        let beat = 0
-        for (const t of s.tokens) {
-          if (t.kind !== 'note' && t.kind !== 'rest' && t.kind !== 'rhythm') continue
-          const d = tokenDuration(t)
-          /**
-           * adj702（用户选方案 B：「临时多声部内的宽度分配要与主音符的宽度分布**综合考虑**，
-           * 避免一个松一个紧」）：`{dsb}` 的拍位必须用**绝对拍位**（`s.startBeat + beat`），
-           * 与主旋律的 `spans[].startBeat` 同一坐标系，两边才能合并成"同一拍取更密需求"。
-           *
-           * 旧写法把相对拍位**四舍五入到整拍**：`{dsb … (3// 2// 1//) …}` 首音落在 `4.5` 拍时
-           * 会算成第 `5` 拍 ⇒ 与主旋律第 4~/5 拍的需求**错位**，段层更密的拍拿不到额外宽度，
-           * 只能把自己的音符挤成最小占宽（实测末几个音只剩 2px）。
-           *
-           * `bz` / `tp` 保留旧的"贴到整拍"口径：`bz` 是正上方叠层、`tp` 是另起一遍，
-           * 两者与主旋律不是"同一拍位上下叠"的关系，改基准会牵动既有全部几何。
-           */
-          const b = s.type === 'dsb' ? s.startBeat + beat : s.startBeat + (Math.abs(beat - Math.round(beat)) < 1e-3 ? Math.round(beat) : Math.floor(beat + 1e-9))
-          const e = out.get(b) ?? { minDur: Infinity, extra: 0, sumAll: 0 }
-          e.minDur = Math.min(e.minDur, d)
-          if (t.kind === 'note') e.extra = Math.max(e.extra, noteExtraW(t, m.noteSize, accInk))
-          /**
-           * adj1361（用户拍板 B）：`bz` 的拍宽不再按"最密音的速率 × 整拍"放大，
-           * 改成**这一拍实际各音最小占宽之和**（`3/. 2//` 这类附点+短音混合拍因此不再虚高）。
-           * 附点占宽 = 数字右缘到附点的固定间隙 + 附点本体；休止符同样要算。
-           */
-          const dotCount = t.kind === 'note' || t.kind === 'rest' ? (t.dots ?? 0) : 0
-          if (s.type === 'bz') {
-            const dotNeed = dotCount > 0 ? DOT_AFTER_DIGIT_GAP(m.noteSize) + dotBodyW(m.noteSize) * dotCount : 0
-            e.sumAll = (e.sumAll ?? 0) + minNoteW(m.noteSize, t.kind === 'note' ? noteExtraW(t, m.noteSize, accInk) : 0) + dotNeed
-            // 附点音在本拍内结束（后面还有同拍音）才触发“按最小宽顺序重排”
-            // 注意用段内本地拍位（`beat`）的小数部分；`b` 是含 `s.startBeat` 的全局拍号，
-            // 拿 `beat - b` 会把小数部分算成负数、把所有附点拍都误判成混合拍。
-            const localBeat = beat - Math.floor(beat + 1e-9)
-            if (dotCount > 0 && localBeat + d < 1 - 1e-9) mixDottedBeats.add(b)
-          }
-          out.set(b, e)
-          beat += d
-        }
-      }
-    }
-    for (const [b, e] of out) if (mixDottedBeats.has(b)) e.sumMin = e.sumAll
+    const out = segBeatNeedsOfTokens(grp ? grp.music.tokens : [], m.noteSize, accInk)
     segBeatNeedsCache.set(gi, out)
     return out
   }
@@ -3450,14 +3507,8 @@ export function layoutScore(
       }
     }
     if (segNeedsS.size > 0) {
-      /** 本拍目标每拍宽：段层最密处需要的最小墨迹间隙（与断行同源） */
-      const targetOf = (gb: number): number => {
-        const need = segNeedsS.get(gb)
-        if (!need || !(need.minDur > 0)) return 0
-        // adj1361（用户拍板 B）：`bz` 按这一拍各音最小占宽之和定目标；dsb/tp 沿用原速率口径。
-        if (need.sumMin !== undefined && need.sumMin > 0) return Math.max(BPW_NATURAL, need.sumMin)
-        return Math.max(BPW_NATURAL, minNoteW(m.noteSize, need.extra) / need.minDur)
-      }
+      /** 本拍目标每拍宽：与断行需求同源（`segBeatTargetOf`，含 bz 的 sumMin 口径） */
+      const targetOf = (gb: number): number => segBeatTargetOf(segNeedsS.get(gb), m.noteSize)
       /**
        * adj1361：段层的拍需求必须落到**每个主旋律拍元**上——
        *  · 音符本体（含附点/增时线之前的数字格）；
@@ -3693,7 +3744,12 @@ export function layoutScore(
               blockX = leadToSeg ? curX : curX + leftPad
             }
             const segments: { x: number; perBeat: number; beats: number; el?: 'note' | 'aug' | 'dot' }[] = []
-            segments.push({ x: r1(blockX), perBeat: r1(n.noteBodyW / n.noteDur), beats: n.noteDur, el: 'note' })
+            // adj1361（望月 r705）：无附点音符的本体拍格 = 本段起点 `blockX` 到段右缘 `xCursor`，
+            // 必须含本拍 `extraOf` 富余与 `segAddNote` 段层补宽（旧写法只记 `noteBodyW`，居中时
+            // 格宽被算成自然宽，空间优先下 `3---` 的拍 0 格只有 10.7、段层休止 9.1 只剩 1.6 间隙）；
+            // 用实际格跨度，居中/左对齐两种块的 perBeat 都与 beatToX 的格一致。
+            const notePerBeat = (curX + noteElW - blockX) / n.noteDur
+            segments.push({ x: r1(blockX), perBeat: r1(notePerBeat), beats: n.noteDur, el: 'note' })
             if (n.hasDot) segments.push({ x: r1(dotCX), perBeat: r1(n.dotBodyW / n.dotDur), beats: n.dotDur, el: 'dot' })
             let xCursor = curX + noteElW
             for (let a = 0; a < n.augCount; a++) {

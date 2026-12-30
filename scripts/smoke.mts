@@ -16125,7 +16125,8 @@ async function runAdj540WorkspaceTests() {
   check('adj540/adj580 过滤框：默认层级列表；一过滤就把**当前目录（含下级）**符合条件的 .jps 收成**平坦列表**（点一条直接打开）',
     /export async function searchWorkspaceJps/.test(wsSrc) &&
       /export function matchesQuery/.test(wsSrc) &&
-      /const \[query, setQuery\] = useState\(''\)/.test(panelSrc) &&
+      // adj1362：过滤词从面板局部 state 改存 uiStore（L1 落盘 ijipu.workspaceFilter），重开工作区不清空
+      /const query = useUiStore\(\(s\) => s\.workspaceFilter\)/.test(panelSrc) &&
       /const searching = query\.trim\(\)\.length > 0/.test(panelSrc) &&
       // adj543/adj546：过滤改为"走一次建索引（可落盘、可后台重扫） + 内存 filter"
       // adj580/adj588：索引是**整棵树**的，当前目录的作用域靠**前缀裁剪**实现
@@ -16136,6 +16137,36 @@ async function runAdj540WorkspaceTests() {
       /searching\s*\?\s*\(hits \?\? \[\]\)\.slice\(0, RESULT_RENDER_MAX\)\.map/.test(panelSrc) &&
       /workspaceCopy\.filterPlaceholder/.test(panelSrc),
     '')
+  check('adj1362（用户 2026-12-30）过滤框：词存 uiStore 并 L1 落盘，收起面板不清空、重开工作区重新套用；点击输入框全选',
+    /const WORKSPACE_FILTER_KEY = 'ijipu\.workspaceFilter'/.test(ui) &&
+      /workspaceFilter: loadStr\(WORKSPACE_FILTER_KEY, ''\)/.test(ui) &&
+      /setWorkspaceFilter: \(workspaceFilter\) => \{[\s\S]{0,200}?saveStr\(WORKSPACE_FILTER_KEY, workspaceFilter\)[\s\S]{0,80}?set\(\{ workspaceFilter \}\)/.test(ui) &&
+      /const query = useUiStore\(\(s\) => s\.workspaceFilter\)/.test(panelSrc) &&
+      /const setQuery = useUiStore\(\(s\) => s\.setWorkspaceFilter\)/.test(panelSrc) &&
+      // 收起面板的 inactive 分支不再清空过滤框（ESC / ✕ / * 仍由用户主动清空）
+      !/if \(!active\) \{[\s\S]{0,360}?setQuery\(''\)/.test(panelSrc) &&
+      // 过滤 effect 随 active 重算：重开工作区时按保留的过滤词重新出命中
+      /if \(!active \|\| !ws \|\| perm !== 'granted' \|\| !searching\) \{/.test(panelSrc) &&
+      /\}, \[active, ws, perm, query, searching, showNotice, buildIndex, indexVersion, path\]\)/.test(panelSrc) &&
+      /onClick=\{\(ev\) => ev\.currentTarget\.select\(\)\}/.test(panelSrc),
+    '')
+  {
+    const { useUiStore } = (await import('../src/store/uiStore.ts')) as unknown as {
+      useUiStore: {
+        getState: () => { workspaceFilter: string; setWorkspaceFilter: (q: string) => void }
+      }
+    }
+    const ls = (globalThis as unknown as { localStorage: { getItem: (k: string) => string | null } }).localStorage
+    useUiStore.getState().setWorkspaceFilter('小星星')
+    const saved = ls.getItem('ijipu.workspaceFilter')
+    useUiStore.getState().setWorkspaceFilter('')
+    const cleared = ls.getItem('ijipu.workspaceFilter')
+    check(
+      'adj1362 运行期：setWorkspaceFilter 同时改内存与 L1 落盘（ijipu.workspaceFilter）；清空后回空串',
+      saved === '小星星' && useUiStore.getState().workspaceFilter === '' && cleared === '',
+      `saved=${saved} cleared=${cleared}`,
+    )
+  }
   check('adj540 过滤框旁有**一键 `*` 按钮**（列出工作区全部 .jps；再点一下清空，激活态高亮）',
     /className=\{`btn ws-filter-all\$\{query\.trim\(\) === '\*' \? ' is-active' : ''\}`\}/.test(panelSrc) &&
       /setQuery\(query\.trim\(\) === '\*' \? '' : '\*'\)/.test(panelSrc) &&
@@ -23262,12 +23293,62 @@ function runAdj1324Tests() {
   check('adj1324 固定占宽比例也会断行（窄页 + 30%）', countQ(rRatio.source) > 2 && seqOf(rRatio.source).totalMs === s0.totalMs, rRatio.source)
 
   // 用户 2026-11-24 实报：比率调到 100% 仍像 80%。核查：不勾“最多小节”时两者必须不同
-  const dense8 = H + 'Q: ' + Array.from({ length: 8 }, (_, i) => `${i + 1} 2 3 4 |`).join(' ') + '\n'
-  const r80 = reflowJps(dense8, { fixedInkRatio: 0.8 })
-  const r100 = reflowJps(dense8, { fixedInkRatio: 1 })
+  // adj1361（批 6）新口径：`fixedInkRatio` 比较的是「与布局断行同源的最小墨迹需求 / 可用宽」，
+  // 不再是含数字格占宽的估算。dense8 的墨迹需求只占可用宽约 74%，80% 不再断行（旧断言依赖旧口径）。
+  // 原断言意图（100% 不被 80% 卡住）改用 10 小节样例保持：80% 断成 2 行、100% 不断仍 1 行。
+  const dense10 = H + 'Q: ' + Array.from({ length: 10 }, (_, i) => `${i + 1} 2 3 4 |`).join(' ') + '\n'
+  const r80 = reflowJps(dense10, { fixedInkRatio: 0.8 })
+  const r100 = reflowJps(dense10, { fixedInkRatio: 1 })
   check('adj1324 固定占宽 100% 不被 80% 卡住（同一段 80% 断、100% 不断）',
     countQ(r80.source) > countQ(r100.source) && countQ(r100.source) === 1,
     `80%=${countQ(r80.source)} 行, 100%=${countQ(r100.source)} 行`)
+  // adj1361（批 6）：阈值确实在起作用——dense8 在 70% 断成 2 行、80% 不断（1 行）
+  const dense8 = H + 'Q: ' + Array.from({ length: 8 }, (_, i) => `${i + 1} 2 3 4 |`).join(' ') + '\n'
+  const r70 = reflowJps(dense8, { fixedInkRatio: 0.7 })
+  const r80b = reflowJps(dense8, { fixedInkRatio: 0.8 })
+  check('adj1361 重排阈值按最小墨迹需求计：dense8 在 70% 断成 2 行、80% 不断（1 行）',
+    countQ(r70.source) === 2 && countQ(r80b.source) === 1,
+    `70%=${countQ(r70.source)} 行, 80%=${countQ(r80b.source)} 行`)
+
+  // adj1361（批 6）同源：重排后再 layoutScore，每行小节线与**墨迹**右缘都不超过右内容界。
+  // 空间优先重排的需求宽与布局断行共用 `measureInkWidth`（含 tp 的 segs、段层逐拍需求），
+  // 这里端到端守住"重排说放得下，布局就不溢出"。
+  // 边界一律按墨迹口径（AGENTS §五.9）：`n.width` 是拍格占宽（含与下一音的空隙），不能当墨迹右缘
+  // （实测 same1 占宽右缘 547.9 超界 2.6，而墨迹右缘 527.6 未超）；段层音符没有 inkRightX，
+  // 退回 `x + min(宽, digitSlotW)`。
+  const HDR = 'V: 1.0\nB: t\nD: C\nP: 4/4\n'
+  const rightEdgeOf = (code: string): { noteR: number; barR: number } => {
+    const lay = layoutScore(parseJps(code), defaultPageConfig)
+    const ns = lay.pages[0].notes
+    const bs = lay.pages[0].barlines
+    const slot = digitSlotW(defaultPageConfig.note_size)
+    return {
+      noteR: ns.length > 0 ? Math.max(...ns.map((n) => ((n.inkRightX ?? 0) > 0 ? (n.inkRightX ?? 0) : n.x + Math.min(n.width, slot)))) : 0,
+      barR: bs.length > 0 ? Math.max(...bs.map((b) => b.x + barlineTotalW(b.type) / 2)) : 0,
+    }
+  }
+  const same1 = reflowJps(HDR + 'Q: ' + Array.from({ length: 8 }, (_, i) => `${i + 1} 2 3 4 |`).join(' ') + '\n',
+    { maxMeasuresPerLine: 4, pageConfig: { ...defaultPageConfig, noteSpaceLayout: 'space' as const } })
+  const s1r = rightEdgeOf(same1.source)
+  check('adj1361 同源：空间优先重排→布局，音符墨迹与小节线不越右内容界',
+    parseJps(same1.source).errors.length === 0 && countQ(same1.source) === 2 &&
+      s1r.noteR <= RIGHT_EDGE + 0.05 && s1r.barR <= RIGHT_EDGE + 0.05,
+    `行=${countQ(same1.source)} noteR=${s1r.noteR} barR=${s1r.barR} edge=${RIGHT_EDGE} 错=${parseJps(same1.source).errors.length}`)
+  // 段层样例：主旋律 + {dsb 段层} 交替，每行 4 小节 → 2 行（纯段层无主旋律的谱没有小节线可锚，不适用此断言）
+  const same2 = reflowJps(HDR + ('Q: 1 2 3 4 | {dsb 5 6 7 1} 1 2 3 4 | 5 6 7 1 | {dsb 5 6 7 1} 1 2 3 4 |\n').repeat(2),
+    { maxMeasuresPerLine: 4, pageConfig: { ...defaultPageConfig, noteSpaceLayout: 'space' as const } })
+  const s2r = rightEdgeOf(same2.source)
+  check('adj1361 同源：含段层括号重排→布局不溢出（墨迹口径）',
+    parseJps(same2.source).errors.length === 0 && countQ(same2.source) === 2 &&
+      s2r.noteR <= RIGHT_EDGE + 0.05 && s2r.barR <= RIGHT_EDGE + 0.05,
+    `行=${countQ(same2.source)} noteR=${s2r.noteR} barR=${s2r.barR} edge=${RIGHT_EDGE} 错=${parseJps(same2.source).errors.length}`)
+  const same3 = reflowJps(HDR + 'Q: 1 2 3 4 | 5 6 7 1 | 1 2 3 4 |\nC: 一 二 {tp 1/ 2/} 三 四 五 六 七 八 一 二 三 四\n',
+    { maxMeasuresPerLine: 2, pageConfig: { ...defaultPageConfig, noteSpaceLayout: 'space' as const } })
+  const s3r = rightEdgeOf(same3.source)
+  check('adj1361 同源：含 {tp} 重排→布局不溢出（墨迹口径）',
+    parseJps(same3.source).errors.length === 0 && countQ(same3.source) === 2 &&
+      s3r.noteR <= RIGHT_EDGE + 0.05 && s3r.barR <= RIGHT_EDGE + 0.05,
+    `行=${countQ(same3.source)} noteR=${s3r.noteR} barR=${s3r.barR} edge=${RIGHT_EDGE} 错=${parseJps(same3.source).errors.length}`)
 
   // 用户实报「今生啊多相见」：空间优先谱不能用时值优先的宽去估，否则 4 小节被拆
   const spaceQ =

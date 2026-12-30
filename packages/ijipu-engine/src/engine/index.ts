@@ -194,7 +194,19 @@ export {
   DEFAULT_METER_BEATS,
   MEASURE_BEATS_EPSILON,
 } from './measures'
-export { layoutScore, measureFixedWidth, keepBarlinesOutOfInk, meterGapRight } from './layout'
+export {
+  layoutScore,
+  measureFixedWidth,
+  keepBarlinesOutOfInk,
+  meterGapRight,
+  // adj1361（批 6）：行需求宽（墨迹口径）同源出口——重排规划、布局断行、冒烟共用
+  inkBaseNeed,
+  makeInkRowNeed,
+  measureInkWidth,
+  segBeatNeedsOfTokens,
+  /** adj1361（批 6）：段层拍目标每拍宽的唯一口径（放置/断行/重排共用） */
+  segBeatTargetOf,
+} from './layout'
 export { reflowJps } from './reflow'
 export type { ReflowOptions, ReflowResult } from './reflow'
 export { renderScoreToSvg, keySignatureOf } from './render'
