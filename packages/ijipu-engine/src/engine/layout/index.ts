@@ -7286,6 +7286,24 @@ function placeSegmentOverlays(
         if (bx1 <= bx0 + 0.5) {
           bx1 = Math.min(Math.max(bx0 + Math.max(2, ns * 0.5), bx1), Math.max(bx0 + 2, noteClampRight))
         }
+        /**
+         * adj1361（用户报 `追光者` 的 tp `#5` 升调号压住前一个 `6`）：
+         * 段层音符此前把拍格左缘 `bx0` 直接当数字位，变音角标画在数字左侧（`accidentalPenDx`），
+         * 角标墨迹就落到拍格之外、压住前音。主旋律的 `placeNoteAt` 有 `leftInkTime`/`leadInk`
+         * 预留；段层必须同口径：**非锚点音在拍格内右移 `ownLead`**，让角标墨迹左缘落回 `bx0`。
+         *
+         * 锚点音（与主旋律同拍）数字位置不能动；其角标向左伸出，这里把最左墨迹写进
+         * `inkLeftX`。现有 72 份语料没有“锚点段层变音”样本；若以后出现，须在
+         * `tpSlotX`/`bzSlotX` 的前一组终点预留 `ownLead`（本轮未改锚点口径）。
+         * 宽的来源仍是 `noteExtraW`（`minW` 已包含），这里不新增占宽，也不事后夹紧。
+         */
+        const ownLead =
+          t.kind === 'note'
+            ? (t.accidental ? accidentalBodyW(ns, t.accidental) : 0) + graceInlineW(t, ns) + slideWOf(t, ns)
+            : 0
+        const anchoredToMain = mainXAtBeat(envStart + beatAt) !== null
+        const digitX = anchoredToMain || ownLead <= 0 ? bx0 : bx0 + ownLead
+        const noteInkLeftX = ownLead > 0 ? (anchoredToMain ? bx0 - ownLead : bx0) : undefined
         // 覆盖坐标（播放用）：锚点 = 覆盖「段内该拍」的主旋律音
         /**
          * adj629c（用户报「演奏时第一个 6, 跳到第一次重复里的 6,，像跳音」）：
@@ -7311,7 +7329,7 @@ function placeSegmentOverlays(
           : rb6(beatAt)
         // 拍段：音符块 + 每条增时线 + 附点，按各分量的实际 x 位置给出
         const sp = splitNoteDur(t)
-        const w = bx1 - bx0
+        const w = Math.max(0, bx1 - digitX)
         const bodyDur = sp.noteDur
         const augTotal = sp.augCount * sp.augDur
         const dotTotal = sp.dotDur
@@ -7348,12 +7366,12 @@ function placeSegmentOverlays(
            * （段层与主旋律的同拍左缘对齐是 `adj435`/AL1/O4 那条铁律）。
            */
           const dotW982 = dotBodyW(ns) * Math.max(1, t.dots)
-          let dotHugX982 = bx0 + digitSlotW(ns) + DOT_AFTER_DIGIT_GAP(ns) + dotW982 / 2
+          let dotHugX982 = digitX + digitSlotW(ns) + DOT_AFTER_DIGIT_GAP(ns) + dotW982 / 2
           /*
            * adj1361（用户 2026-12-30 口径）：段层同理——音符较密、附点右侧余量小于左侧时，
            * 附点在「数字墨迹右缘」与「段内容右缘 bx1」之间居中，避免固定间距把附点顶到后一项。
            */
-          const ndr982 = bx0 + digitSlotW(ns)
+          const ndr982 = digitX + digitSlotW(ns)
           if (bx1 - (dotHugX982 + dotW982 / 2) < dotHugX982 - dotW982 / 2 - ndr982) {
             // 居中不能吃掉左侧最小墨迹间隙：以「数字右缘 + INK_GAP + 半附点」为下限。
             dotHugX982 = Math.max(ndr982 + INK_GAP + dotW982 / 2, (ndr982 + bx1) / 2)
@@ -7386,10 +7404,12 @@ function placeSegmentOverlays(
         page.notes.push({
           id: { page: row.page, voice: group.music.voice, group: gi, index: idBase + seq },
           token: t,
-          x: r1(bx0),
+          x: r1(digitX),
           y: r1(yUpper),
           width: r1(w),
           rightX: r1(bx1),
+          ...(noteInkLeftX !== undefined ? { inkLeftX: r1(noteInkLeftX) } : {}),
+          ...(t.kind === 'note' && t.accidental ? { accidentalGeo: accidentalGeometry(ns, t.accidental) } : {}),
           duration: dur,
           beatPos: playBeatPos,
           barIndex: playBarIndex,
@@ -7412,7 +7432,7 @@ function placeSegmentOverlays(
         })
         // 段内音符顺序表（连音线配对用）+ 替谱层的墨迹右缘（括号贴它）
         segNoteOrder.push({ tok: t, note: page.notes[page.notes.length - 1] })
-        if (isTp) tpInkEnd = r1(bx0 + inkWOf(t, ns))
+        if (isTp) tpInkEnd = r1(digitX + inkWOf(t, ns))
       }
 
       /**

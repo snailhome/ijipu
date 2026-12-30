@@ -23817,7 +23817,8 @@ function runAdj982Tests() {
     check(
       'adj982 结构：段层两条路径（bz/dsb 的块放置 + 替谱/叠加层的分量拆分）都改用 `DOT_AFTER_DIGIT_GAP` 贴紧数字，且**不再**用"余白三等分"给附点定位',
       /dotGap982 = DOT_AFTER_DIGIT_GAP\(m\.noteSize\)/.test(laySrc) &&
-        /dotHugX982 = bx0 \+ digitSlotW\(ns\) \+ DOT_AFTER_DIGIT_GAP\(ns\)/.test(laySrc) &&
+        // adj1361：数字位改为 `digitX`（段层带左伸墨迹时在拍格内右移），附点仍贴数字右缘。
+        /dotHugX982 = digitX \+ digitSlotW\(ns\) \+ DOT_AFTER_DIGIT_GAP\(ns\)/.test(laySrc) &&
         // 负对照：把"贴紧"那半句去掉（只剩旧的三等分/栅格口径）⇒ 判假
         !/dotCX = curX \+ g \+ n\.noteBodyW \+ g \+ n\.dotBodyW \/ 2\s*\n\s*\}/.test(laySrc),
       '',
@@ -36226,6 +36227,36 @@ async function runAdj1361InkGapSettingTests(): Promise<void> {
     check(`adj1361 附点右缘与下一元素墨迹间隙 ≥ 最小墨迹间隙（${mode}）`,
       Number.isFinite(minAfterDot) && minAfterDot >= inkGapPx() - 0.05,
       `minGap=${minAfterDot.toFixed(2)} require=${inkGapPx()} ${afterWorst}`)
+  }
+
+  // adj1361（用户 2026-12-30 报 `追光者` 的 tp `#5`）：段层变音角标画在数字左侧，
+  // 放置时必须在槽内/前组终点预留左伸量，不能拿槽左缘直接当数字位。
+  // 负对照：若把 `digitX` 退回 `bx0`，`sharpLeft` 会比前音墨迹右缘小约 3.3px ⇒ 本断言判红。
+  {
+    const src = 'V: 1.0\nB: 段层变音角标\nD: C\nP: 2/4\nQ: 6,/ 6,/ 6,/ 6,/ |\nC: {tp 7,/ 6,// (5,//# 5,/) 4/ 3/}\n'
+    const pr = parseJps(src)
+    for (const mode of ['space', 'duration'] as const) {
+      const lay = layoutScore(pr, { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 2 })
+      const segs = lay.pages[0].notes.filter((n) => n.segment?.type === 'tp').sort((a, b) => a.x - b.x)
+      const sharp = segs.find((n) => n.token.kind === 'note' && n.token.accidental === '#')
+      const prev = sharp ? segs.filter((n) => n.x < sharp.x).sort((a, b) => a.x - b.x).pop() : undefined
+      const prevRight = prev ? horizontalInkOf(prev, defaultPageConfig.note_size).right : NaN
+      const sharpLeft =
+        sharp && sharp.token.kind === 'note' && sharp.token.accidental
+          ? sharp.x + accidentalInkLeftDx(defaultPageConfig.note_size, sharp.token.accidental)
+          : NaN
+      check(
+        `adj1361 段层变音角标不压前音（${mode}）`,
+        !!sharp && !!prev && sharp.inkLeftX !== undefined &&
+          Math.abs(sharp.inkLeftX - sharpLeft) < 0.06 &&
+          sharpLeft - prevRight >= 2 - 0.05,
+        `sharp.x=${sharp?.x.toFixed(2)} inkLeftX=${sharp?.inkLeftX} sharpLeft=${sharpLeft.toFixed(2)} prevRight=${prevRight.toFixed(2)} gap=${(sharpLeft - prevRight).toFixed(2)}`,
+      )
+      // 正/负对照：同一段层相邻音（#5 → 后面的 5）也在同一条墨迹检查里；整体检查应无违例。
+      const v = checkHorizontalInk(lay.pages, defaultPageConfig.note_size, 2)
+      check(`adj1361 段层变音角标所在行横向墨迹全过（${mode}）`, v.length === 0,
+        v.slice(0, 2).map(describeInkViolation).join('; '))
+    }
   }
 
   // adj1361 语料回归：设了 IJIPU_INK_CORPUS_DIR 时，对目录下每个 .jps 跑两种布局的横向墨迹检查。

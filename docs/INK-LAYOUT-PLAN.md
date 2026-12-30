@@ -210,6 +210,7 @@
   - 多声部空间优先：`perBeat` 用原始块宽，拍内链式最低需求 `segChainReq` 接入行宽预算；末行/末小节 `fillWholeBarLongNotes` 按拍权重撑满，不再把附点/增时线挤到格末。
   - 附点：圆心按分段拍宽定位；**密集时居中**——常规仍贴在数字右缘 `DOT_AFTER_DIGIT_GAP` 处；当附点右侧余量小于左侧时，把圆心移到「数字墨迹右缘 + `INK_GAP` + 半附点」与「本格右缘 − 半附点」的中点，且不低于左侧最小间隙，避免附点顶到后一个元素。
   - 增时线：方案 2 已落地（增时线固定在拍槽左缘，不再随数字格内偏移）；`adj905w` 阈值 3→6 的说明保留；多声部/段层增时线墨迹按实际拍槽末端计。
+  - 段层变音角标（2026-12-30 追补，用户实报 `追光者` tp `#5`）：段层音带左伸墨迹（变音角标/行内倚音/滑音）时，`placeSegmentOverlays` 用 `ownLead` 把数字位在槽内右移并记录 `inkLeftX`，使角标左缘落在槽左缘；锚点音数字位仍对齐主音，左伸量记 `inkLeftX = bx0 - ownLead`。`tpInkEnd` 与附点 `dotHugX982` 都基于 `digitX`，预算仍来自 `minW`/`tpBeatSum` 的 `noteExtraW`。
 - **验收读数**：冒烟全绿；语料 72 份 × 2 模式 0 条失败。完整 `npm run smoke`、`npm run lint` 与最终读数见 `.tmp/final-report.md`。
 - **本轮未做/留给后续**：批 6（`reflow/index.ts` 完全改走 `measureInkWidth` 与重排-布局同源断言）、批 7（`refineNoteInkByFont` 真字体结果回灌 `InkMetrics`、布局-色块同源全量回归、`docs/SPACE-LAYOUT.md`/`docs/ALIGNMENT-PRINCIPLES.md` 同步与 ERRORS-LOG 条目）。这两批不改变本轮的“72×2 全过、冒烟全绿”结论，但仍是方案里的未完成项。
 - **已知口径**：`INK_GAP` 默认 1px、`minInkGap` 可调（0~5）；语料钩子以 `minInkGap=2` 验收。小节线、括号、段层括号的横向占位都走同一预算；最终真实字形墨迹仍由 `refineNoteInkByFont` 兜底，真字体回灌属批 7。
