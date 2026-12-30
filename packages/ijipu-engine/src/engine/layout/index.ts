@@ -5615,6 +5615,24 @@ export function layoutScore(
     return maxX
   }
 
+  /**
+   * adj1361（用户报「跨反复连音线画过了 `:|`」）：反复跳回线（`sp.wrap`）的左半部应当画到
+   * **反复终点 `:|`**，而不是整行最后的小节线。第 7 个 Q 行 `(6,... :|["2." ...` 里 `:|` 在行中，
+   * 旧逻辑用 `rowEndBarX` 会一直画到 2 房子/行末。取起点 `note` 之后**最近**的 `:|` / `:|:`。
+   */
+  const wrapEndBarX = (rowIdx: number, note: PlacedToken): number | null => {
+    const r = rows[rowIdx]
+    const barY = r.y - 18.4 * noteScaleOf(m.noteSize)
+    let x: number | null = null
+    for (const b of pages[r.page].barlines) {
+      if (Math.abs(b.yTop - barY) >= 1) continue
+      if (b.type !== ':|' && b.type !== ':|:') continue
+      if (b.x <= note.x) continue
+      if (x === null || b.x < x) x = b.x
+    }
+    return x
+  }
+
   for (let si = 0; si < slurInfos.length; si++) {
     const { sp, a, b, rowA, rowB } = slurInfos[si]
     const noteCount = sp.end - sp.start + 1 // 覆盖的 token 数（tupletCount 标签用，adj43）
@@ -5671,10 +5689,14 @@ export function layoutScore(
       // adj143：撑满行左半横线延伸到**页面右边距**（原连到行末小节线，效果不理想）；
       // adj199：自然宽行（未撑满，≤3 小节/最后一行）左半到行末小节线即可，不延伸到右边距
       const rowAEndBar = rowEndBarX(rowA)
+      // adj1361：反复跳回线的左半到 `:|` 为止（`:|` 之后的 2 房子/下一段不属于这半条线）
+      const wrapEndBar = sp.wrap ? wrapEndBarX(rowA, a) : null
       const xEndA =
-        rowAEndBar !== null && rowAEndBar < pages[rA.page].width - config.margin_right - 10
-          ? rowAEndBar
-          : pages[rA.page].width - config.margin_right
+        wrapEndBar !== null
+          ? wrapEndBar
+          : rowAEndBar !== null && rowAEndBar < pages[rA.page].width - config.margin_right - 10
+            ? rowAEndBar
+            : pages[rA.page].width - config.margin_right
       // adj106：下一行始端 = 行首小节线（有则从其开始）否则从左边距开始
       // adj651：终点落在跳房子首音时，改为从**该房子的起始小节线**接进来（见 voltaStartBarX）
       const xStartB = voltaStartBarX(rowB, b) ?? rowStartBarX(rowB) ?? config.margin_left

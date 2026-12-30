@@ -23991,6 +23991,35 @@ function runAdj983Tests() {
       JSON.stringify(three984),
     )
   }
+  {
+    /**
+     * adj1361（用户 m09593 实报）：第 7 个 Q 行 `(6,/. 6,// 1/ 2// 3// :|` 的跨反复线，
+     * 左半应画到**同行 `:|`**（像画到行末），不要越过 `:|` 之后的 `["2."` 房子；
+     * 回到开头第 2 个 Q 行 `|: 3. ... | 3)` 的右半已有普通连音线覆盖，不再重复画。
+     */
+    const MID = [
+      'V: 1.0', 'B: t', 'D: C', 'P: 4/4',
+      'Q: 0 0 (6,/. 6,// 1/ 2// 3// |: 3. 2// 1// 2. 3// 5// | 3) - 0 0 |',
+      'Q: 0 0 (6,/. 6,// 1/ 2// 3// :|["2." 1 6,/ (2// 3//) | 5,/ 5,/ 1/ 7,// 6,// | 6, 0 |',
+    ].join('\n')
+    const prMid = parseJps(MID)
+    const wrapMid = (prMid.slurPairs ?? []).filter((p) => p.wrap === true)
+    const layMid = layoutScore(prMid, defaultPageConfig)
+    const slursMid = layMid.pages.flatMap((p) => p.slurs ?? [])
+    const barsMid = layMid.pages.flatMap((p) => p.barlines ?? [])
+    const endBar = barsMid.find((b) => b.type === ':|')
+    const leftMid = slursMid.find((s) => s.half === 'l' && s.row === 1)
+    check(
+      'adj1361 跨反复线 `(6,... :|` 的左半只画到本行 `:|`（不是 2 房子/行末）',
+      wrapMid.length === 1 && !!endBar && !!leftMid && Math.abs(leftMid.x2 - endBar.x) <= 1,
+      JSON.stringify({ wrap: wrapMid.length, 反复终点: endBar?.x, 左半: leftMid }),
+    )
+    check(
+      'adj1361 跨反复线回到开头 `|: ... 3)` 的右半已被普通连音线覆盖 ⇒ 不再重复画 `half:"r"`',
+      slursMid.filter((s) => s.half === 'r' && s.row === 0).length === 0,
+      JSON.stringify(slursMid.filter((s) => s.half === 'r')),
+    )
+  }
 }
 
 /**
