@@ -3027,6 +3027,9 @@ export function layoutScore(
     const segPadL = new Array(segs.length).fill(0)
     const segPadR = new Array(segs.length).fill(0)
     let segPadTotal = 0
+    // adj1361：本行末尾是否有「不带收尾括号」的段层（如 `{bz &zkh …}`）在行末收束——
+    // 它不需要末线左侧的边界间距、也不需要行尾右侧的 barlinePad 预留；预算按实际放置口径收尾。
+    let rowEndNoCloseSeg = false
     {
       const rowTokens: MusicToken[] = []
       for (let b = row.start; b < row.end; b++) rowTokens.push(...segs[b].notes)
@@ -3051,8 +3054,18 @@ export function layoutScore(
           }
           const iR = barEndBeat.findIndex((v) => Math.abs(v - (sg.startBeat + sg.beats)) < 1e-6)
           if (iR >= 0) {
-            segPadL[row.start + iR] = SEG_BOUNDARY_PAD
-            segPadTotal += SEG_BOUNDARY_PAD
+            // adj1361：行末最后一根线的左侧不再为段层留边界间距——那里没有后续小节/括号可压，
+            // 除非该段本身带收尾括号（`&ykh`/`)`，否则只会把末小节内容顶离小节线、留下空洞。
+            const atRowEnd = row.start + iR === row.end - 1
+            const hasClose = sg.tokens.some((t) => t.kind === 'bracket' && t.dir === 'close')
+            if (!atRowEnd || hasClose) {
+              segPadL[row.start + iR] = SEG_BOUNDARY_PAD
+              segPadTotal += SEG_BOUNDARY_PAD
+            } else {
+              // adj1361：末小节只有一个主音（整小节长音）时由 `fillWholeBarLongNotes` 负责撑满，
+              // 这里不再额外放宽预算；多个主音时才按实际收尾口径补回末小节宽度。
+              if (noteList.filter((n) => n.barIdx === row.end - 1).length > 1) rowEndNoCloseSeg = true
+            }
           }
         }
       }
@@ -3115,7 +3128,9 @@ export function layoutScore(
       // 无分数时保持 lineW + 2×barlinePad 原值不变（既有排版零影响）
       const meterGap = meterGapRight(bk.bar.comment, m.noteSize)
       const zkhExtra = zkhExtraAfterBar(segs, bk.barIdx, m.noteSize)
-      const outer = lineW + bp + Math.max(bp, (meterGap ?? bp) + zkhExtra)
+      // adj1361：无收尾括号的段层在行末收束时，末线右侧不再被消耗（gapR=0），预算也不扣这一份。
+      const rightPad = bk.atEnd && rowEndNoCloseSeg ? 0 : Math.max(bp, (meterGap ?? bp) + zkhExtra)
+      const outer = lineW + bp + rightPad
       barOuter[bk.barIdx] = outer
       nonDurPad += outer
     }
@@ -3137,7 +3152,11 @@ export function layoutScore(
             (tk.dir === 'close' && tk !== lastTok ? m.noteSize * 0.25 : 0)
         }
         else if (tk.kind === 'segment' && tk.children) {
-          for (const ct of tk.children) if (ct.kind === 'bracket') bracketPadSum += markBodyW(ct.code, m.noteSize)
+          // adj1361：段层子括号已由段边界 `SEG_BOUNDARY_PAD` 预留；行末无收尾括号的段层
+          // 不再把子括号（通常只有左括号 `&zkh`）重复计入，避免末小节被挤出一段空洞。
+          if (!rowEndNoCloseSeg) {
+            for (const ct of tk.children) if (ct.kind === 'bracket') bracketPadSum += markBodyW(ct.code, m.noteSize)
+          }
         }
       }
     }
