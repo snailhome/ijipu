@@ -3578,6 +3578,19 @@ export function layoutScore(
                */
               const dotGap982 = DOT_AFTER_DIGIT_GAP(m.noteSize)
               dotCX = blockX + n.noteBodyW + dotGap982 + n.dotBodyW / 2
+              /*
+               * adj1361（用户 2026-12-30 口径）：音符较密、附点右侧余量小于左侧时，
+               * 让附点在「数字墨迹右缘」与「本格右缘」之间居中，不再死守固定间距把附点顶到
+               * 后一个元素上。格子够宽时仍走上面的固定贴紧公式，不影响正常谱面。
+               */
+              const leftInkEdge = blockX + n.noteBodyW
+              const rightCellEdge = curX + noteElW
+              const dotL = dotCX - n.dotBodyW / 2
+              const dotR = dotCX + n.dotBodyW / 2
+              if (rightCellEdge - dotR < dotL - leftInkEdge) {
+                // 居中不能吃掉左侧最小墨迹间隙：以「数字右缘 + INK_GAP + 半附点」为下限。
+                dotCX = Math.max(leftInkEdge + INK_GAP + n.dotBodyW / 2, (leftInkEdge + rightCellEdge) / 2)
+              }
             } else {
               // 段层宿主音若带增时线（如 `1-` 上叠 `{bz 8 8 8 5/ 3/}`），数字居中会让
               // 段层首拍只拿到补宽的右半；这里仅在“宿主有增时线且段层确实补了宽”时左对齐，
@@ -7155,7 +7168,16 @@ function placeSegmentOverlays(
            * （段层与主旋律的同拍左缘对齐是 `adj435`/AL1/O4 那条铁律）。
            */
           const dotW982 = dotBodyW(ns) * Math.max(1, t.dots)
-          const dotHugX982 = bx0 + digitSlotW(ns) + DOT_AFTER_DIGIT_GAP(ns) + dotW982 / 2
+          let dotHugX982 = bx0 + digitSlotW(ns) + DOT_AFTER_DIGIT_GAP(ns) + dotW982 / 2
+          /*
+           * adj1361（用户 2026-12-30 口径）：段层同理——音符较密、附点右侧余量小于左侧时，
+           * 附点在「数字墨迹右缘」与「段内容右缘 bx1」之间居中，避免固定间距把附点顶到后一项。
+           */
+          const ndr982 = bx0 + digitSlotW(ns)
+          if (bx1 - (dotHugX982 + dotW982 / 2) < dotHugX982 - dotW982 / 2 - ndr982) {
+            // 居中不能吃掉左侧最小墨迹间隙：以「数字右缘 + INK_GAP + 半附点」为下限。
+            dotHugX982 = Math.max(ndr982 + INK_GAP + dotW982 / 2, (ndr982 + bx1) / 2)
+          }
           const parts: { beats: number; el: 'note' | 'aug' | 'dot'; hugX?: number; hugW?: number }[] = [
             { beats: bodyDur, el: 'note' },
           ]
@@ -7749,18 +7771,39 @@ function fillWholeBarLongNotes(pages: ScorePage[], config: PageConfig): void {
       if (total <= 0) continue
       let w = right - n.x
       let segList: { x: number; perBeat: number; beats: number; el?: 'note' | 'aug' | 'dot' }[] = []
+      /*
+       * adj1361：段层密的拍已经在放置时拿到 `segAddAug` 的补宽（`n.segments` 的每格
+       * 宽不再是"时值/总时值"的均分）。行末长音撑满若还按纯时值均分，会把后段补宽
+       * 重新摊平——慢品 bar3 `{bz 8 8 8 &zkh 5/ 3/}` 的末拍两 16 分因此只剩 10.2px。
+       * 这里以放置后的拍格宽为权重等比放大：既保持附点/增时线原有比例，也保证密拍
+       * 的补宽在撑满后只增不减。
+       */
+      const segs0 = n.segments ?? []
+      const segW = (el: 'note' | 'aug' | 'dot'): number =>
+        segs0.filter((s) => s.el === el).reduce((sum, s) => sum + s.perBeat * s.beats, 0)
+      const bodyW0 = segW('note') || bodyDur
+      const dotW0 = segW('dot') || sp.dotDur
+      const augSegs0 = segs0.filter((s) => s.el === 'aug')
+      const augW0: number[] = []
+      for (let a = 0; a < sp.augCount; a++) {
+        // 每条增时线各自的宽不能取平均：段层补宽只落在密的那一拍（如末拍 22.4，其余 14）。
+        augW0.push(augSegs0[a] ? augSegs0[a].perBeat * augSegs0[a].beats : sp.augDur)
+      }
+      const oldW0 = bodyW0 + dotW0 + augW0.reduce((sum, v) => sum + v, 0)
       const buildSegs = (ww: number) => {
         const out: { x: number; perBeat: number; beats: number; el?: 'note' | 'aug' | 'dot' }[] = []
         let cx = n.x
-        out.push({ x: r1(cx), perBeat: r1(ww / total), beats: bodyDur, el: 'note' })
-        cx += (ww * bodyDur) / total
+        const k = oldW0 > 1e-9 ? ww / oldW0 : ww / total
+        const bw = oldW0 > 1e-9 ? bodyW0 * k : (ww * bodyDur) / total
+        out.push({ x: r1(cx), perBeat: r1(bw / Math.max(bodyDur, 1e-6)), beats: bodyDur, el: 'note' })
+        cx += bw
         for (let a = 0; a < sp.augCount; a++) {
-          const aw = (ww * sp.augDur) / total
+          const aw = oldW0 > 1e-9 ? augW0[a] * k : (ww * sp.augDur) / total
           out.push({ x: r1(cx), perBeat: r1(aw / Math.max(sp.augDur, 1e-6)), beats: sp.augDur, el: 'aug' })
           cx += aw
         }
         if (sp.dotDur > 0) {
-          const dw = (ww * sp.dotDur) / total
+          const dw = oldW0 > 1e-9 ? dotW0 * k : (ww * sp.dotDur) / total
           out.push({ x: r1(cx), perBeat: r1(dw / Math.max(sp.dotDur, 1e-6)), beats: sp.dotDur, el: 'dot' })
         }
         return out
