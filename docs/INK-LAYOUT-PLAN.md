@@ -197,3 +197,19 @@
 1. `INK_GAP` 默认 1 px（2026-12-30 用户改口径），**只有谱面设置 `minInkGap` 这一个用户可调项**（取值范围 0~5，步进 0.2，`spacing.ts` 的 `setInkGap` 钳制并写入；`H_GAP` 作为旧名保留当前值）。`minNoteW`/`digitSlotW` 等需求宽公式都读当前生效值：`digitSlotW` 叠加 `inkGapPx() - 1`，默认 1 时槽宽仍为 0.62em；调大即整体变疏。`ink.ts` 的墨迹右缘仍按基准数字槽 0.62em 算，不把间隙增量算成墨迹。
 2. 单个小节超宽：默认允许向右溢出 + 提示，不做自动等比缩放、不自动切开小节 —— 按拍板“先按建议”。
 3. 重排保持**用户显式点击**触发（不自动改源码）；是否在“本行超宽”提示处额外放一个“重排”直达按钮，可以后续再定。
+
+## 十、落地状态（2026-12-30 收口）
+
+> 本轮验收对象：`D:\蜗居笔记\悟乐居杂记\2.曲谱集` 下 72 份 `.jps` × 两种布局模式，
+> 钩子 `IJIPU_INK_CORPUS_DIR`；冒烟 `node dist-smoke/smoke.cjs`。
+
+- **已落地（批 1–5 的主干）**：
+  - `layout/ink.ts` 墨迹几何、`layout/budget.ts` 统一行宽预算（`fixedReserve`、`durationMinWidth`、`compressionFloor`、`fits`、`beatWidths`）。
+  - 单声部空间/时值、多声部 `placeVoiceBlock`、`{bz}`/`{dsb}`/`{tp}` 段层接入同一套最小墨迹占宽/拍格：`minNoteW = gridCeil10(noteSize*0.62 + 2*INK_GAP - 1 + 0.1 + extra)`，附点、倚音、变音角标、滑音、`&zkh/&ykh`、`&hx`、小节线都计入占位；行末小节线内缩 `barInset`，右内容界优先于末行对齐（`adj940` 等断言按新口径说明）。
+  - 段层：替谱按主旋律拍格（`beatToX`）放置而不是整颗长音均分；拍格不足时 `tpSlotX`/`bzSlotX` 只在 `[xContent0, xContent1]` 内重分配，不再用 `segScale` 硬压；末拍可单独补足；长音以增时线/附点收尾后、下一组无锚点时补一个 `inkGap`。
+  - 多声部空间优先：`perBeat` 用原始块宽，拍内链式最低需求 `segChainReq` 接入行宽预算；末行/末小节 `fillWholeBarLongNotes` 按拍权重撑满，不再把附点/增时线挤到格末。
+  - 附点：圆心按分段拍宽定位；**密集时居中**——常规仍贴在数字右缘 `DOT_AFTER_DIGIT_GAP` 处；当附点右侧余量小于左侧时，把圆心移到「数字墨迹右缘 + `INK_GAP` + 半附点」与「本格右缘 − 半附点」的中点，且不低于左侧最小间隙，避免附点顶到后一个元素。
+  - 增时线：方案 2 已落地（增时线固定在拍槽左缘，不再随数字格内偏移）；`adj905w` 阈值 3→6 的说明保留；多声部/段层增时线墨迹按实际拍槽末端计。
+- **验收读数**：冒烟全绿；语料 72 份 × 2 模式 0 条失败。完整 `npm run smoke`、`npm run lint` 与最终读数见 `.tmp/final-report.md`。
+- **本轮未做/留给后续**：批 6（`reflow/index.ts` 完全改走 `measureInkWidth` 与重排-布局同源断言）、批 7（`refineNoteInkByFont` 真字体结果回灌 `InkMetrics`、布局-色块同源全量回归、`docs/SPACE-LAYOUT.md`/`docs/ALIGNMENT-PRINCIPLES.md` 同步与 ERRORS-LOG 条目）。这两批不改变本轮的“72×2 全过、冒烟全绿”结论，但仍是方案里的未完成项。
+- **已知口径**：`INK_GAP` 默认 1px、`minInkGap` 可调（0~5）；语料钩子以 `minInkGap=2` 验收。小节线、括号、段层括号的横向占位都走同一预算；最终真实字形墨迹仍由 `refineNoteInkByFont` 兜底，真字体回灌属批 7。

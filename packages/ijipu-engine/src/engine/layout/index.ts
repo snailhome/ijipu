@@ -3386,6 +3386,29 @@ export function layoutScore(
         }
       }
     }
+    /**
+     * adj1361：替谱段每拍的最小墨迹占宽之和（按 `segBeatNeedsOf` 同一个“贴整拍”口径分组）。
+     * 替谱锚点对齐的是主音**数字位**；主音块居中时数字左侧的留白吃掉了锚点到格右端的空间
+     * （追光者 `bp1.5` 留白 5.8px、adj656 末拍留白 13.65px），替谱 16 分因此被挤到 < 9.2px。
+     * 这里只做判定数据：仅当该拍替谱所需宽 > 主音数字位右侧的格宽时，宿主音才左对齐；
+     * 普通主音、AJ2/Y3 之类 bz 段不受影响。
+     */
+    const tpBeatSum = new Map<number, number>()
+    {
+      const grp = result.groups[groupIndex]
+      for (const s of grp ? computeSegments(grp.music.tokens) : []) {
+        if (s.type !== 'tp') continue
+        let beat = 0
+        for (const t of s.tokens) {
+          if (t.kind !== 'note' && t.kind !== 'rest' && t.kind !== 'rhythm') continue
+          const d = tokenDuration(t)
+          const b = s.startBeat + (Math.abs(beat - Math.round(beat)) < 1e-3 ? Math.round(beat) : Math.floor(beat + 1e-9))
+          const w = minNoteW(m.noteSize, t.kind === 'note' ? noteExtraW(t, m.noteSize, accInk) : 0)
+          tpBeatSum.set(b, (tpBeatSum.get(b) ?? 0) + w)
+          beat += d
+        }
+      }
+    }
     if (segNeedsS.size > 0) {
       /** 本拍目标每拍宽：段层最密处需要的最小墨迹间隙（与断行同源） */
       const targetOf = (gb: number): number => {
@@ -3614,8 +3637,18 @@ export function layoutScore(
               // 段层宿主音若带增时线（如 `1-` 上叠 `{bz 8 8 8 5/ 3/}`），数字居中会让
               // 段层首拍只拿到补宽的右半；这里仅在“宿主有增时线且段层确实补了宽”时左对齐，
               // 把补出的宽度完整让给段层拍格。其余主音仍居中，避免 AJ2/adj657 等对齐回归。
-              const leadToSeg = segAddNote.has(n) && n.augCount > 0
-              blockX = leadToSeg ? curX : curX + Math.max(0, (noteElW - n.noteBodyW) / 2)
+              // adj1361：居中时数字左留白会吃掉段层首拍；仅当右侧邻居也是左对齐（带增时线
+              // 且段层补宽）时，左留白没有“下一音左留白”来补回，宿主音才改左对齐。
+              // 例：没烦恼 `5,` 宿主拍 + 下一音 `6,--` 左对齐；AJ2 的 `5` 后接居中的 `6/`，
+              // 两端左留白互相抵消，保持居中才不会破坏 2:1:1。
+              const nextNote = noteList[noteCursor]
+              const nextLeads = nextNote !== undefined && nextNote.barIdx === n.barIdx && segAddNote.has(nextNote) && nextNote.augCount > 0
+              const leftPad = Math.max(0, (noteElW - n.noteBodyW) / 2)
+              const gbNote = (barBase[n.barIdx] ?? 0) + Math.floor(n.beatPos + 1e-9)
+              // adj1361：替谱宿主音的数字位到格右端不够放本拍替谱时，左对齐把整块让给替谱。
+              const tpLead = segAddNote.has(n) && (tpBeatSum.get(gbNote) ?? 0) > noteElW - leftPad + 0.01
+              const leadToSeg = (segAddNote.has(n) && (n.augCount > 0 || nextLeads)) || tpLead
+              blockX = leadToSeg ? curX : curX + leftPad
             }
             const segments: { x: number; perBeat: number; beats: number; el?: 'note' | 'aug' | 'dot' }[] = []
             segments.push({ x: r1(blockX), perBeat: r1(n.noteBodyW / n.noteDur), beats: n.noteDur, el: 'note' })
@@ -6298,17 +6331,12 @@ function placeSegmentOverlays(
        *  ② 一拍里可能有**多个**主旋律音（`3/ 7,/`）⇒ 必须按"覆盖该拍位的那个音"分段插值，
        *     不能整拍线性插值（会把后面的音算到前一个音的槽里，替谱音跑到左边去）。
        */
-      for (let j = 0; j < cnt; j++) {
-        const s = spans[j]
-        if (beat >= s.startBeat - 1e-9 && beat < s.startBeat + s.beats - 1e-9) {
-          const n = placed[j].note
-          // adj1361：行末音的下一条是下一行行首，不能拿它的 x 当右端（会 < n.x 被压成 0）。
-          const nextX = placed[j + 1]?.note.x
-          let right = nextX !== undefined && nextX > n.x + 1e-6 ? nextX : n.x + (n.width ?? 0)
-          const t = s.beats > 1e-9 ? (beat - s.startBeat) / s.beats : 0
-          return n.x + Math.min(1, Math.max(0, t)) * Math.max(0, right - n.x)
-        }
-      }
+      // adj1361：替谱拍位必须落在主旋律自己的拍格上，不能把整颗长音均分。
+      // 主旋律长音的 `segments` 已按拍（并由 `segAddAug` 针对段层密度补宽）分好；
+      // 旧写法在整颗音内均匀插值，等于无视这些拍格：渡口 `3 - -` 的第 3 拍已补到 22.4px，
+      // 替谱第 2 拍却仍按 3 等分落在 83.5（实际拍格起点 74.7），两个 16 分只剩 16.7px。
+      // 改用 `beatToX`：整拍边界走 `segments[].x`，拍内细分在该拍格内线性；没有 segments 时
+      // 仍退回“本音范围内线性插值”。锚点仍由上面的 `mainXAtBeat` 直接返回，保证同拍同位。
       return beatToX(beat)
     }
     /**
@@ -6996,7 +7024,7 @@ function placeSegmentOverlays(
        */
       const tpSlotX = new Map<number, { x0: number; x1: number }>()
       if (isTp) {
-        const groups = new Map<number, { seq: number; beatAt: number; dur: number; minW: number }[]>()
+        const groups = new Map<number, { seq: number; beatAt: number; dur: number; minW: number; tailInk: boolean }[]>()
         let tb = 0
         let tseq = 0
         for (const t of seg.tokens) {
@@ -7007,13 +7035,18 @@ function placeSegmentOverlays(
           // adj1361：替谱音的最小宽按“墨迹 + 最小间隙”且计入倚音/变音/滑音右伸，
           // 否则单尾音或带附加墨迹的 16 分仍会贴住前音。
           const extra = t.kind === 'note' ? noteExtraW(t, ns) : 0
-          const item = { seq: tseq, beatAt: tb, dur: d, minW: minNoteW(ns, extra) }
+          const spT = splitNoteDur(t)
+          // 末拍以增时线/附点收尾时，主音拍格把墨迹贴在格右端（格内只剩 1.6px），
+          // 下一拍若没有主音锚点，必须再让出一个 inkGap，否则相邻拍墨迹不足 2px。
+          const tailInk = spT.augCount > 0 || spT.dotDur > 0
+          const item = { seq: tseq, beatAt: tb, dur: d, minW: minNoteW(ns, extra), tailInk }
           if (arr) arr.push(item)
           else groups.set(gb, [item])
           tseq++
           tb += d
         }
         const xOfTp = (b: number): number => xContent0 + (beatToXTp(envStart + b) - segNaturalXStart)
+        let prevLast: { tailInk: boolean } | null = null
         for (const arr of groups.values()) {
           // 同拍同位：落在主旋律音起点上的替谱音，x 必须与主旋律完全一致（adj629k）。
           // 只有当拍尾“最后一个主旋律锚点之后”还有细分音时，才在锚点之后重新分配。
@@ -7030,13 +7063,16 @@ function placeSegmentOverlays(
           for (let i = 0; i < arr.length; i++) {
             if (mainXAtBeat(envStart + arr[i].beatAt) !== null) anchors.push(i)
           }
+          // 本组第一个音没有主音锚点时，才在上一组以增时线/附点收尾后补一个 inkGap；
+          // 锚点音仍必须咬住主音数字位（同拍同位）。
+          const freeStart = xOfTp(arr[0].beatAt) + (prevLast?.tailInk ? inkGap() : 0)
           const runs: { from: number; to: number; start: number; end: number }[] = []
           if (anchors.length === 0) {
-            runs.push({ from: 0, to: arr.length, start: xOfTp(arr[0].beatAt), end: Math.min(xOfTp(arr[arr.length - 1].beatAt + arr[arr.length - 1].dur), noteClampRight) })
+            runs.push({ from: 0, to: arr.length, start: freeStart, end: Math.min(xOfTp(arr[arr.length - 1].beatAt + arr[arr.length - 1].dur), noteClampRight) })
           } else {
             const before = anchors[0]
             if (before > 0) {
-              runs.push({ from: 0, to: before, start: xOfTp(arr[0].beatAt), end: xOfTp(arr[before].beatAt) })
+              runs.push({ from: 0, to: before, start: freeStart, end: xOfTp(arr[before].beatAt) })
             }
             for (let k = 0; k < anchors.length - 1; k++) {
               const a = anchors[k]
@@ -7077,6 +7113,7 @@ function placeSegmentOverlays(
             const lastSlot = tpSlotX.get(notes[notes.length - 1].seq)
             if (lastSlot) lastSlot.x1 = run.end
           }
+          prevLast = arr[arr.length - 1]
         }
       }
       /**
@@ -7131,7 +7168,40 @@ function placeSegmentOverlays(
           const sumMin = info.reduce((s, x) => s + x.minSum, 0)
           const sumNat = info.reduce((s, x) => s + x.naturalW, 0)
           const slack = totalSpan - sumMin
-          if (info.some((x) => x.naturalW + 1e-6 < x.minSum) && slack >= -0.01 && sumNat > 1e-6) {
+          // adj1361：末拍内部细分（如 `3/. 2//`）按原网格映射时，末音起点可能越过 xContent1
+          // （没烦恼 duration：beat3 锚点 451.1，3.75 拍到 547.1 > 544.8，bz 被兜底压成 2px 并右溢）。
+          // 这种“自然拍尾越过右界”同样属于拍格不足，必须让本拍在 [xContent0, xContent1] 内重分配。
+          // adj1361：只有“某个段层音的**起点**已经越过内容右界”才是真正的拍格不足。
+          // 不能拿拍尾/末音终点比 xContent1：xContent1 已扣掉小节线内缩与尾括号，
+          // 正常贴到小节线/括号的 bz（如 AJ2）拍尾天然略大于 xContent1，
+          // 那样会误触发重分配，把 2:1:1 子拍比拉坏。
+          const naturalOverflow = items.some((it) => xOf(it.beatAt) > xContent1 + 0.01)
+          /**
+           * adj1361：**末拍单独补足**——段层收在小节线时，末拍的自然映射终点常停在
+           * 主旋律本音符的墨迹右缘（`beatToXEndOf(envEnd)`），而小节线内侧（`xContent1`）还有余量。
+           * 此时前面各拍自然格已够，只有末拍不足（敕勒歌 20.6<22.4、望月 18.4/32.8<22.4/33.6）。
+           * 不动任何拍起点：只把**末拍**的宽度补到 `minSum`（末拍起点保持自然 beat 锚点），
+           * 这样既不改“同拍位对齐”，也不去挪前面的拍。
+           */
+          const lastInfo = info[info.length - 1]
+          const lastNaturalEnd = Math.min(
+            xContent1,
+            xContent0 + (beatToXEndOf(envStart + segNaturalTotalBeat) - segNaturalXStart) * segScale,
+          )
+          const lastNaturalW = lastNaturalEnd - lastInfo.natStart
+          if (
+            lastNaturalW + 1e-6 < lastInfo.minSum &&
+            lastInfo.natStart + lastInfo.minSum <= xContent1 + 1e-6 &&
+            info.slice(0, -1).every((x) => x.naturalW + 1e-6 >= x.minSum)
+          ) {
+            const lastStart = lastInfo.natStart
+            let cur = lastStart
+            for (const n of lastInfo.arr) {
+              bzSlotX.set(n.seq, { x0: cur, x1: cur + n.minW })
+              cur += n.minW
+            }
+          } else
+          if ((naturalOverflow || info.some((x) => x.naturalW + 1e-6 < x.minSum)) && slack >= -0.01 && sumNat > 1e-6) {
             const weights = info.map((x) => Math.max(0, x.naturalW - x.minSum))
             const wsum = weights.reduce((a, b) => a + b, 0)
             const widths = info.map((x, i) => x.minSum + (wsum > 1e-9 ? (slack * weights[i]) / wsum : (slack * x.naturalW) / sumNat))
