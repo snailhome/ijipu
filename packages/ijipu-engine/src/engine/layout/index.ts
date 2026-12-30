@@ -1758,11 +1758,14 @@ export function layoutScore(
    * `5`）**拿不到额外宽度** ⇒ 段内 16 分音符被挤到 5px 互相重叠（用户报「音符挤在一起」）。
    * 这里算出段层的"每拍最小时值 + 倚音额外宽"，供主旋律行在拍级需求里取 `min/max` 合并。
    */
-  const segBeatNeedsCache = new Map<number, Map<number, { minDur: number; extra: number }>>()
-  const segBeatNeedsOf = (gi: number): Map<number, { minDur: number; extra: number }> => {
+  const segBeatNeedsCache = new Map<number, Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }>>()
+  const segBeatNeedsOf = (gi: number): Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }> => {
     const hit = segBeatNeedsCache.get(gi)
     if (hit) return hit
-    const out = new Map<number, { minDur: number; extra: number }>()
+    const out = new Map<number, { minDur: number; extra: number; sumMin?: number; sumAll?: number }>()
+    /** adj1361：只有“附点长音后还接同拍短音”的拍才按各音最小占宽之和定宽；
+     *  纯密拍（如 `1/ 2// 3//` 的 2:1:1）仍沿用时长比例口径，避免破坏段层子拍比例。 */
+    const mixDottedBeats = new Set<number>()
     const grp = result.groups[gi]
     if (grp) {
       for (const s of computeSegments(grp.music.tokens)) {
@@ -1792,14 +1795,30 @@ export function layoutScore(
            * 两者与主旋律不是"同一拍位上下叠"的关系，改基准会牵动既有全部几何。
            */
           const b = s.type === 'dsb' ? s.startBeat + beat : s.startBeat + (Math.abs(beat - Math.round(beat)) < 1e-3 ? Math.round(beat) : Math.floor(beat + 1e-9))
-          const e = out.get(b) ?? { minDur: Infinity, extra: 0 }
+          const e = out.get(b) ?? { minDur: Infinity, extra: 0, sumAll: 0 }
           e.minDur = Math.min(e.minDur, d)
           if (t.kind === 'note') e.extra = Math.max(e.extra, noteExtraW(t, m.noteSize, accInk))
+          /**
+           * adj1361（用户拍板 B）：`bz` 的拍宽不再按"最密音的速率 × 整拍"放大，
+           * 改成**这一拍实际各音最小占宽之和**（`3/. 2//` 这类附点+短音混合拍因此不再虚高）。
+           * 附点占宽 = 数字右缘到附点的固定间隙 + 附点本体；休止符同样要算。
+           */
+          const dotCount = t.kind === 'note' || t.kind === 'rest' ? (t.dots ?? 0) : 0
+          if (s.type === 'bz') {
+            const dotNeed = dotCount > 0 ? DOT_AFTER_DIGIT_GAP(m.noteSize) + dotBodyW(m.noteSize) * dotCount : 0
+            e.sumAll = (e.sumAll ?? 0) + minNoteW(m.noteSize, t.kind === 'note' ? noteExtraW(t, m.noteSize, accInk) : 0) + dotNeed
+            // 附点音在本拍内结束（后面还有同拍音）才触发“按最小宽顺序重排”
+            // 注意用段内本地拍位（`beat`）的小数部分；`b` 是含 `s.startBeat` 的全局拍号，
+            // 拿 `beat - b` 会把小数部分算成负数、把所有附点拍都误判成混合拍。
+            const localBeat = beat - Math.floor(beat + 1e-9)
+            if (dotCount > 0 && localBeat + d < 1 - 1e-9) mixDottedBeats.add(b)
+          }
           out.set(b, e)
           beat += d
         }
       }
     }
+    for (const [b, e] of out) if (mixDottedBeats.has(b)) e.sumMin = e.sumAll
     segBeatNeedsCache.set(gi, out)
     return out
   }
@@ -3433,6 +3452,8 @@ export function layoutScore(
       const targetOf = (gb: number): number => {
         const need = segNeedsS.get(gb)
         if (!need || !(need.minDur > 0)) return 0
+        // adj1361（用户拍板 B）：`bz` 按这一拍各音最小占宽之和定目标；dsb/tp 沿用原速率口径。
+        if (need.sumMin !== undefined && need.sumMin > 0) return Math.max(BPW_NATURAL, need.sumMin)
         return Math.max(BPW_NATURAL, minNoteW(m.noteSize, need.extra) / need.minDur)
       }
       /**
@@ -7144,7 +7165,21 @@ function placeSegmentOverlays(
        * 富余按原富余比例分；若会移动带主音锚点的拍起点，则整体放弃，保持原对齐口径。
        */
       const bzSlotX = new Map<number, { x0: number; x1: number }>()
-      if (seg.type === 'bz' && config.noteSpaceLayout === 'duration') {
+      const mixDottedBeats = new Set<number>()
+      {
+        let tb0 = 0
+        for (const t of seg.tokens) {
+          if (t.kind === 'barline' || t.kind === 'bracket' || !isDurational(t)) continue
+          const d0 = tokenDuration(t)
+          if ((t.kind === 'note' || t.kind === 'rest') && (t.dots ?? 0) > 0 && tb0 - Math.floor(tb0) + d0 < 1 - 1e-9) {
+            mixDottedBeats.add(Math.floor(tb0 + 1e-6))
+          }
+          tb0 += d0
+        }
+      }
+      // adj1361（用户拍板 B）：空间优先同样需要按"每音最小占宽"重排拍内，否则 `3/. 2//` 中
+      // 末音按比例仍只分到 7px；两种模式共用这一套。
+      if (seg.type === 'bz' && (config.noteSpaceLayout === 'duration' || mixDottedBeats.size > 0)) {
         const items: { seq: number; beatAt: number; dur: number; minW: number }[] = []
         let tb = 0
         let tseq = 0
@@ -7155,7 +7190,9 @@ function placeSegmentOverlays(
           const sp0 = splitNoteDur(t)
           if (sp0.augCount > 0) hasAug = true
           const extra = t.kind === 'note' ? noteExtraW(t, ns) : 0
-          const dotW = sp0.dotDur > 0 && t.kind === 'note' ? dotBodyW(ns) * Math.max(1, t.dots) : 0
+          // 附点占宽与 segBeatNeedsOf 的 sumMin 同口径（数字右缘到附点的固定间隙 + 附点本体）；
+          // 休止符的附点同样占位，漏掉会把 `0/. 5//` 的 5// 挤到 0 间隙。
+          const dotW = sp0.dotDur > 0 ? DOT_AFTER_DIGIT_GAP(ns) + dotBodyW(ns) * Math.max(1, t.dots) : 0
           const minW = minNoteW(ns, extra) + dotW
           items.push({ seq: tseq, beatAt: tb, dur: d, minW })
           tseq++
@@ -7175,6 +7212,13 @@ function placeSegmentOverlays(
           const info = gs.map(([g, arr]) => {
             const natStart = xOf(g)
             const natEnd = Math.min(xContent1, xOf(g + 1))
+            // 拍内“自然比例宽 < 该音最小宽”的拍也要重排：这正是 `3/. 2//`、`0/. 5//` 这类
+            // 附点/长音后接 16 分的场景（拍总宽够，但末音按比例只分到 7px）。
+            const anyNarrow = mixDottedBeats.has(g) && arr.some((it) => {
+              const a = xOf(it.beatAt)
+              const b = xOf(it.beatAt + it.dur)
+              return b - a + 1e-6 < it.minW
+            })
             return {
               g,
               arr,
@@ -7182,6 +7226,7 @@ function placeSegmentOverlays(
               naturalW: Math.max(0, natEnd - natStart),
               minSum: arr.reduce((s, n) => s + n.minW, 0),
               anchored: mainXAtBeat(envStart + g) !== null,
+              anyNarrow,
             }
           })
           const sumMin = info.reduce((s, x) => s + x.minSum, 0)
@@ -7203,6 +7248,27 @@ function placeSegmentOverlays(
            * 这样既不改“同拍位对齐”，也不去挪前面的拍。
            */
           const lastInfo = info[info.length - 1]
+          /**
+           * adj1361（用户拍板 B）：空间优先只重排“附点长音后接同拍短音”的拍。
+           * 这类拍按各音最小占宽之和定宽，拍起点仍锚在主音数字位；拍内先给每个音最小占宽，
+           * 余量再按时值分。不做整段重分配（那会因后续锚点拍起点不动而 abort）。
+           */
+          if (config.noteSpaceLayout !== 'duration') {
+            for (const inf of info) {
+              if (!mixDottedBeats.has(inf.g)) continue
+              const start = inf.natStart
+              const targetEnd = Math.min(xContent1, Math.max(inf.natStart + inf.minSum, xOf(inf.g + 1)))
+              const beatW = Math.max(0, targetEnd - start)
+              const leftover = Math.max(0, beatW - inf.minSum)
+              const sumDur = inf.arr.reduce((s, n) => s + n.dur, 0)
+              let c = start
+              for (const n of inf.arr) {
+                const w = n.minW + (sumDur > 1e-9 ? (leftover * n.dur) / sumDur : 0)
+                bzSlotX.set(n.seq, { x0: c, x1: c + w })
+                c += w
+              }
+            }
+          }
           const lastNaturalEnd = Math.min(
             xContent1,
             xContent0 + (beatToXEndOf(envStart + segNaturalTotalBeat) - segNaturalXStart) * segScale,
@@ -7220,7 +7286,7 @@ function placeSegmentOverlays(
               cur += n.minW
             }
           } else
-          if ((naturalOverflow || info.some((x) => x.naturalW + 1e-6 < x.minSum)) && slack >= -0.01 && sumNat > 1e-6) {
+          if (config.noteSpaceLayout === 'duration' && (naturalOverflow || info.some((x) => x.naturalW + 1e-6 < x.minSum || x.anyNarrow)) && slack >= -0.01 && sumNat > 1e-6) {
             const weights = info.map((x) => Math.max(0, x.naturalW - x.minSum))
             const wsum = weights.reduce((a, b) => a + b, 0)
             const widths = info.map((x, i) => x.minSum + (wsum > 1e-9 ? (slack * weights[i]) / wsum : (slack * x.naturalW) / sumNat))

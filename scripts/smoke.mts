@@ -26260,12 +26260,23 @@ function runAdj629Tests() {
   const kBz = kl.pages[0].brackets.filter((b) => b.layerScale !== undefined)
   const kZkh = kBz.find((b) => b.code === 'zkh')
   const kYkh = kBz.find((b) => b.code === 'ykh')
-  const kGapL = kZkh ? kTp[0].x - (kZkh.x + kZkh.width / 2) : Number.NaN
-  const kGapR = kYkh ? kYkh.x - kYkh.width / 2 - (kTp[4].x + Math.min(0.62 * defaultPageConfig.note_size, kTp[4].width)) : Number.NaN
+  // adj1361：括号间距按替谱层实际用的**墨迹右缘**（`digitSlotW + dotBodyW`，同 `inkWOf`）量；
+  // 末音 `1/.` 带附点，用占宽块右缘会把间隙算小（块里还有富余留白）。
+  const kInkL = kTp[0].x
+  const kInkR = kTp[4].x + digitSlotW(defaultPageConfig.note_size) + (kTp[4].token.dots > 0 ? dotBodyW(defaultPageConfig.note_size) : 0)
+  const kGapL = kZkh ? kInkL - (kZkh.x + kZkh.width / 2) : Number.NaN
+  const kGapR = kYkh ? kYkh.x - kYkh.width / 2 - kInkR : Number.NaN
   // adj664（用户要求「`(` 间距还可以再缩小」）：左括号取**半个间距** —— 它的基准是"音符块左缘"，
   // 数字墨迹还往右缩一段（块内居中留白），取满间距时视觉上比右侧松。
   check('adj629k/adj664 替谱两端的括号与音符**留出间距**（左端不再压住首音；左端为半个间距）',
     kGapL >= TP_BRACKET_GAP(defaultPageConfig.note_size) / 2 - 4 && kGapR >= TP_BRACKET_GAP(defaultPageConfig.note_size) - 1,
+    JSON.stringify({ gapL: kGapL, gapR: kGapR, want: TP_BRACKET_GAP(defaultPageConfig.note_size) }))
+  // adj1361（用户 2026-12-30 报 tp 两端括号太宽）：间距固定 = 0.5×字号；左端半个间距、右端一个间距。
+  // 负对照：旧的 0.75×字号（9.75px）时本断言红灯。
+  check('adj1361 替谱括号间距固定为 0.5×字号（左 1/2、右 1 个间距，不随段落变化）',
+    Math.abs(TP_BRACKET_GAP(defaultPageConfig.note_size) - defaultPageConfig.note_size * 0.5) < 1e-9 &&
+      Math.abs(kGapL - TP_BRACKET_GAP(defaultPageConfig.note_size) / 2) <= 1.2 &&
+      Math.abs(kGapR - TP_BRACKET_GAP(defaultPageConfig.note_size)) <= 1.2,
     JSON.stringify({ gapL: kGapL, gapR: kGapR, want: TP_BRACKET_GAP(defaultPageConfig.note_size) }))
   // 歌词：落在替谱覆盖区里的字跟着**替谱层的音**走（用户要求）
   const kLy = kl.pages[0].lyrics.filter((l) => l.line === 1)
@@ -36256,6 +36267,28 @@ async function runAdj1361InkGapSettingTests(): Promise<void> {
       const v = checkHorizontalInk(lay.pages, defaultPageConfig.note_size, 2)
       check(`adj1361 段层变音角标所在行横向墨迹全过（${mode}）`, v.length === 0,
         v.slice(0, 2).map(describeInkViolation).join('; '))
+    }
+  }
+
+  // adj1361（用户 2026-12-30 报《没烦恼》伴奏拍宽 + 拍板 B）：附点音后接同拍短音时，
+  // 该拍按各音最小占宽之和定宽（不再按最密音速率放大）：`3/. 2//` 的拍宽应约 28.7px，
+  // 不再虚高到 ~44.8px；附点后的 16 分仍留够墨迹间隙。
+  // 负对照：若撤销 B（`sumMin` 改回 `minNoteW/minDur`），拍宽回到 ~44.8px ⇒ 本断言红灯。
+  {
+    // 与《没烦恼》第 38 行同一构型（4 小节 + 末小节伴奏），行宽与真实谱一致。
+    const src =
+      'V: 1.0\nB: 附点混合拍\nD: C\nP: 4/4\n' +
+      'Q: 6,/ 2/ 2/ 2/ 2 (3/ 2/) | 1/ (1// 2//) (3/ 5// 3//) 2/ 2/ 2 | 3/. 5// 6, (1- | 1)- 3 2 | {bz &zkh 6,/ 2/ 2/ 2/ 2 3/. 2// } 5, 6,-- |\n'
+    const pr = parseJps(src)
+    for (const mode of ['space'] as const) {
+      const lay = layoutScore(pr, { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 2 })
+      const bz = lay.pages[0].notes.filter((n) => n.segment?.type === 'bz').sort((a, b) => a.x - b.x)
+      const lastBeat = bz.filter((n) => n.beatPos >= 3 - 1e-6)
+      const beatW = lastBeat.length >= 2 ? lastBeat[lastBeat.length - 1].x + lastBeat[lastBeat.length - 1].width - lastBeat[0].x : NaN
+      const v = checkHorizontalInk(lay.pages, defaultPageConfig.note_size, 2)
+      check(`adj1361 附点+短音拍按最小占宽定宽且不重叠（${mode}）`,
+        lastBeat.length === 2 && beatW > 0 && beatW <= 31 && v.length === 0,
+        `beatW=${beatW.toFixed(2)} last=${lastBeat.map((n) => `${n.x.toFixed(1)}+${n.width.toFixed(1)}`).join(',')} v=${v.slice(0, 1).map(describeInkViolation).join('; ')}`)
     }
   }
 
