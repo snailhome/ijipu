@@ -7060,6 +7060,92 @@ function placeSegmentOverlays(
           }
         }
       }
+      /**
+       * adj1361：`bz` 段内按拍最小墨迹宽重分配。
+       *
+       * 长音主音的拍格可能不均分（数字相对 segments 起点有 `off`），段层若完全跟着主音拍格走，
+       * 前半拍拿得过多、后半拍不够（实测 慌 bar0：bp2 拿 48.8、bp3 只剩 36.9，而四个 16 分
+       * 至少要 44.8）。这里只在“某拍自然格宽 < 该拍段层最小宽”时启用：每拍先保最小宽，
+       * 富余按原富余比例分；若会移动带主音锚点的拍起点，则整体放弃，保持原对齐口径。
+       */
+      const bzSlotX = new Map<number, { x0: number; x1: number }>()
+      if (seg.type === 'bz' && config.noteSpaceLayout === 'duration') {
+        const items: { seq: number; beatAt: number; dur: number; minW: number }[] = []
+        let tb = 0
+        let tseq = 0
+        let hasAug = false
+        for (const t of seg.tokens) {
+          if (t.kind === 'barline' || t.kind === 'bracket' || !isDurational(t)) continue
+          const d = tokenDuration(t)
+          const sp0 = splitNoteDur(t)
+          if (sp0.augCount > 0) hasAug = true
+          const extra = t.kind === 'note' ? noteExtraW(t, ns) : 0
+          const dotW = sp0.dotDur > 0 && t.kind === 'note' ? dotBodyW(ns) * Math.max(1, t.dots) : 0
+          const minW = minNoteW(ns, extra) + dotW
+          items.push({ seq: tseq, beatAt: tb, dur: d, minW })
+          tseq++
+          tb += d
+        }
+        if (!hasAug && items.length > 0) {
+          const groups = new Map<number, typeof items>()
+          for (const it of items) {
+            const gb = Math.floor(it.beatAt + 1e-6)
+            const arr = groups.get(gb)
+            if (arr) arr.push(it)
+            else groups.set(gb, [it])
+          }
+          const gs = [...groups.entries()].sort((a, b) => a[0] - b[0])
+          const xOf = (b: number): number => xContent0 + (beatToX(envStart + b) - segNaturalXStart) * segScale
+          const totalSpan = xContent1 - xContent0
+          const info = gs.map(([g, arr]) => {
+            const natStart = xOf(g)
+            const natEnd = Math.min(xContent1, xOf(g + 1))
+            return {
+              g,
+              arr,
+              natStart,
+              naturalW: Math.max(0, natEnd - natStart),
+              minSum: arr.reduce((s, n) => s + n.minW, 0),
+              anchored: mainXAtBeat(envStart + g) !== null,
+            }
+          })
+          const sumMin = info.reduce((s, x) => s + x.minSum, 0)
+          const sumNat = info.reduce((s, x) => s + x.naturalW, 0)
+          const slack = totalSpan - sumMin
+          if (info.some((x) => x.naturalW + 1e-6 < x.minSum) && slack >= -0.01 && sumNat > 1e-6) {
+            const weights = info.map((x) => Math.max(0, x.naturalW - x.minSum))
+            const wsum = weights.reduce((a, b) => a + b, 0)
+            const widths = info.map((x, i) => x.minSum + (wsum > 1e-9 ? (slack * weights[i]) / wsum : (slack * x.naturalW) / sumNat))
+            const starts: number[] = []
+            let ok = true
+            let cur = xContent0
+            for (let i = 0; i < info.length; i++) {
+              const inf = info[i]
+              const st = i === 0 ? xContent0 : inf.anchored ? inf.natStart : cur
+              if (inf.anchored && Math.abs(st - inf.natStart) > 0.01) { ok = false; break }
+              starts.push(st)
+              cur = st + widths[i]
+            }
+            if (ok && Math.abs(cur - xContent1) <= 0.75) {
+              for (let i = 0; i < info.length; i++) {
+                const inf = info[i]
+                const start = starts[i]
+                const end = i + 1 < info.length ? starts[i + 1] : xContent1
+                const leftover = end - start - inf.minSum
+                if (leftover < -0.01) { ok = false; break }
+                const sumDur = inf.arr.reduce((s, n) => s + n.dur, 0)
+                let c = start
+                for (const n of inf.arr) {
+                  const w = n.minW + (sumDur > 1e-9 ? (leftover * n.dur) / sumDur : 0)
+                  bzSlotX.set(n.seq, { x0: c, x1: c + w })
+                  c += w
+                }
+              }
+              if (!ok) bzSlotX.clear()
+            }
+          }
+        }
+      }
       for (const t of seg.tokens) {
         if (t.kind === 'barline' || t.kind === 'bracket') continue
         if (!isDurational(t)) continue
@@ -7094,6 +7180,11 @@ function placeSegmentOverlays(
         if (tpSlot) {
           bx0 = tpSlot.x0
           bx1 = tpSlot.x1
+        }
+        const bzSlot = bzSlotX.get(seq)
+        if (bzSlot) {
+          bx0 = bzSlot.x0
+          bx1 = bzSlot.x1
         }
         beat += dur
         /**
