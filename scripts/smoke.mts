@@ -23244,6 +23244,20 @@ function runAdj1324Tests() {
     !/^Q: \["1\."/m.test(rv2.source) && /\["1\."/.test(rv2.source) && parseJps(rv2.source).errors.length === 0,
     rv2.source)
 
+  // 用户 2026-12-31：`["n."` 落在行末时，要随下一小节移到下一行行首（不能留在上一行末尾）
+  const voltaLineEnd = H + 'Q: 1 2 3 4 | 5 6 7 1 |["1." 2 3 4 5 | 6 7 1 2 |\n'
+  const rvLineEnd = reflowJps(voltaLineEnd, { maxMeasuresPerLine: 2 })
+  const rvLineEndQ = rvLineEnd.source.split('\n').filter((l) => l.startsWith('Q'))
+  check('adj1361 重排：`["1."` 落在行末时移到下一行行首',
+    rvLineEndQ.length === 2 &&
+      /^Q: 1 2 3 4 \| 5 6 7 1 \|$/.test(rvLineEndQ[0]) &&
+      /^Q: \["1\." 2 3 4 5 \|/.test(rvLineEndQ[1]) &&
+      parseJps(rvLineEnd.source).errors.length === 0,
+    rvLineEnd.source)
+  check('adj1361 重排：`["1."` 移到行首后再次重排保持不变',
+    reflowJps(rvLineEnd.source, { maxMeasuresPerLine: 2 }).source === rvLineEnd.source,
+    reflowJps(rvLineEnd.source, { maxMeasuresPerLine: 2 }).source)
+
   const rRatio = reflowJps(src, { fixedInkRatio: 0.3, pageConfig: { ...defaultPageConfig, margin_left: 150, margin_right: 150 } })
   check('adj1324 固定占宽比例也会断行（窄页 + 30%）', countQ(rRatio.source) > 2 && seqOf(rRatio.source).totalMs === s0.totalMs, rRatio.source)
 

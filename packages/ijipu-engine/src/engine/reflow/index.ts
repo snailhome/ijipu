@@ -628,7 +628,9 @@ function ensureEndBarline(tokens: MusicToken[]): MusicToken[] {
 /**
  * adj1324：`|"p:5/4"` / `|"d:1=D"` 作用在**下一小节**，不是上一行的收尾。
  * 重排把行断在这个小节线之后时，把拍号/转调备注搬到**下一行行首**的隐藏小节线上；
- * 上一行只留原来的线型/反复/跳房子等。这样显示也在行首（“裸起开头”）。
+ * 上一行只留原来的线型/反复等。这样显示也在行首（“裸起开头”）。
+ * adj1361（用户 2026-12-31）：`["n."` 同样作用在下一小节——落在行末时也搬到下一行行首，
+ * 不能在上一行末尾出现一个孤零零的房子起点（与 E-2026-611 的 p:/d:/[ 同一口径）。
  */
 function moveMeasureChangesToLineStart(pieces: MusicToken[][]): void {
   for (let row = 0; row + 1 < pieces.length; row++) {
@@ -636,15 +638,37 @@ function moveMeasureChangesToLineStart(pieces: MusicToken[][]): void {
     const next = pieces[row + 1]
     if (cur.length === 0 || next.length === 0) continue
     const last = cur[cur.length - 1]
-    if (last.kind !== 'barline' || last.voltaOnly) continue
+    if (last.kind !== 'barline') continue
+    if (last.voltaOnly) {
+      if (last.voltaStart) {
+        cur.pop()
+        next.unshift(last)
+      }
+      continue
+    }
+    const hasVolta = last.voltaStart !== undefined
     const meter = last.comment !== undefined && /p\s*:\s*\d+\s*\/\s*\d+/i.test(last.comment)
-    if (!meter && !last.keyChange) continue
-    const lead: BarlineToken = { kind: 'barline', type: '|/', pos: last.pos, raw: '|/', bareAnnotation: true }
-    if (last.comment !== undefined) lead.comment = last.comment
-    if (last.keyChange !== undefined) lead.keyChange = last.keyChange
-    delete last.comment
-    delete last.keyChange
-    next.unshift(lead)
+    if (!meter && !last.keyChange && !hasVolta) continue
+    if (meter || last.keyChange) {
+      const lead: BarlineToken = { kind: 'barline', type: '|/', pos: last.pos, raw: '|/', bareAnnotation: true }
+      if (last.comment !== undefined) lead.comment = last.comment
+      if (last.keyChange !== undefined) lead.keyChange = last.keyChange
+      delete last.comment
+      delete last.keyChange
+      next.unshift(lead)
+    }
+    if (hasVolta) {
+      const anno: BarlineToken = {
+        kind: 'barline',
+        type: '|',
+        voltaStart: last.voltaStart,
+        voltaOnly: true,
+        pos: last.pos,
+        raw: '[',
+      }
+      delete last.voltaStart
+      next.unshift(anno)
+    }
   }
 }
 
