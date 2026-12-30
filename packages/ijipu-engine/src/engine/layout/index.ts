@@ -8247,8 +8247,22 @@ export function keepBarlinesOutOfInk(pages: ScorePage[], config: PageConfig): vo
     // 线被推到「前音右墨迹 + 4px」时正好压进括号墨迹（语料里 9 处 0.2~1px）。
     // 现在把括号当独立墨迹项一起参与选位：线落在「前音右墨迹」与「后一项（音/括号）左墨迹」之间。
     type RowItem = { x: number; left: number; right: number; tail: boolean; bracket: boolean }
+    // adj1361（用户 2026-12-30 报《知否知否》小节线钻进临时多声部）：
+    // 同一行可能有上下两层声部，上层音符的 y 在线顶之上；按 y 过滤会把它们当空气，
+    // 线就被推到两层声部中间。这里改为按**同一组（同一行）**取障碍：上下声部都参与选位。
+    const lineGroup = line.id?.group
+    // 单测里的最小假页没有 id（只给 y）；真实页一定有 id。
+    // 注意 group 是“一条 Q 行”，可能跨多个视觉行；同一视觉行靠 parentY（段层音）或 y 区间（主音）判定。
+    const inLineRow = (n: { y: number; parentY?: number }): boolean =>
+      n.parentY !== undefined
+        ? n.parentY > line.yTop - 2 && n.parentY < line.yBottom + 2
+        : n.y > line.yTop - 2 && n.y < line.yBottom + 2
     const rowNotes: RowItem[] = page.notes
-      .filter((n) => n.y > line.yTop - 2 && n.y < line.yBottom + 2)
+      .filter((n) =>
+        lineGroup !== undefined && n.id !== undefined
+          ? n.id.group === lineGroup && inLineRow(n)
+          : n.y > line.yTop - 2 && n.y < line.yBottom + 2,
+      )
       .map((n) => {
         const hasTail = n.token.dots > 0 || n.token.augmentCount > 0
         return {
@@ -8260,7 +8274,11 @@ export function keepBarlinesOutOfInk(pages: ScorePage[], config: PageConfig): vo
         }
       })
     const rowBrackets: RowItem[] = (page.brackets ?? [])
-      .filter((b) => b.yTop > line.yTop - 2 && b.yTop < line.yBottom + 2)
+      .filter((b) =>
+        lineGroup !== undefined
+          ? b.group === lineGroup && b.yTop > line.yTop - 2 && b.yTop < line.yBottom + 2
+          : b.yTop > line.yTop - 2 && b.yTop < line.yBottom + 2,
+      )
       .map((b) => ({ x: b.x, left: b.x - b.width / 2, right: b.x + b.width / 2, tail: false, bracket: true }))
     const items = [...rowNotes, ...rowBrackets].sort((a, b) => a.x - b.x)
     let prev: RowItem | undefined

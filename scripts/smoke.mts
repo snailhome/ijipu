@@ -23372,6 +23372,29 @@ function runAdj1324Tests() {
     tightPage.barlines[1].x > 160 && tightPage.barlines[1].x < 170,
     `line=${tightPage.barlines[1].x}`)
 
+  // adj1361（用户 2026-12-30 报《知否知否》）：临时多声部的上层音在行顶之上，
+  // 选避让空档时必须按“同一行（group）”把上下声部都算作障碍，不能按小节线的 y 范围过滤。
+  // 负对照：若退回 y 过滤，上层音 @390 会被忽略，线会落到 400.1（压进 390..410 的墨迹）。
+  const voicePage = {
+    width: 595,
+    barlines: [
+      { x: 300, width: 1, yTop: 50, yBottom: 90, id: { page: 0, voice: 1, group: 5, index: 0 } },
+    ],
+    notes: [
+      { x: 240, width: 30, inkRightX: 300.2, y: 70, token: { dots: 1, augmentCount: 0 }, id: { page: 0, voice: 1, group: 5, index: 1 } },
+      { x: 390, width: 20, inkLeftX: 390, y: 40, parentY: 50, token: { dots: 0, augmentCount: 0 }, id: { page: 0, voice: 1, group: 5, index: 2 } },
+      { x: 500, width: 20, inkLeftX: 500, y: 70, token: { dots: 0, augmentCount: 0 }, id: { page: 0, voice: 1, group: 5, index: 3 } },
+    ],
+    brackets: [],
+    barNumbers: [{ x: 300 }],
+    voiceBlocks: [],
+  } as unknown as Parameters<typeof keepBarlinesOutOfInk>[0][number]
+  keepBarlinesOutOfInk([voicePage], defaultPageConfig)
+  const voiceBarX = voicePage.barlines[0].x
+  check('adj1361 多声部上层音（行顶之上）也参与小节线避让，线落在主音与上层首音之间',
+    voiceBarX > 304.7 && voiceBarX < 385.5 && voiceBarX < 390 && voicePage.barNumbers[0].x === voiceBarX,
+    `line=${voiceBarX} bn=${voicePage.barNumbers[0].x}`)
+
   const alignRefSrc = H + 'Q: 1 1 7 6 | 5 6 1 - | 0 0 0 0 | 0 (4 3) - |\nQ: 6, 1 1 7, | 1 - - - ||\n'
   const alignRefPage = layoutScore(parseJps(alignRefSrc), defaultPageConfig).pages[0]
   const alignYs = [...new Set(alignRefPage.barlines.map((b) => b.yTop))]
