@@ -20,7 +20,7 @@ import { Modal } from '../ui/Modal'
 import { useDocStore } from '../store/docStore'
 import { useUiStore, dockModeOf } from '../store/uiStore'
 import type { DockMode } from '../store/uiStore'
-import { clampEditorFontSize, EDITOR_FONT_OPTIONS, EDITOR_FONT_SIZE_RANGE, localAssetRefs, nonDefaultConfigKeys, SCORE_FONT_OPTIONS, SEGMENT_ROW_GAP_DEFAULT } from '@ijipu/engine'
+import { clampEditorFontSize, EDITOR_FONT_OPTIONS, EDITOR_FONT_SIZE_RANGE, INK_GAP_DEFAULT, INK_GAP_MAX, INK_GAP_MIN, INK_GAP_STEP, localAssetRefs, nonDefaultConfigKeys, SCORE_FONT_OPTIONS, SEGMENT_ROW_GAP_DEFAULT } from '@ijipu/engine'
 // adj629x：恢复默认的草稿**整份替换**（纯函数，见该文件头的踩坑说明）
 import { draftAfterReset } from './pageConfigReset'
 import { THEMES, type ThemeMode } from '../brand/themes'
@@ -145,6 +145,8 @@ const TAB_CONFIG_KEYS: Partial<Record<TabId, readonly string[]>> = {
     'height_shengbu',
     'segmentRowGap',
     'noteSpaceLayout',
+    // adj1361：最小墨迹间隙（唯一疏密度开关，L2 随谱走）
+    'minInkGap',
     'lianyinxian_type',
     'align_min_bars',
     // adj629z：方框小节序号两项（adj625 加的行）此前漏登记 —— 漏了只是"当页非默认计数"少算这两项
@@ -963,6 +965,17 @@ export function PageConfigDialog({
                 <option value="duration">{tt('时值优先')}</option>
               </select>
             </Row>
+            {/* adj1361（用户 2026-12-29）：最小墨迹间隙——唯一疏密度开关，两种布局共用；2026-12-30 用户口径 0~5px、默认 1、步进 0.2 */}
+            <Row label={tt('最小墨迹间隙')} mark={isNonDefault('minInkGap')}>
+              <NumInput
+                label=""
+                value={draft.minInkGap}
+                range={[INK_GAP_MIN, INK_GAP_MAX]}
+                step={INK_GAP_STEP}
+                decimals={1}
+                onChange={(v) => updateDraft({ minInkGap: Number.isFinite(v) ? Math.min(INK_GAP_MAX, Math.max(INK_GAP_MIN, v)) : INK_GAP_DEFAULT })}
+              />
+            </Row>
             <Row label={tt('连音线样式')} mark={isNonDefault('lianyinxian_type')}>
               <select
                 value={draft.lianyinxian_type}
@@ -1417,15 +1430,18 @@ function NumInput(props: {
   range?: readonly [number, number]
   /** 步长（默认 1） */
   step?: number
+  /** 小数位数（默认 0 = 整数；0.2 步进的字段传 1） */
+  decimals?: number
 }) {
-  const { label = '', value, onChange, range, step = 1 } = props
+  const { label = '', value, onChange, range, step = 1, decimals = 0 } = props
   const min = range?.[0]
   const max = range?.[1]
   const clampV = (v: number): number => {
-    let n = Math.round(v)
+    const factor = 10 ** decimals
+    let n = Math.round(v * factor) / factor
     if (min !== undefined) n = Math.max(min, n)
     if (max !== undefined) n = Math.min(max, n)
-    return n
+    return Math.round(n * factor) / factor
   }
   /** 编辑中的文本；非 null = 正在输入（此时**不**钳制、也不回写） */
   const [draft, setDraft] = useState<string | null>(null)
@@ -1454,7 +1470,7 @@ function NumInput(props: {
     }
     setDraft(null)
   }
-  const scrub = useNumberScrub(value, onChange, { step, min, max, coarse: coarseFor(range) })
+  const scrub = useNumberScrub(value, onChange, { step, min, max, coarse: coarseFor(range), decimals })
   const dec = useHoldRepeat(() => onChange(clampV(value - step)))
   const inc = useHoldRepeat(() => onChange(clampV(value + step)))
   return (
@@ -1467,7 +1483,7 @@ function NumInput(props: {
         className={`num-field${scrub.scrubbing ? ' is-scrubbing' : ''}`}
         type="number"
         // 手机弹数字键盘（并给出"完成"键）；桌面仍是普通数字框（保留原生上下小按钮）
-        inputMode="numeric"
+        inputMode={decimals > 0 ? 'decimal' : 'numeric'}
         enterKeyHint="done"
         step={step}
         min={min}

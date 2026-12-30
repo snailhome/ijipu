@@ -777,7 +777,7 @@ Q:1 2 3 4|
 ```text
 > ijipu cli doctor
 iJipu CLI doctor
-  可设置项：55 个（含可选字段 5 个）
+  可设置项：56 个（含可选字段 5 个）
   能力：svg ✓｜midi ✓｜位图(png/jpg/pdf) ✗（需桌面端隐藏窗口渲染）｜音频(wav) ✗（需音色库合成）｜视频(mp4) ✗（需桌面端隐藏窗口）
   提示：位图/音频在桌面端 exe 内可用；独立 Node 环境只能用 svg/midi ✓
 ```

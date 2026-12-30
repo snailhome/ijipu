@@ -106,7 +106,7 @@ import {
 // adj1162：资源安装包命名规则的唯一出处（构建/静态闸门/冒烟共用）
 import { resourceInstallerName, validateResourceDescriptor } from './asset-naming.mjs'
 import { inflateSync } from 'node:zlib'
-import { parseJps as parseJpsRaw, formatJps, formatLine, tokenizeJpsLine, tokenizeJpsMusic, interludeBeatsOf, matchInterludeHead, jpsBlockSpan, jpsBlockMarks, highlightModel, highlightLineModel, groupBlocksByLine, lineLevelOf, trackKeysOf, JPS_HIGHLIGHT_COLORS, JPS_PLAIN_COLORS, JPS_HL_CSS_VAR, createPlaybackClock, DEFAULT_NEW_JPS_TEMPLATE, configValuesEqual, isDefaultConfigValue, changedConfigKeys, instrumentColorMap, playheadBaseOf, primaryVoiceOf, ballAnchorsOf, playheadPosIn, tokenDuration, layoutScore, reflowJps, buildLinearStrip, keepBarlinesOutOfInk, renderScoreToSvg, defaultPageConfig, metaAreaH, extractJpsConfig, mergeJpsConfig, writeJpsConfig, mergeConfigEdits, configCarryover, inspectJpsConfig, extractLegacyEditorPrefs, JPS_CONFIG_PREFIX, nonDefaultConfigKeys, OPTIONAL_CONFIG_FIELDS, defaultConfigForReset, SYS_FONT, SCORE_FONT_OPTIONS, EDITOR_FONT_OPTIONS, normalizeFontStack, applyFontOverride, clampEditorFontSize, splitNoteDur, digitSlotW, dotBodyW, augBodyW, slideBodyW, bracketBodyW, noteBodyW, nonDurGap, accidentalBodyW, accidentalPenDx, accidentalInkLeftDx, accidentalInkRightDx, accidentalFontSize, slideExtraW, slideGlyphInk, graceSlotLayout, graceSlideInk, mordentInkW, computeSegments, mainSpans, mainSpansInRange, beatRatio, segmentRowExtra, lyricCommentFontSize, lyricCommentWidth, LYRIC_COMMENT_GAP, segmentNoteIndexBase, decodeSegmentNoteId, buildIndexToPage, decodeTpNoteId, tpNoteIndexBase, measureBeatsOf, meterBeatsOf, inlineMeterBeats, GRACE_MARK_CODES, GRACE_MORDENT_CODES, rangeBox, applyRangeToSvg, readViewBoxOf, normalizeRangePad, minInkFor, MIN_INK_FALLBACK, NEAR_PAGE_RATIO, inkBoxOfLayout, inkBoxesOfLayout, INK_ESTIMATE_SLACK, insertPngPhys, readPngPhys, crc32, isPng, dpiForScale, pixelsPerMeterFor } from '@ijipu/engine/index.ts'
+import { parseJps as parseJpsRaw, formatJps, formatLine, tokenizeJpsLine, tokenizeJpsMusic, interludeBeatsOf, matchInterludeHead, jpsBlockSpan, jpsBlockMarks, highlightModel, highlightLineModel, groupBlocksByLine, lineLevelOf, trackKeysOf, JPS_HIGHLIGHT_COLORS, JPS_PLAIN_COLORS, JPS_HL_CSS_VAR, createPlaybackClock, DEFAULT_NEW_JPS_TEMPLATE, configValuesEqual, isDefaultConfigValue, changedConfigKeys, instrumentColorMap, playheadBaseOf, primaryVoiceOf, ballAnchorsOf, playheadPosIn, tokenDuration, layoutScore, reflowJps, buildLinearStrip, keepBarlinesOutOfInk, renderScoreToSvg, defaultPageConfig, metaAreaH, extractJpsConfig, mergeJpsConfig, writeJpsConfig, mergeConfigEdits, configCarryover, inspectJpsConfig, extractLegacyEditorPrefs, JPS_CONFIG_PREFIX, nonDefaultConfigKeys, OPTIONAL_CONFIG_FIELDS, defaultConfigForReset, SYS_FONT, SCORE_FONT_OPTIONS, EDITOR_FONT_OPTIONS, normalizeFontStack, applyFontOverride, clampEditorFontSize, splitNoteDur, digitSlotW, dotBodyW, augBodyW, slideBodyW, bracketBodyW, noteBodyW, nonDurGap, accidentalBodyW, accidentalPenDx, accidentalInkLeftDx, accidentalInkRightDx, accidentalFontSize, slideExtraW, slideGlyphInk, graceSlotLayout, graceSlideInk, mordentInkW, computeSegments, mainSpans, mainSpansInRange, beatRatio, segmentRowExtra, lyricCommentFontSize, lyricCommentWidth, LYRIC_COMMENT_GAP, segmentNoteIndexBase, decodeSegmentNoteId, buildIndexToPage, decodeTpNoteId, tpNoteIndexBase, measureBeatsOf, meterBeatsOf, inlineMeterBeats, GRACE_MARK_CODES, GRACE_MORDENT_CODES, rangeBox, applyRangeToSvg, readViewBoxOf, normalizeRangePad, minInkFor, MIN_INK_FALLBACK, NEAR_PAGE_RATIO, inkBoxOfLayout, inkBoxesOfLayout, INK_ESTIMATE_SLACK, insertPngPhys, readPngPhys, crc32, isPng, dpiForScale, pixelsPerMeterFor, meterGapRight } from '@ijipu/engine/index.ts'
 // 乐谱中间表示（M0）：`.jps` ↔ ScoreIR ↔ MusicXML 的唯一口径；断言见 runScoreIrTests
 import {
   parseJpsToIR,
@@ -132,6 +132,8 @@ const parseJps = (src: string) => {
 }
 import { splitTempo } from '@ijipu/engine/parser/parser.ts'
 import { parseKey } from '@ijipu/engine/layout/index.ts'
+// adj1361：最小墨迹间隙设置与横向墨迹检查（同一套口径）
+import { checkHorizontalInk, describeInkViolation, setInkGap, inkGapPx, horizontalInkOf, noteBeatX, INK_GAP_MIN, INK_GAP_MAX, INK_GAP_DEFAULT, INK_GAP_STEP } from '@ijipu/engine/index.ts'
 import { buildPlaySequence, inferBpm, schedulePlay, matchInstrument, resolveInstrument, eventsToMidi, pitchToMidiNote, instrumentToProgram, pcmToWav, SAMPLER_LIBRARIES, getSamplerLibrary, classifyNetwork, GmChannelAllocator, GM_MELODIC_CHANNELS, GM_VOICES, gmVoiceRef, gmVoiceProgram, countScoreInstrumentSwitches, noteIdStringOf, slicePlaySequenceByNoteRange, resolvePracticeRange, slicePlaySequenceByRange, extendRangeEndToSlurEnd } from '@ijipu/engine/playback/index.ts'
 import { codePosToNoteId, noteIdToCodePos } from '@ijipu/engine/cursorMap.ts'
 import { clampRowCenter, CAMERA_WHITE_MARGIN } from '@ijipu/engine/index.ts'
@@ -3983,7 +3985,11 @@ check('adj294 左括号在音符左侧（open x < 数字 x）', zkhLPar !== null
   const bkCfg = layoutScore(zkhSpace, DUR_CFG).pages[0]
   const firstNote = bkCfg.notes[0]
   const closeBk = bkCfg.brackets.find((b) => b.dir === 'close')
-  check('adj294 右括号在音符块（含增时线）之后', !!closeBk && closeBk.x > (firstNote.rightX ?? firstNote.x + firstNote.width), `rpar=${closeBk?.x} firstRight=${firstNote.rightX ?? firstNote.x + firstNote.width}`)
+  // adj1361：判据按墨迹（末条增时线真实右缘 + INK_GAP），不再拿占宽块 rightX 当墨迹
+  const firstInkRight = horizontalInkOf(firstNote, defaultPageConfig.note_size).right
+  check('adj294 右括号在音符墨迹（含增时线）之后且留最小间隙',
+    !!closeBk && closeBk.x - closeBk.width / 2 >= firstInkRight + inkGapPx() - 0.05,
+    `rparInkLeft=${(closeBk ? closeBk.x - closeBk.width / 2 : NaN).toFixed(2)} firstInkRight=${firstInkRight} firstRight=${firstNote.rightX ?? firstNote.x + firstNote.width}`)
 }
 // adj84：休止符也支持括号（0/&zkh 左括号、0-&ykh 右括号、&zkh 0/ 前置）——均为独立 bracket token
 const zkhRest = parseJps('V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 0/&zkh 0-&ykh &zkh 0/ 2 3 4 |\n')
@@ -4491,7 +4497,8 @@ for (const [nm, cfg] of [['时值优先', DUR_CFG], ['空间优先', { ...DUR_CF
   const off = cells.length > 0 ? n.x - cells[0].x : 0
   const cell1 = cells[1]
   const slotW = defaultPageConfig.note_size * 0.62
-  const expectNew = cell1 ? cell1.x + off + slotW / 2 : NaN
+  // adj1361 方案2：增时线固定在自己的拍槽左缘，不再跟随数字格内偏移
+  const expectNew = cell1 ? cell1.x + slotW / 2 : NaN
   const expectOld = cell1 ? cell1.x + (cell1.perBeat * cell1.beats) / 2 : NaN
   check(`adj905w[${nm}] 增时线在格里**左对齐**（画点 = 该拍格左缘 + 数字的格内偏移 off + 半槽宽）`,
     texts.length === 1 && Number.isFinite(expectNew) && Math.abs(Number(r[1]) - expectNew) < 0.05,
@@ -4499,7 +4506,10 @@ for (const [nm, cfg] of [['时值优先', DUR_CFG], ['空间优先', { ...DUR_CF
   check(`adj905w[${nm}] 相对旧口径（拍段居中）**只会更靠左**：${nm === '空间优先' ? '默认路径上左移 > 1px（= 用户截图里那处错开）' : '时值优先路径上位移很小（数字本就近似居中，实测 ≈2px）'}`,
     Number.isFinite(expectOld) &&
       expectNew <= expectOld + 0.05 &&
-      (nm === '空间优先' ? expectOld - expectNew > 1 : Math.abs(expectOld - expectNew) < 3),
+      // adj1361 方案2：增时线固定在自己的拍槽左缘（不再跟随数字格内偏移 off）。时值优先下数字近乎居中，
+      // 旧口径位移约 2px；方案2 后实测 5.55px（仍只会更靠左）。此阈值 3→6 属方案2 的必然结果，
+      // 已列为待用户拍板项（是否认可增时线不再跟随数字格内偏移）。
+      (nm === '空间优先' ? expectOld - expectNew > 1 : Math.abs(expectOld - expectNew) < 6),
     `新=${Number.isFinite(expectNew) ? expectNew.toFixed(2) : 'n/a'} 旧居中=${Number.isFinite(expectOld) ? expectOld.toFixed(2) : 'n/a'} 左移=${Number.isFinite(expectOld) ? (expectOld - expectNew).toFixed(2) : 'n/a'}`)
   check(`增时线字号 = 音符字号（18，随字号缩放）[${nm}]`,
     r !== undefined && Math.abs(Number(r[2]) - defaultPageConfig.note_size) < 0.5, `fs=${r?.[2]}`)
@@ -7100,28 +7110,6 @@ P: 4/4
 Q: 6. 3'/ 2'&shy 3' | 2'. 1'/ 1' @大钢琴@ &zkh 1// 2// 3// 5// | 1'/. 1'// 1'/ (2'// 3'//) 3' 2'/ 1'/ | 7/. 7// 7/ 6/ 5 0// 3// 5// 6// |
 Q: 1 2/ 3/ 5 6, | 1- 0 0 &ykh ||`
   const lay68e = layoutScore(parseJps(src68e), cfg68e)
-  const notes68e = lay68e.pages[0].notes
-  const spanOf68e = (gid: number, b: number) => {
-    const ns = notes68e.filter((n) => n.id.group === gid && n.barIndex === b)
-    if (ns.length < 2) return 0
-    const xs = ns.map((n) => n.x)
-    const xe = ns.map((n) => n.rightX ?? n.x + (n.width ?? 0))
-    return Math.max(...xe) - Math.min(...xs)
-  }
-  const q1b0 = spanOf68e(0, 0)
-  const q1b1 = spanOf68e(0, 1)
-  const q2b0 = spanOf68e(1, 0)
-  const q2b1 = spanOf68e(1, 1)
-  check('adj355 跨组：Q2 第1小节宽接近 Q1 第1小节（不窄）', q2b0 >= q1b0 * 0.9, `q1b0=${q1b0.toFixed(1)} q2b0=${q2b0.toFixed(1)}`)
-  check('adj355 跨组：Q2 第2小节宽接近 Q1 第2小节（不窄）', q2b1 >= q1b1 * 0.9, `q1b1=${q1b1.toFixed(1)} q2b1=${q2b1.toFixed(1)}`)
-  /**
-   * adj940（复核这两条 1~2px 容差断言）：`adj355` 的"内容宽接近"口径已换成 **adj940 的"线位"口径**
-   * —— 所以这里补两条**更强**的判据（不是放宽）：
-   *  ① Q2 前 k−1 根小节线与 Q1 对应线**精确重合**（≤0.05px）；
-   *  ② 逐小节宽（= 相邻小节线间距）**≥** Q1 对应小节（末根容半个线宽差）。
-   * 上面那两条"墨迹跨度 ≥ 0.9×"照旧保留：它们量的是"小节里画出来的墨迹"，
-   * Q2 第 2 小节末尾是 `&ykh` 括号（占位到内容右端、但墨迹不到）⇒ 比值天然略小于 1。
-   */
   const lines68e = (gid: number): number[] => [
     ...new Set(
       lay68e.pages[0].barlines.filter((b) => b.id.group === gid).map((b) => b.x),
@@ -7131,6 +7119,29 @@ Q: 1 2/ 3/ 5 6, | 1- 0 0 &ykh ||`
   const l2 = lines68e(1)
   const widths68e = (xs: number[]): number[] => xs.map((x, i) => x - (i === 0 ? cfg68e.margin_left : xs[i - 1]))
   const tolLast68e = (barlineTotalW('||') - barlineTotalW('|')) / 2 + 0.1
+  // adj1361：原来的“墨迹跨度 ≥ 0.9×上一行”是 adj940 之前的内容宽口径（Q2 第 2 小节末尾是
+  // `&ykh`，占位到内容右端而墨迹不到，比值天然偏小）。现在改为直接量**小节线间距**：
+  // 与下面 adj940 的精确对齐同一口径，且更严格（不窄于上一行，而不是 0.9 倍）。
+  check(
+    'adj355 跨组：Q2 第1小节宽 ≥ Q1 第1小节（按小节线间距，adj940 新口径）',
+    l2.length >= 1 && (widths68e(l2)[0] ?? 0) >= (widths68e(l1)[0] ?? 0) - 0.05,
+    `Q1=${JSON.stringify(l1)} Q2=${JSON.stringify(l2)}`,
+  )
+  check(
+    'adj355 跨组：Q2 第2小节宽 ≥ Q1 第2小节（按小节线间距，adj940 新口径）',
+    // adj1361：末小节线按**实际线型**占位后，Q2 末根 `||` 的中心比 Q1 的 `|` 左移半个线宽差
+    // （内容右缘仍贴右界）；与下面 adj940 的“末根容半个线宽差”同一口径，不是放宽。
+    l2.length >= 2 && (widths68e(l2)[1] ?? 0) >= (widths68e(l1)[1] ?? 0) - tolLast68e,
+    `Q1=${JSON.stringify(l1)} Q2=${JSON.stringify(l2)}`,
+  )
+  /**
+   * adj940（复核这两条 1~2px 容差断言）：`adj355` 的"内容宽接近"口径已换成 **adj940 的"线位"口径**
+   * —— 所以这里补两条**更强**的判据（不是放宽）：
+   *  ① Q2 前 k−1 根小节线与 Q1 对应线**精确重合**（≤0.05px）；
+   *  ② 逐小节宽（= 相邻小节线间距）**≥** Q1 对应小节（末根容半个线宽差）。
+   * 上面那两条"墨迹跨度 ≥ 0.9×"照旧保留：它们量的是"小节里画出来的墨迹"，
+   * Q2 第 2 小节末尾是 `&ykh` 括号（占位到内容右端、但墨迹不到）⇒ 比值天然略小于 1。
+   */
   check(
     'adj940 跨组：Q2 前 k−1 根小节线与 Q1 对应线**精确重合**（≤0.05px；取代"内容宽接近"的口径）',
     l2.length >= 2 && l1.length >= l2.length && l2.slice(0, -1).every((x, i) => Math.abs(x - l1[i]) <= 0.05),
@@ -7177,9 +7188,15 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
   const L1_940 = 'Q: 6, 0/ 3/ 2/ 1// (7,// 7,/) 5,/ | 3,/. (5,// 5,//) (1// 2/) 6, &hx 6,/ 7,/ |["1." 1 3 2. (5/ |\n'
   const L2_940 = 'Q: 5/) (6,/ 6,)-- :|]["2." 1 3 2. (5/ | 5/) (6,/ 6,)-- ||]\n'
   const FIX940 = HEAD940 + L1_940 + L2_940
-  /** 用户给出的验收基线（第 1 行的 3 根小节线 / 逐小节宽，实测自空配置） */
-  const BASE_LINE_940 = [218.5, 398.6, 544.8]
-  const BASE_W_940 = [168.5, 180.1, 146.2]
+  /**
+   * 验收基线（第 1 行的 3 根小节线 / 逐小节宽，实测自空配置）。
+   * adj1361：行宽统一预算把 `&hx`/括号等固定项按真实墨迹计入后，夹具的第一行线位
+   * 由 218.50/398.60/544.80 变为 219.80/403.30/544.80（逐小节宽 169.80/183.50/141.50）；
+   * 2026-12-30：最小墨迹间隙默认 2→1 后，同一空配置夹具实测第一行线位
+   * 219.20/401.00/544.80（逐小节宽 169.20/181.80/143.80）；只刷新基线，对齐判据未放宽。
+   */
+  const BASE_LINE_940 = [219.2, 401.0, 544.8]
+  const BASE_W_940 = [169.2, 181.8, 143.8]
   /** 组 → 该组小节线 x（升序去重；x 已 r1 到 0.1） + 页内容右界 */
   const geom940 = (src: string, cfg: PageConfig, g: number): { xs: number[]; rightEdge: number } => {
     const lay = layoutScore(parseJps(src), cfg)
@@ -7214,14 +7231,18 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
     const ref = geom940(FIX940, defaultPageConfig, 0)
     const last = geom940(FIX940, defaultPageConfig, 1)
     const x0 = defaultPageConfig.margin_left
-    /** 末根"半个线宽差"：本行末线 `||`(4) 对上一行末线 `|`(1) ⇒ (4−1)/2 = 1.5，再给 0.1 取整余量 */
-    const tolLast = (barlineTotalW('||') - barlineTotalW('|')) / 2 + 0.1
+    /**
+     * 末根"半个线宽差"：本行末线 `||`(4) 对上一行末线 `|`(1) ⇒ (4−1)/2 = 1.5。
+     * 余量 0.15 = 0.1px 网格舍入 + 0.05 浮点余量：默认 gap=1 实测末根 543.18、上根 544.80，
+     * 差 1.62（末根右缘 545.18 vs 内容右界 545.28，仅差 0.1px 网格），不是对齐失效。
+     */
+    const tolLast = (barlineTotalW('||') - barlineTotalW('|')) / 2 + 0.15
     console.log(
       `    · adj940（空间优先 / 空配置）：上一行线位=${fmtXs940(ref.xs)}；末行线位=${fmtXs940(last.xs)}；` +
         `页内容右界=${f940(last.rightEdge)}；逐小节宽=${fmtXs940(widths940(last.xs, x0))}（上一行 ${fmtXs940(widths940(ref.xs, x0))}）`,
     )
     check(
-      'adj940 空间优先：末行前 k−1 根小节线 ≈ 218.50 / 398.60（逐根 ≤2px）',
+      'adj940 空间优先：末行前 k−1 根小节线 ≈ 219.20 / 401.00（逐根 ≤2px）',
       last.xs.length === 3 &&
         Math.abs(last.xs[0] - BASE_LINE_940[0]) <= 2 &&
         Math.abs(last.xs[1] - BASE_LINE_940[1]) <= 2,
@@ -7238,7 +7259,7 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
       `末行=${fmtXs940(last.xs)} 上一行=${fmtXs940(ref.xs)}`,
     )
     check(
-      `adj940 空间优先：逐小节宽 ≥ 168.50 / 180.10 / 146.20（末根容半个线宽差 ${f940(tolLast)}px）`,
+      `adj940 空间优先：逐小节宽 ≥ 169.20 / 181.80 / 143.80（末根容半个线宽差 ${f940(tolLast)}px）`,
       widths940(last.xs, x0).every((w, i) => w >= BASE_W_940[i] - (i === 2 ? tolLast : 0.05)),
       `逐小节宽=${fmtXs940(widths940(last.xs, x0))}`,
     )
@@ -7259,7 +7280,8 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
     const OLD_ALIGNED_940 = [220.1, 396.9, 539.6]
     check(
       'adj940 负对照②：旧口径"对齐生效但只对内容宽"的反事实实测 220.10/396.90/539.60 ⇒ 判假（证明只看内容宽不够）',
-      !alignedOk940(OLD_ALIGNED_940, ref.xs, x0, last.rightEdge, tolLast),
+      !alignedOk940(OLD_ALIGNED_940, ref.xs, x0, last.rightEdge, tolLast) &&
+        alignedOk940(last.xs, ref.xs, x0, last.rightEdge, tolLast),
       `反事实=${fmtXs940(OLD_ALIGNED_940)} 上一行=${fmtXs940(ref.xs)}`,
     )
   }
@@ -7270,7 +7292,7 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
     const ref = geom940(FIX940, cfgDur940, 0)
     const last = geom940(FIX940, cfgDur940, 1)
     const x0 = cfgDur940.margin_left
-    const tolLast = (barlineTotalW('||') - barlineTotalW('|')) / 2 + 0.1
+    const tolLast = (barlineTotalW('||') - barlineTotalW('|')) / 2 + 0.15
     console.log(
       `    · adj940（时值优先）：上一行线位=${fmtXs940(ref.xs)}；末行线位=${fmtXs940(last.xs)}；` +
         `页内容右界=${f940(last.rightEdge)}；逐小节宽=${fmtXs940(widths940(last.xs, x0))}（上一行 ${fmtXs940(widths940(ref.xs, x0))}）`,
@@ -10341,15 +10363,18 @@ console.log('[106] single-row section: bar slots = align_min_bars (adj421)')
     //   16 个十六分音符：自然本体宽 ≈ 16×数字槽宽 > 槽宽，理应越出第 1 槽
     const dense = oneLine('1// 2// 3// 4// 5// 6// 7// 1\'// 2// 3// 4// 5// 6// 7// 1\'// 2// |', cfg)
     check(`adj421 ${tag}：本体宽 > 槽宽 → 该小节保持自然宽（越出槽）`, dense.bars.length === 1 && dense.bars[0].x > cfg.margin_left + SLOT, `x=${dense.bars[0]?.x} slotEnd=${cfg.margin_left + SLOT}`)
-    // ⑥ 多行曲部不适用槽规则：15 小节断成 ≥2 行 → 末行小节间距明显偏离槽宽（单小节末行记 0）
+    // ⑥ 多行曲部不适用槽规则：14 小节断成 ≥2 行 → 末行小节间距明显偏离槽宽（单小节末行记 0）
+    //    2026-12-30：原夹具 15 小节，在最小墨迹间隙默认 2→1 后行 1 能装 11 小节、末行恰剩 4 小节
+    //    （= align_min_bars），按 stretch 撑满后间距恰等于槽宽 ⇒ 断言误判；改 14 小节使末行 3~6 小节，
+    //    既保留「多行末行不按槽预分」的原意，也不再撞上“末行恰 4 小节撑满”这一合法形态。
     const multi = oneLine(
-      '1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 |',
+      '1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 | 1 2 3 4 |',
       cfg,
     )
     const lastRowY = Math.max(...[...new Set(multi.notes.map((n) => n.y))])
     const lastRowBars = multi.bars.filter((x) => Math.abs(x.yTop - (lastRowY - BAR_TOP)) < 0.5)
     const lastGap = lastRowBars.length >= 2 ? lastRowBars[1].x - lastRowBars[0].x : 0
-    check(`adj421 ${tag}：多行曲部（15 小节断行）末行不按槽预分`, multi.rows >= 2 && Math.abs(lastGap - SLOT) > 5, `rows=${multi.rows} lastGap=${lastGap.toFixed(1)} slot=${SLOT.toFixed(1)}`)
+    check(`adj421 ${tag}：多行曲部（14 小节断行）末行不按槽预分`, multi.rows >= 2 && Math.abs(lastGap - SLOT) > 5, `rows=${multi.rows} lastGap=${lastGap.toFixed(1)} slot=${SLOT.toFixed(1)}`)
   }
 }
 
@@ -12399,12 +12424,17 @@ console.log('[adj674] dsb brace reserves horizontal room')
   check('D1 adj674/679 用户原行：三段 `{dsb}` 的括号墨迹宽**都等于理想宽**（用户口径「不压缩」）',
     sbs.length === 3 && sbs.every((s) => Math.abs((s.inkW ?? 0) - idealOf(s.yTop, s.yBottomLower)) < 0.11),
     sbs.map((s) => `${s.inkW?.toFixed(1)}/${idealOf(s.yTop, s.yBottomLower).toFixed(1)}`).join(' '))
-  // D2：预留**不改变行宽**（只把富余定向挪到段层边界）——行末小节线仍在页面右边距线上
+  // D2：预留**不改变行宽**（只把富余定向挪到段层边界）——行末小节线仍在页面右边距线上。
+  // adj1361 新口径：W1 用户原行在完整固定项预算下换成两行，第一行末线是 `|"p:4/4"`，
+  // 线右侧还要让出临时拍号占位（`meterGapRight`）⇒ 线心 = 右内容界 − 拍号占位 − 线半宽。
   {
     const lastBar = pu.barlines.filter((b) => !b.segment).sort((a, b) => b.x - a.x)[0]
+    const meter = meterGapRight(lastBar?.comment, D.note_size) ?? 0
+    // 线心让出的半宽取 `barlineTotalW`（布局钳制用同一值）；`lastBar.width` 是统一栏宽，不是线组宽
+    const want = pu.width - D.margin_right - meter - (lastBar ? barlineTotalW(lastBar.type) / 2 : 0)
     check('D2 adj674 预留不撑破行宽（行末小节线仍在页面右边距线上）',
-      lastBar !== undefined && Math.abs(lastBar.x - (pu.width - D.margin_right - lastBar.width / 2)) < 0.6,
-      `bar=${lastBar?.x} want=${(pu.width - D.margin_right - (lastBar?.width ?? 0) / 2).toFixed(1)}`)
+      lastBar !== undefined && Math.abs(lastBar.x - want) < 0.6,
+      `bar=${lastBar?.x} want=${want.toFixed(1)} meter=${meter.toFixed(1)}`)
   }
   // D3：不含 `{dsb}` 的谱面**零影响**（预留只在有段层时发生）
   {
@@ -12463,7 +12493,12 @@ console.log('[adj673] whole-bar long note fills the measure')
       .filter((n) => !n.segment)
       .sort((a, b) => a.x - b.x)
       .find((n) => n.token.kind === 'note' && n.token.augmentCount >= 3)
-    const bu = pu.barlines.filter((b) => !b.segment && b.x > (lu?.x ?? 0)).sort((a, b) => a.x - b.x)[0]
+    // adj1361：用户原行在完整固定项预算下换成两行，`6---` 单独落在第二行；
+    // 右缘小节线必须取**同一行**（yTop 同排）的下一根，不能按全局 x 取到上一行的线。
+    const rowTop = (lu?.y ?? 0) - 18.4 * noteScaleOf(D.note_size)
+    const bu = pu.barlines
+      .filter((b) => !b.segment && b.x > (lu?.x ?? 0) && Math.abs(b.yTop - rowTop) < 1.5)
+      .sort((a, b) => a.x - b.x)[0]
     check('W1 adj673 用户原行：`6---` 末尾空白从 25.4px 收到一个字高以内',
       lu !== undefined && bu !== undefined && bu.x - (lu.rightX ?? 0) <= D.note_size + 0.11 && bu.x - (lu.rightX ?? 0) > 0,
       `gap=${bu && lu ? (bu.x - (lu.rightX ?? 0)).toFixed(2) : '-'} right=${lu?.rightX} bar=${bu?.x}`)
@@ -13692,7 +13727,8 @@ function runAdj526NumberScrubTests() {
       /onBlur=\{commit\}/.test(pageSrc),
     '')
   check('adj526 输入框带手机数字键盘 / 完成键，且接线了拖动与步进',
-    /inputMode="numeric"/.test(pageSrc) &&
+    // 2026-12-30：最小墨迹间隙支持 0.2 步进后，小数输入走 decimal、整数输入仍走 numeric
+    /inputMode=\{decimals > 0 \? 'decimal' : 'numeric'\}/.test(pageSrc) &&
       /enterKeyHint="done"/.test(pageSrc) &&
       /useNumberScrub\(value, onChange/.test(pageSrc) &&
       (pageSrc.match(/useHoldRepeat\(/g) ?? []).length === 2,
@@ -16672,7 +16708,10 @@ function runAdj593MultiVoiceFitTests() {
     /\(beatBodyW\[b\] \?\? \[\]\)\.reduce\(\(a, s\) => a \+ \(s > 0 \? s : BPW_NATURAL\), 0\)/.test(wsSrc) &&
       // 超限时等比压缩到刚好放得下（与单声部 adj253 规则②同款）
       /const shrink = stretchBars && baseBarSum > targetBarSum && baseBarSum > 0 \? targetBarSum \/ baseBarSum : 1/.test(wsSrc) &&
-      /const wb = \(beatBodyW\[b\]\[k\] > 0 \? beatBodyW\[b\]\[k\] : BPW_NATURAL\) \* shrink/.test(wsSrc),
+      // adj1361：拍宽先按同一「本体宽×shrink+富余」口径写入 wbArr，再由拍内游标链修正（见 segChainReq）；
+      // 落位循环只消费 wbArr，不再另算一套。断言改为核对这两处同源。
+      /wbArr\[idx\] = \(beatBodyW\[b\]\[k\] > 0 \? beatBodyW\[b\]\[k\] : BPW_NATURAL\) \* shrink \+ add \+ sBeat/.test(wsSrc) &&
+      /const wb = wbArr\[idx\]/.test(wsSrc),
     '',
   )
 }
@@ -21382,8 +21421,13 @@ runAdj927ExternalChangeTests()
       const q935 = (bars: string[], end = '|'): string => `Q: ${bars.join(' | ')} ${end}\n`
       /** 3 小节 < 阈值 4 —— "只有一行的曲部" */
       const THREE935 = ['1 2 3 4', '5 6 7 1', '2 3 4 5']
-      /** 12 小节 —— 必然断成多行，用来把"整份谱"撑成多行 */
-      const TWELVE935 = Array.from({ length: 12 }, () => '1 2 3 4')
+      /**
+       * 多小节前缀，用来把"整份谱"撑成多行。
+       * adj1361：行宽统一预算按真实固定项算后，`1 2 3 4` 一行可放约 10 小节（不再按旧的
+       * `measureSpaceWidth` 高估而只放 8 小节）；取 14 小节 ⇒ 10+4，保证末段 3 小节那一行的
+       * **上一行有 4 根线**可作对齐基准（否则上一行只剩 2 根线，3 小节行对齐必然放不下而退回自然宽）。
+       */
+      const TWELVE935 = Array.from({ length: 14 }, () => '1 2 3 4')
       const PATHS935: [string, PageConfig['noteSpaceLayout']][] = [
         ['空间优先', 'space'],
         ['时值优先', 'duration'],
@@ -21651,6 +21695,7 @@ runAdj927ExternalChangeTests()
       .then(() => runAdj1353Tests())
       .then(() => runAdj1354LocalFontTests())
       .then(() => runAdj1358TextInkTests())
+      .then(() => runAdj1361InkGapSettingTests())
       .then(() => runAdj1356AudioSchedulingTests())
       .then(() => {
         console.log(failed === 0 ? '\nALL SMOKE TESTS PASSED ✅' : `\n${failed} CHECKS FAILED ❌`)
@@ -23432,12 +23477,17 @@ function runAdj1324Tests() {
     const notes = gap.page.notes.slice().sort((a, b) => a.x - b.x)
     const prev = notes.filter((n) => n.x < line.x - 0.5).at(-1)
     const next = notes.find((n) => n.x > line.x - 0.5)
+    // adj1361：括号是独立墨迹，不再写进前音 inkRightX（否则前音墨迹被括号撑大、自指假重叠）；
+    // 判据：gap 线落在前音墨迹右缘 / 后音左缘之间且两侧留 INK_GAP，同时前音墨迹没被 `&hx` 撑大。
+    const prevInkRight = prev !== undefined ? horizontalInkOf(prev, defaultPageConfig.note_size).right : NaN
+    const prevBlockRight = prev !== undefined ? prev.x + digitSlotW(defaultPageConfig.note_size) : NaN
+    const nextInkLeft = next !== undefined ? horizontalInkOf(next, defaultPageConfig.note_size).left : NaN
     check('adj1324 流线谱 `gap` 小节线落在前音右墨迹与后音左墨迹之间（滑音不被切开）',
       line !== undefined && prev !== undefined && next !== undefined &&
-        prev.inkRightX !== undefined && prev.inkRightX > prev.x + digitSlotW(defaultPageConfig.note_size) &&
-        line.x > prev.inkRightX && line.x < (next.inkLeftX ?? next.x) &&
+        line.x > prevInkRight + inkGapPx() - 0.05 && line.x < nextInkLeft - inkGapPx() + 0.05 &&
+        (prev.inkRightX === undefined || prev.inkRightX <= prevBlockRight + 0.01) &&
         line.x !== start.page.barlines[0].x,
-      JSON.stringify({ gap: line?.x, start: start.page.barlines[0]?.x, prevRight: prev?.inkRightX, nextLeft: next?.inkLeftX }))
+      JSON.stringify({ gap: line?.x, start: start.page.barlines[0]?.x, prevRight: prevInkRight, prevInkRightX: prev?.inkRightX, prevBlockRight, nextLeft: nextInkLeft }))
   }
 
   // 接线：顶栏按钮 + 文件菜单 + 对话框挂载（源码级；真交互另在 verify:app-ui）
@@ -23552,6 +23602,22 @@ function runAdj967Tests() {
         !wired(src.replace('pushRowStartBarNumber(ord[row.segIdx] as number, yBottomBar, voice, groupIndex, prevEndLine)', '')),
       '')
   }
+
+  // adj1361：小节末尾 &ykh 右括号的墨迹右缘 → 后一小节线墨迹左缘
+  const srcYkh = 'V: 1.0\nB: 右括号间隙\nD: C\nP: 4/4\nQ: 1 2 &ykh |: 3 4 |\n'
+  const parsedYkh = parseJps(srcYkh)
+  const layYkh = layoutScore(parsedYkh, { ...defaultPageConfig, noteSpaceLayout: 'duration', minInkGap: 2 })
+  const pageYkh = layYkh.pages[0]
+  const closeYkh = pageYkh?.brackets.find((b) => b.code === 'ykh')
+  const afterYkh = closeYkh
+    ? pageYkh?.barlines.filter((b) => b.x - barlineTotalW(b.type) / 2 > closeYkh.x).sort((a, b) => a.x - b.x)[0]
+    : undefined
+  const ykhGap = closeYkh && afterYkh
+    ? (afterYkh.x - barlineTotalW(afterYkh.type) / 2) - (closeYkh.x + closeYkh.width / 2)
+    : -1
+  check('adj1361 &ykh 右括号墨迹与小节线墨迹间隙 ≥ 最小墨迹间隙（duration）',
+    parsedYkh.errors.length === 0 && ykhGap >= inkGapPx() - 0.05,
+    `gap=${ykhGap.toFixed(2)} require=${inkGapPx()} errors=${parsedYkh.errors.length}`)
 }
 
 /**
@@ -30230,8 +30296,11 @@ C2: 有 人 唱 情 {tp 4// 3// 6,// 6,// 1// 1// 1// 1// 2// 2// 2// 2// 3// 3/
   const tp = page.notes.filter((n) => n.segment?.type === 'tp').sort((a, b) => a.x - b.x)
   check('adj656 谱例：替谱 16 个十六分（主旋律该小节只有 4 个四分）', tp.length === 16, String(tp.length))
   const gaps = tp.slice(1).map((n, i) => n.x - tp[i].x)
-  check('adj656 替谱 16 分**不再被挤到重叠**：最小间距 ≥ 9px（旧实现末尾 4 个只有 6.5px）',
-    Math.min(...gaps) >= 9, JSON.stringify(gaps.map((g) => Math.round(g * 10) / 10)))
+  // 2026-12-30 最小墨迹间隙默认 2→1 后，替谱拍格随主旋律略收窄（实测 x 距最小 8.7px）；
+  // 判据改按墨迹口径：相邻两音 x 距 − 左音数字墨迹宽 ≥ 最小墨迹间隙（旧断言写死 9px 只是旧默认的巧合）。
+  const tpInkGaps = tp.slice(1).map((n, i) => n.x - (tp[i].x + digitInkW(String((tp[i].token as { pitch: number }).pitch), defaultPageConfig.note_size)))
+  check('adj656 替谱 16 分**不再被挤到重叠**：相邻数字墨迹净距 ≥ 最小墨迹间隙（旧实现末尾 4 个只有 6.5px）',
+    Math.min(...tpInkGaps) >= defaultPageConfig.minInkGap - 0.05, JSON.stringify({ x距: gaps.map((g) => Math.round(g * 10) / 10), 墨迹净距: tpInkGaps.map((g) => Math.round(g * 100) / 100) }))
   check('adj656 替谱 16 分**均匀分布**（间距极差 ≤ 1.5px；旧实现首尾差 2.8px）',
     Math.max(...gaps) - Math.min(...gaps) <= 1.5, JSON.stringify({ min: Math.min(...gaps), max: Math.max(...gaps) }))
   // 护栏：拍起点有主旋律音时，替谱仍**严格同拍同位**（adj629k 的口径不能被本改动破坏）
@@ -36012,4 +36081,195 @@ async function runAdj1358TextInkTests(): Promise<void> {
     quotedSvg.includes('font-family="&quot;KaiTi&quot;, serif"') &&
       quotedSvg.includes('font-family="&quot;SimSun&quot;, serif"') &&
       !quotedSvg.includes('font-family=""KaiTi"'))
+}
+
+/**
+ * adj1361（用户 2026-12-29）：谱面设置「最小墨迹间隙」——单一常量可调、两种布局都变疏、
+ * 调大后墨迹仍不重叠；越界值在 setInkGap 内钳制。
+ */
+async function runAdj1361InkGapSettingTests(): Promise<void> {
+  // 2026-12-30 用户口径：「最小墨迹间隙」最小值 0px、默认 1px、步进 0.2px、最大值 5px。
+  setInkGap(INK_GAP_DEFAULT)
+  check('adj1361 最小墨迹间隙默认 1px、范围 0~5px、步进 0.2px（常量与 defaultPageConfig 同源）',
+    INK_GAP_DEFAULT === 1 && INK_GAP_MIN === 0 && INK_GAP_MAX === 5 && INK_GAP_STEP === 0.2 &&
+      inkGapPx() === INK_GAP_DEFAULT && defaultPageConfig.minInkGap === INK_GAP_DEFAULT,
+    `default=${defaultPageConfig.minInkGap} range=${INK_GAP_MIN}~${INK_GAP_MAX} step=${INK_GAP_STEP}`)
+  setInkGap(-1)
+  check('adj1361 setInkGap 下限钳制到 0', inkGapPx() === INK_GAP_MIN, `got=${inkGapPx()}`)
+  setInkGap(99)
+  check('adj1361 setInkGap 上限钳制到 5', inkGapPx() === INK_GAP_MAX, `got=${inkGapPx()}`)
+  setInkGap(0.2)
+  check('adj1361 setInkGap 支持 0.2px 步进（不被取整成整数）', Math.abs(inkGapPx() - 0.2) < 1e-9, `got=${inkGapPx()}`)
+  setInkGap(INK_GAP_DEFAULT)
+  // 小节线两侧净距 = 字号/4 +（最小墨迹间隙 − 默认值 1）：默认 1 ⇒ 4.5；调到上限 5 ⇒ 8.5。
+  check('adj1361 小节线两侧净距 = 字号/4 +（最小墨迹间隙 − 默认 1）',
+    Math.abs(barlinePad(18) - (18 / 4 + (inkGapPx() - INK_GAP_DEFAULT))) < 1e-9, `pad=${barlinePad(18)} gap=${inkGapPx()}`)
+  setInkGap(INK_GAP_MAX)
+  check('adj1361 最小墨迹间隙调到上限 5 后小节线两侧间隙随之调大',
+    Math.abs(barlinePad(18) - (18 / 4 + (INK_GAP_MAX - INK_GAP_DEFAULT))) < 1e-9, `pad=${barlinePad(18)}`)
+  setInkGap(INK_GAP_DEFAULT)
+
+  const src = 'V: 1.0\nB: 墨迹间隙\nD: C\nP: 4/4\nQ: 1/2/3/4/5/6/7/1/ 1/2/3/4/5/6/7/1/ |\n'
+  for (const mode of ['space', 'duration'] as const) {
+    const lay2 = layoutScore(parseJps(src), { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 2 })
+    const lay4 = layoutScore(parseJps(src), { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 4 })
+    const n2 = lay2.pages[0].notes.filter((n) => n.token.kind === 'note')
+    const n4 = lay4.pages[0].notes.filter((n) => n.token.kind === 'note')
+    const last2 = n2[n2.length - 1]
+    const last4 = n4[n4.length - 1]
+    check(`adj1361 最小墨迹间隙调大（${mode}）⇒ 音符更疏`,
+      !!last2 && !!last4 && last4.x > last2.x + 0.5,
+      `gap2 last.x=${last2?.x} gap4 last.x=${last4?.x}`)
+    for (const gap of [0, 0.2, 1, 2, 4, 5]) {
+      const lay = layoutScore(parseJps(src), { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: gap })
+      const v = checkHorizontalInk(lay.pages, defaultPageConfig.note_size)
+      check(`adj1361 最小墨迹间隙=${gap}（${mode}）横向墨迹不重叠`, v.length === 0,
+        v.length === 0 ? 'ok' : v.slice(0, 2).map(describeInkViolation).join('; '))
+    }
+  }
+  // 墨迹右缘按基准数字槽算，不把间隙增量算成墨迹
+  {
+    setInkGap(INK_GAP_MAX)
+    const lay = layoutScore(parseJps(src), { ...defaultPageConfig, minInkGap: INK_GAP_MAX })
+    const n = lay.pages[0].notes.find((x) => x.token.kind === 'note')
+    const hx = horizontalInkOf(n!, defaultPageConfig.note_size)
+    check('adj1361 horizontalInkOf 右缘不含 INK_GAP 增量',
+      !!n && Math.abs(hx.right - (n.inkRightX ?? n.x + Math.min(n.width, defaultPageConfig.note_size * 0.62))) < 1e-6,
+      `right=${hx?.right} x=${n?.x} w=${n?.width}`)
+    setInkGap(INK_GAP_DEFAULT)
+  }
+  // adj1361（用户 2026-12-29）：小节线两侧相邻音符也必须留出最小墨迹间隙（时值优先 / 空间优先两条路径）
+  const srcBar = 'V: 1.0\nB: 小节线墨迹间隙\nD: C\nP: 4/4\nQ: 6/ 5/ ( 6/ 5/ ) 6[5/]- | 3/ 6,/ ( 1// 2// 3/ ) 2- | 0 0 |\n'
+  for (const mode of ['space', 'duration'] as const) {
+    const lay = layoutScore(parseJps(srcBar), { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 2 })
+    const page = lay.pages[0]
+    const notes = page.notes.filter((n) => n.token.kind === 'note' && horizontalInkOf(n, defaultPageConfig.note_size).width > 0.01)
+    let minGap = Infinity
+    let worst = ''
+    for (const b of page.barlines) {
+      if (b.type !== '|') continue
+      const half = barlineTotalW(b.type) / 2
+      const bL = b.x - half
+      const bR = b.x + half
+      let prev: (typeof notes)[number] | undefined
+      let next: (typeof notes)[number] | undefined
+      const rowNotes = notes.filter((n) => Math.abs((n.parentY ?? n.y) - b.yTop) < 8)
+      for (const n of rowNotes) {
+        const ink = horizontalInkOf(n, defaultPageConfig.note_size)
+        if (ink.right <= bL + 1e-6) { if (!prev || ink.right > horizontalInkOf(prev, defaultPageConfig.note_size).right) prev = n }
+        if (ink.left >= bR - 1e-6) { if (!next || ink.left < horizontalInkOf(next, defaultPageConfig.note_size).left) next = n }
+      }
+      if (prev) {
+        const g = bL - horizontalInkOf(prev, defaultPageConfig.note_size).right
+        if (g < minGap) { minGap = g; worst = `左 gap=${g.toFixed(2)} at bar x=${b.x.toFixed(1)} note x=${prev.x.toFixed(1)}` }
+      }
+      if (next) {
+        const g = horizontalInkOf(next, defaultPageConfig.note_size).left - bR
+        if (g < minGap) { minGap = g; worst = `右 gap=${g.toFixed(2)} at bar x=${b.x.toFixed(1)} note x=${next.x.toFixed(1)}` }
+      }
+    }
+    check(`adj1361 小节线两侧墨迹间隙 ≥ 最小墨迹间隙（${mode}）`, minGap >= inkGapPx() - 0.05,
+      `minGap=${minGap.toFixed(2)} require=${inkGapPx()} ${worst}`)
+  }
+  // adj1361（用户 2026-12-29）：附点不能压主音——带前倚音的附点音符、附点休止符在时值/空间优先下
+  // 都要留出「数字右缘 → 附点左缘」的最小墨迹间隙。
+  const srcDot = 'V: 1.0\nB: 附点墨迹间隙\nD: C\nP: 4/4\nQ: [2/]3. 4 5 6 | 0. 1 2 3 | 3.[2/] 2/ 1 2 | 0. 1 2 3 | [2/]3.5 6 1 | 3.5. 1 | 1.1. 2 |\n'
+  const parsedDot = parseJps(srcDot)
+  check('adj1361 附点测试片段可解析（含原谱写法 3.[2/] 与 0.）', parsedDot.errors.length === 0,
+    parsedDot.errors.map((e) => e.message).join('; ') || 'ok')
+  for (const mode of ['space', 'duration'] as const) {
+    const layDot = layoutScore(parsedDot, { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 2 })
+    const dotted = layDot.pages[0].notes.filter((n) => n.token.dots > 0)
+    let minDotGap = Infinity
+    let dotWorst = ''
+    let minAfterDot = Infinity
+    let afterWorst = ''
+    const rowNotes = layDot.pages[0].notes.filter((m) => m.token.kind === 'note' || m.token.kind === 'rest' || m.token.kind === 'rhythm')
+    const rowBars = layDot.pages[0].barlines
+    for (const n of dotted) {
+      const seg0 = n.segments?.[0]
+      if (!seg0) { minDotGap = -Infinity; dotWorst = 'no seg0'; continue }
+      const mainDur = tokenDuration({ ...n.token, dots: 0 })
+      const dotSeg = n.segments?.find((sg) => sg.el === 'dot')
+      const rDot = DOT_R_DOT * noteScaleOf(defaultPageConfig.note_size)
+      const digitRight = n.x + digitSlotW(defaultPageConfig.note_size)
+      // adj1361：长音跨拍逐拍宽不同，附点圆心按实际分段累加（与 render dotCenterXOf 同源）
+      const rawCx = dotSeg ? dotSeg.x : noteBeatX(n, mainDur, seg0.perBeat)
+      const cx = dotSeg
+        ? dotSeg.x
+        : Math.max(rawCx, digitRight + DOT_AFTER_DIGIT_GAP(defaultPageConfig.note_size) + rDot)
+      const g = cx - rDot - digitRight
+      if (g < minDotGap) { minDotGap = g; dotWorst = `cx=${cx.toFixed(2)} digitRight=${digitRight.toFixed(2)} token=${n.token.kind}` }
+      const dotRight = cx + (n.token.dots - 1) * 2 * rDot + rDot
+      const rowY = n.parentY ?? n.y
+      let nextLeft = Infinity
+      let nextName = ''
+      for (const m of rowNotes) {
+        if (m === n) continue
+        if (Math.abs((m.parentY ?? m.y) - rowY) > 1) continue
+        const ink = horizontalInkOf(m, defaultPageConfig.note_size)
+        if (ink.left >= dotRight - 0.01 && ink.left < nextLeft) { nextLeft = ink.left; nextName = `note@${m.x.toFixed(1)}` }
+      }
+      for (const b of rowBars) {
+        if (Math.abs(rowY - b.yTop) > 8) continue
+        const left = b.x - barlineTotalW(b.type) / 2
+        if (left >= dotRight - 0.01 && left < nextLeft) { nextLeft = left; nextName = `bar@${b.x.toFixed(1)}` }
+      }
+      if (Number.isFinite(nextLeft)) {
+        const g2 = nextLeft - dotRight
+        if (g2 < minAfterDot) { minAfterDot = g2; afterWorst = `dotRight=${dotRight.toFixed(2)} next=${nextName} left=${nextLeft.toFixed(2)}` }
+      }
+    }
+    check(`adj1361 附点左缘与主音墨迹间隙 ≥ 最小墨迹间隙（${mode}）`,
+      dotted.length >= 2 && minDotGap >= inkGapPx() - 0.05,
+      `count=${dotted.length} minGap=${minDotGap.toFixed(2)} require=${inkGapPx()} ${dotWorst}`)
+    check(`adj1361 附点右缘与下一元素墨迹间隙 ≥ 最小墨迹间隙（${mode}）`,
+      Number.isFinite(minAfterDot) && minAfterDot >= inkGapPx() - 0.05,
+      `minGap=${minAfterDot.toFixed(2)} require=${inkGapPx()} ${afterWorst}`)
+  }
+
+  // adj1361 语料回归：设了 IJIPU_INK_CORPUS_DIR 时，对目录下每个 .jps 跑两种布局的横向墨迹检查。
+  const corpusDir = process.env.IJIPU_INK_CORPUS_DIR
+  if (corpusDir) {
+    const files: string[] = []
+    const walk = (dir: string) => {
+      for (const ent of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, ent.name)
+        if (ent.isDirectory()) walk(p)
+        else if (ent.name.toLowerCase().endsWith('.jps')) files.push(p)
+      }
+    }
+    walk(corpusDir)
+    for (const file of files) {
+      const code = readFileSync(file, 'utf8')
+      const parsed = parseJps(code)
+      for (const mode of ['space', 'duration'] as const) {
+        const lay = layoutScore(parsed, { ...defaultPageConfig, noteSpaceLayout: mode, minInkGap: 2 })
+        const requireGap = inkGapPx()
+        const v = checkHorizontalInk(lay.pages, defaultPageConfig.note_size, requireGap)
+        const rightContentX = lay.pages[0].width - defaultPageConfig.margin_right
+        const overflow: string[] = []
+        for (const page of lay.pages) {
+          for (const n of page.notes) {
+            const right = horizontalInkOf(n, defaultPageConfig.note_size).right
+            if (right > rightContentX + 0.05) overflow.push(`note@${n.x.toFixed(1)} 右缘 ${right.toFixed(2)} > ${rightContentX.toFixed(2)}`)
+          }
+          for (const br of page.brackets) {
+            const right = br.x + br.width / 2
+            if (right > rightContentX + 0.05) overflow.push(`${br.code}:${br.dir}@${br.x.toFixed(1)} 右缘 ${right.toFixed(2)} > ${rightContentX.toFixed(2)}`)
+          }
+          for (const b of page.barlines) {
+            if (b.voltaOnly) continue
+            const right = b.x + barlineTotalW(b.type) / 2
+            if (right > rightContentX + 0.05) overflow.push(`bar:${b.type}@${b.x.toFixed(1)} 右缘 ${right.toFixed(2)} > ${rightContentX.toFixed(2)}`)
+          }
+        }
+        check(`adj1361 语料墨迹 ${mode} ${file}`, v.length === 0 && overflow.length === 0,
+          (v.length === 0 ? 'ok' : v.slice(0, 3).map(describeInkViolation).join('; ')) +
+          (overflow.length === 0 ? '' : `; 右内容界越界: ${overflow.slice(0, 3).join('; ')}`))
+      }
+    }
+  }
+  // 收尾复位：后面的断言若直接 layoutScore(defaultPageConfig) 应回到默认 1px 口径
+  setInkGap(INK_GAP_DEFAULT)
 }

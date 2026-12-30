@@ -228,6 +228,7 @@ const app: Catalog = {
   '不填就用描述头标题': 'Leave empty to use the description header title',
   '不支持的图片类型：{mime}': 'Unsupported image type: {mime}',
   '布局模式': 'Layout mode',
+  '最小墨迹间隙': 'Minimum ink gap',
   '步长': 'Step size',
   '菜单': 'Menu',
   '残差': 'Residual',

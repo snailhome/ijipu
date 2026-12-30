@@ -24,6 +24,8 @@ export const SCRUB_MOVE_TOL = 10
 export interface ScrubOptions {
   /** 步长（默认 1；如预览缩放 = 10） */
   step?: number
+  /** 结果保留几位小数（默认 0 = 整数；如最小墨迹间隙 0.2 步进传 1） */
+  decimals?: number
   /** 上下每多少 px 一个步长（默认 `SCRUB_PX_PER_STEP`） */
   pxPerStep?: number
   /** 是否启用横向粗调（默认 true；区间很小的字段应关掉，否则一划就跳过头） */
@@ -45,7 +47,9 @@ export function scrubTarget(start: number, dx: number, dy: number, opts: ScrubOp
   const pxPerStep = opts.pxPerStep ?? SCRUB_PX_PER_STEP
   const coarse = (opts.coarse ?? true) && Math.abs(dx) > SCRUB_COARSE_TOL
   const steps = Math.round(-dy / pxPerStep) * (coarse ? SCRUB_COARSE_FACTOR : 1)
-  let v = Math.round(start + steps * step)
+  // 2026-12-30：step 可能是 0.2 这类小数 ⇒ 按 decimals 取整，避免浮点尾数（0.6000000000000001）
+  const factor = 10 ** (opts.decimals ?? 0)
+  let v = Math.round((start + steps * step) * factor) / factor
   if (opts.min !== undefined) v = Math.max(opts.min, v)
   if (opts.max !== undefined) v = Math.min(opts.max, v)
   return v

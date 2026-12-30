@@ -653,6 +653,24 @@ async function main() {
       errText.trim().slice(0, 40),
     )
 
+    // adj1361：手势测试的前置条件「排版辅助」默认是关的（uiStore 默认 false），
+    // 旧脚本没打开它就直接断言角落切换器，水印/背景层再多也不会出现 ⇒ 4 项失败。
+    // 这里显式打开；后面的负向用例会再关掉，不影响后续。
+    await evalJs(
+      c,
+      `(() => {
+         const b = [...document.querySelectorAll('.topbar-btn')].find((el) => (el.getAttribute('title') || '').includes('排版辅助'))
+         if (!b) return 'no-btn'
+         if (!b.classList.contains('active-guide')) b.click()
+         return 'ok'
+       })()`,
+    )
+    await sleep(300)
+    check(
+      'adj965d 前置：打开「排版辅助」后角落提示与切换器出现（测试前提，不是功能回归）',
+      (await evalJs(c, `!!document.querySelector('.preview-overlay-hint .poh-chip')`)) === true,
+    )
+
     // ============ adj965d（EP-13）：预览区调「水印 / 背景」的 Alt 手势（**真派发鼠标事件**）============
     //   为什么必须真派发：`adj959` 的教训 —— "代码里挂了监听"与"事件真收得到"是两件事
     //   （监听挂错层、被 `stopPropagation` 掐断、wheel 挂成被动监听…源码级断言全都看不见）。
@@ -3426,7 +3444,8 @@ async function main() {
         JSON.stringify(fit108),
       )
       // adj1300：改短两个 8 字标签 + 列宽 96 → 108 ⇒ 320 档标签**全部一行**
-      // （adj1304 新增「描述头 → 作者两端对齐」行后 17 → 18 个字段）
+      // （adj1304 新增「描述头 → 作者两端对齐」行后 17 → 18 个字段；
+      //  adj1361 新增「最小墨迹间隙」后 18 → 19 个字段，标签仍全部一行）
       const allLabels = await evalJs(
         c,
         `(() => {
@@ -3447,8 +3466,8 @@ async function main() {
          })()`,
       )
       check(
-        'adj1300 右栏 @320 谱面**18 个字段的标签全部一行**（两个 8 字标签改短 + 列宽 108；最长自然宽 106）',
-        !!allLabels && allLabels.n === 18 && allLabels.wrapped.length === 0 && allLabels.renamed.length === 3,
+        'adj1300 右栏 @320 谱面**19 个字段的标签全部一行**（两个 8 字标签改短 + 列宽 108；最长自然宽 106）',
+        !!allLabels && allLabels.n === 19 && allLabels.wrapped.length === 0 && allLabels.renamed.length === 3,
         JSON.stringify(allLabels),
       )
       // **负对照**：同一套 DOM 把标签列临时压回 76px ⇒ 这个标签必须变两行（证明上面那条不是白绿）
