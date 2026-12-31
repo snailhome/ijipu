@@ -2849,7 +2849,6 @@ export function layoutScore(
                   if (lastNote.inkLeftX !== undefined) lastNote.inkLeftX = r1(lastNote.inkLeftX - d)
                   if (lastNote.inkRightX !== undefined) lastNote.inkRightX = r1(lastNote.inkRightX - d)
                   if (lastNote.segments) for (const sg of lastNote.segments) sg.x = r1(sg.x - d)
-                  // eslint-disable-next-line no-console
                   for (const b of page.brackets) {
                     if (b.voice === lastBk.voice && b.group === lastBk.group &&
                       Math.abs(b.yTop - lastBk.yTop) < 0.01 && b.x > origX - 40 && b.x < origX + 40) {
@@ -3819,7 +3818,6 @@ export function layoutScore(
             // 无实测仍用旧式推进（xCursor 是未取整值，取整只对宽字体回灌启用）。
             const advanceTo = inkMetricsOn ? gridCeil10(inkRight + (tok === lastItemTok ? 0 : inkGap())) : xCursor + (tok === lastItemTok ? 0 : inkGap())
             curX = advanceTo
-            // eslint-disable-next-line no-console
           } else if (tok.kind === 'bracket') {
             // adj294：&zkh/&ykh 独立括号标记——占宽、按源码序列序插位、不影响音符
             // adj375：&hx 呼吸记号同样走这条独立标记通道（宽度按 code）
@@ -3861,7 +3859,6 @@ export function layoutScore(
             const bracketStart = inkMetricsOnB ? gridCeil10(curX) : curX
             const bracketX = r1(bracketStart + bw / 2 + bracketShift)
             const bracketW = r1(bw)
-            // eslint-disable-next-line no-console
             page.brackets.push({
               code: tok.code,
               dir: tok.dir,
