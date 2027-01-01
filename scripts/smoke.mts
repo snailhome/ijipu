@@ -367,6 +367,8 @@ import {
   findSameWorkspace,
   // adj588：索引按工作区一份（作用域键）+ 命中按当前目录前缀裁剪（纯函数）
   filterHitsInScope,
+  // adj1361 后续（用户 2027-01-01）：过滤命中按文件名正序（纯函数）
+  sortSearchHits,
   indexScopeKey,
   matchesQuery,
   normalizeRelPath,
@@ -16562,8 +16564,9 @@ async function runAdj540WorkspaceTests() {
           { name: 'r.jps', relPath: 'r.jps', dirSegs: [] },
         ] as never
         const at = (from: string[]) => filterHitsInScope(hits, from).map((h) => (h as { relPath: string }).relPath)
+        // adj1361 后续：过滤命中按文件名正序（r < x < y < z），不再保持索引源顺序
         return (
-          JSON.stringify(at([])) === JSON.stringify(['A/x.jps', 'A/B/y.jps', 'AB/z.jps', 'r.jps']) &&
+          JSON.stringify(at([])) === JSON.stringify(['r.jps', 'A/x.jps', 'A/B/y.jps', 'AB/z.jps']) &&
           JSON.stringify(at(['A'])) === JSON.stringify(['A/x.jps', 'A/B/y.jps']) &&
           JSON.stringify(at(['A', 'B'])) === JSON.stringify(['A/B/y.jps']) &&
           JSON.stringify(at(['AB'])) === JSON.stringify(['AB/z.jps']) &&
@@ -16580,6 +16583,29 @@ async function runAdj540WorkspaceTests() {
       /searchEmpty: '当前目录里没有匹配的 \.jps'/.test(copySrc) &&
       /searchIndexing: '正在读取当前目录…'/.test(copySrc) &&
       /filterHint: '在当前目录及其子目录里过滤/.test(copySrc),
+    '')
+
+  // ---- adj1361 后续（用户 2027-01-01）：工作台过滤结果按文件名正序 ----
+  check('adj1361 后续 过滤命中排序：按文件名正序（中文按拼音、数字按数值、同名按相对路径兜底、不改入参）',
+    (() => {
+      const hs = [
+        { name: '第10课.jps', relPath: '第10课.jps', dirSegs: [] },
+        { name: '词.jps', relPath: '词.jps', dirSegs: [] },
+        { name: '第2课.jps', relPath: '第2课.jps', dirSegs: [] },
+        { name: '阿.jps', relPath: '阿.jps', dirSegs: [] },
+        { name: '同名.jps', relPath: 'B/同名.jps', dirSegs: ['B'] },
+        { name: '波.jps', relPath: '波.jps', dirSegs: [] },
+        { name: '同名.jps', relPath: 'A/同名.jps', dirSegs: ['A'] },
+      ] as never
+      const got = sortSearchHits(hs).map((h) => (h as { relPath: string }).relPath)
+      // 拼音：阿(a) < 波(b) < 词(c) < 第(di) < 同(tong)；数字：第2课 < 第10课；同名按 relPath：A/ < B/
+      return (
+        JSON.stringify(got) ===
+          JSON.stringify(['阿.jps', '波.jps', '词.jps', '第2课.jps', '第10课.jps', 'A/同名.jps', 'B/同名.jps']) &&
+        sortSearchHits(hs) !== hs &&
+        (hs as { name: string }[])[0].name === '第10课.jps'
+      )
+    })(),
     '')
 
   // ---- adj562：粘贴源码导入迁入底栏「导入」页签（用户要求"就在工作区后面"） ----

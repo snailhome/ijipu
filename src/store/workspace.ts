@@ -192,15 +192,30 @@ export function indexScopeKey(rec: WorkspaceRecord): string {
 }
 
 /**
+ * adj1361 后续（用户 2027-01-01）：**过滤命中按文件名正序排列**（纯函数，不改入参）。
+ * 排序口径与 `sortDirEntries` 的名字比较一致：`localeCompare(..., 'zh-Hans-CN',
+ * { numeric: true, sensitivity: 'base' })` —— 中文按拼音、`第2课` 排在 `第10课` 前；
+ * 同名文件用相对路径兜底，保证顺序稳定（不同目录可能有同名谱）。
+ */
+export function sortSearchHits(hits: readonly SearchHit[]): SearchHit[] {
+  const byName = (a: SearchHit, b: SearchHit): number =>
+    a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' })
+  return hits.slice().sort((a, b) =>
+    byName(a, b) || a.relPath.localeCompare(b.relPath, 'zh-Hans-CN', { numeric: true, sensitivity: 'base' }),
+  )
+}
+
+/**
  * adj588（纯函数）：把"整棵树的命中"裁到**某个起始目录及其下级**——过滤作用域的实际执行者。
  * `from` 为空 = 整棵工作区（不做裁剪）。前缀比较用的是 `from + '/'`，
  * 所以 `2.曲谱集` 不会把 `2.曲谱集备份/` 里的谱算进来（同名前缀目录必须区分开）。
+ * adj1361 后续：过滤命中统一先经 `sortSearchHits` 按文件名正序（工作台过滤结果即此顺序）。
  */
 export function filterHitsInScope(hits: readonly SearchHit[], from: readonly string[]): SearchHit[] {
   const prefix = joinPath(normalizeRelPath(from))
-  if (!prefix) return hits.slice()
+  if (!prefix) return sortSearchHits(hits)
   const withSep = `${prefix}/`
-  return hits.filter((h) => h.relPath.startsWith(withSep))
+  return sortSearchHits(hits.filter((h) => h.relPath.startsWith(withSep)))
 }
 
 /**
