@@ -13229,6 +13229,13 @@ smoke 五条含"来源切换成对"结构断言与负对照） |
 - **验证**：`npx tsc -b` 通过；`npm run smoke` 全绿（CLI 204 项）；默认字体语料钩子 `IJIPU_INK_CORPUS_DIR` 72×2 全过；宽字体诊断：`gap=1` 13 文件 27 例、`gap=0` 8 文件 18 例（根因如上，未收口）；默认配置 0 例。
 - **预防**：新增/改动任何横向占位或尾墨口径时，必须同时过 `fontInk` 的实测回灌；推进取整只能用向上 `r1Ceil`，不能用 `r1` 截断；宽字体对比必须进冒烟（未闭环前先在 `INK-LAYOUT-PLAN` 登记遗留）。
 
+## E-2026-646 最小墨迹间隙默认 0.2 后原一行的谱被折行：真字体槽宽把节奏音 X 与安全余量混进所有数字槽（2027-01-01，adj1361）
+- **现象**：用户把默认最小墨迹间隙从 1px 改为 0.2px 后实报《月亮啊你莫走》在默认字体字号下本可一行的段折成两行；「1px 看起来还比较大」「可见墨迹间隙还可以更小」。无 DOM 探针复现不出（14 行无折行），但注入浏览器实测 `textInk`（数字 0–9 最大 left 0.08 / right 0.61、节奏音 X right 0.70）后，14 组里有 5 组折成 2 行（2 页）。
+- **根因**：`fontInk.ts` 的 `DIGIT_GLYPHS = '0123456789X'` 把节奏音 X（0.70em，比数字 0.61em 宽）算进所有数字槽，且 `digitLead/digitTrail` 各加 `TEXT_INK_RASTER_SAFETY=2px` ⇒ `fontDigitBody(13)` 从兜底 0.62em(8.06) 被撑到 13.1px（+5px/音符），行宽预算虚增；X 只在节奏音 `9` 出现、`[Xx]` 是滑音标记不是节奏音；栅格安全余量本应只归色块边界（`refineNoteInkByFont`）。
+- **解决**：`DIGIT_GLYPHS='0123456789'`、X 单列 `RHYTHM_GLYPH`；`digitLead/digitTrail` 去掉安全余量；`fontDigitBody = max(0.62em, (maxLeft+maxRight)×字号)`；新增 `rhythmOverhangOf(noteSize) = max(0,(maxLeft+xRight)×字号 − 槽体宽)` 只给节奏音（`kind==='rhythm'`）在 `noteExtraW`/`durationNoteExtraW`/`noteBodyW` 等占宽处单独加；`spacing/types/PageConfigDialog/布局注释` 默认间隙恢复 1px（0~5、步进 0.2 不变）。
+- **验证**：月亮谱探针（浏览器实测比值）修改前后对比：5 组折行恢复为 14 行 1 页；`npx tsc -b` 通过；`npm run smoke` 全绿（CLI 断言 204 项通过、语料 72×2 全过）；smoke 新增 `runAdj1361FontInkTests`：默认实测槽体宽 = 0.62em（不被 X/安全余量撑大）、负对照把余量算进槽宽会撑到 11.93px、数字行与无实测同 x（每音 ≤0.1px 网格取整累积）、节奏音 X 块宽比无实测大 ≈1.04px。
+- **预防**：`fontDigitBody` 只含数字真实墨迹；栅格安全余量只给色块边界；特殊字形（X/倚音/变音/滑音）各自占宽，不许混入公共数字槽；真字体布局断言必须注入浏览器实测比值跑（无 DOM 的默认兜底测不出这类折行）。
+
 
 
 

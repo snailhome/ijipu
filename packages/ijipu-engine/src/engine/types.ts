@@ -1349,8 +1349,8 @@ export const defaultPageConfig: PageConfig = {
   align_min_bars: 4,
   // adj289：默认空间优先（指定为默认布局方式）
   noteSpaceLayout: 'space',
-  // adj1361：最小墨迹间隙；2026-12-31 用户改为默认 0.2px（范围 0~5、步进 0.2）
-  minInkGap: 0.2,
+  // adj1361：最小墨迹间隙；2026-12-30 用户口径默认 1px（范围 0~5、步进 0.2）；2027-01-01 曾改 0.2，当日改回 1
+  minInkGap: 1,
   // adj625：小节计数（方框小节序号）；间隔默认 4 小节
   // adj630c（用户要求）：默认由**关闭**改为**勾选**（新谱/未写过该项的谱都显示序号）
   showBarCount: true,
