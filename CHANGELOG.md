@@ -1,3 +1,22 @@
+## [0.92.0] — 2027-01-01（**字体墨迹只算数字、节奏音 X 单独占宽；最小墨迹间隙默认恢复 1px；工作台过滤按文件名正序**；`adj1361`。**本版为 MINOR**）
+
+### 修复
+
+- **真实字体下原一行的谱被折行**（`E-2026-646`，`b52ca197`，`adj1361`）：`layout/fontInk.ts` 的实测数字槽宽不再把节奏音 `X` 的右伸和安全余量（每侧 2px）混进所有数字；数字槽只含 `0`–`9` 的真实墨迹，安全余量只留给色块边界夹紧，节奏音 `X` 的右伸改由 `rhythmOverhangOf` 单独占宽（空间优先路径 `noteBodyW`、时值路径 `noteExtraW` 同步）。默认字体 13px 时数字槽从 13.1px 恢复为 8.06px（0.62em），《月亮啊你莫走》等原先一行一行的谱恢复一行。
+- **最小墨迹间隙默认恢复 1px**（`096b7b9b`，`adj1361`）：`INK_GAP_DEFAULT` / `defaultPageConfig.minInkGap` 从 0.2 改回 1（2026-12-31 曾改 0.2，2027-01-01 按用户要求改回）；范围 0~5、步进 0.2 不变。
+
+### 改进
+
+- **工作台过滤结果按文件名正序**（`3ec7299c`，`adj1361 后续`）：`filterHitsInScope` 作用域裁剪后统一用 `sortSearchHits` 排序（中文按拼音、数字按数值、同名按相对路径兜底，不改入参）。
+
+### English
+
+- **Wrong line breaks under real fonts** (`E-2026-646`, `b52ca197`, `adj1361`): the measured digit slot in `layout/fontInk.ts` no longer folds the rhythm `X` overhang and the 2px-per-side raster safety margin into every digit; digit slots contain only the real `0`–`9` ink, the safety margin stays only for highlight edges, and the `X` overhang is reserved separately via `rhythmOverhangOf` (space path `noteBodyW`, duration path `noteExtraW`). With the default 13px font the digit slot returns from 13.1px to 8.06px (0.62em), so scores such as 月亮啊你莫走 that used to fit on one line fit on one line again.
+- **Default minimum ink gap restored to 1px** (`096b7b9b`, `adj1361`): `INK_GAP_DEFAULT` / `defaultPageConfig.minInkGap` went back from 0.2 to 1 (0.2 on 2026-12-31, 1 again on 2027-01-01 at the user's request); range 0–5 and step 0.2 unchanged.
+- **Workspace filter results sorted by file name** (`3ec7299c`, `adj1361 follow-up`): after scope trimming `filterHitsInScope` sorts with `sortSearchHits` (Chinese by pinyin, numbers numerically, ties by relative path, input untouched).
+
+---
+
 ## [0.91.2] — 2026-12-31（**墨迹布局统一预算（批 1–7）+ 试听停止修复 + 共享资源目录**；`adj1358`～`adj1361`。**本版为 PATCH**）
 
 > 自 0.90.0 后的改动合集（0.91.0/0.91.1 未单独发版）。谱面排版改为按真实墨迹占位：
