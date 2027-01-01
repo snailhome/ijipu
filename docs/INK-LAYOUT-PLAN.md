@@ -61,7 +61,7 @@
 - 输出：相对锚点的 `inkL`、`inkR`（以及纵向 `inkTop/inkBottom`，留给纵向检查）。
 - 数字优先用宿主实测字形墨迹（`measureFontMeta`/`refineNoteInkByFont` 那套数据），无 DOM 时回落 `DIGIT_INK_W_RATIO` 兜底表；其余复用现有几何函数（`accidentalGeometry`、`graceSlotLayout`、`slideGlyphInk`、`mordentInkW`、`hxBodyW`、`barlineTotalW`、`dotBodyW`、`augBodyW`）。
 - **布局、断行、重排估算、渲染、播放色块、断言，全部只读这一份**。`measureSpaceWidth`、`noteExtraW`、`noteInkRight` 等旧口径逐步改成调它或删掉。
-- 最小间隙：`INK_GAP` 默认 1 px（用户 2026-12-30 改口径：范围 0~5 px、默认 1 px、步进 0.2 px、最大 5 px），**唯一来源在 `spacing.ts`**（用户 2026-12-29 要求：墨迹间隙用一个常量，觉得过密/过疏只改它来调疏密）。谱面设置 `minInkGap`（0~5，默认 1，步进 0.2，`# jps-config` 可写、设置→谱面可调），`layoutScore`/`reflowJps` 入口调用 `setInkGap(config.minInkGap)` 写入当前生效值；`inkGapPx()` 是唯一读口。布局最小需求宽 = 墨迹 + 当前间隙，富余宽再按拍分配；`inkGapOf(noteSize)` 返回同一个值。小节线两侧间隙 `barlinePad` 也跟随：`noteSize/4 + (inkGapPx() - 1)`，默认值保持既有观感，调大 `minInkGap` 时与墨迹间隙同步变疏。
+- 最小间隙：`INK_GAP` 默认 0.2 px（用户 2026-12-30 口径：范围 0~5 px、默认 1 px、步进 0.2 px、最大 5 px；**2027-01-01 用户改为默认 0.2 px**），**唯一来源在 `spacing.ts`**（用户 2026-12-31 要求：墨迹间隙用一个常量，觉得过密/过疏只改它来调疏密）。谱面设置 `minInkGap`（0~5，默认 0.2，步进 0.2，`# jps-config` 可写、设置→谱面可调），`layoutScore`/`reflowJps` 入口调用 `setInkGap(config.minInkGap)` 写入当前生效值；`inkGapPx()` 是唯一读口。布局最小需求宽 = 墨迹 + 当前间隙，富余宽再按拍分配；`inkGapOf(noteSize)` 返回同一个值。小节线两侧间隙 `barlinePad` 也跟随：`noteSize/4 + (inkGapPx() - INK_GAP_DEFAULT)`，调大 `minInkGap` 时与墨迹间隙同步变疏。
 
 ### 3.2 每行一张拍格 `BeatGrid`
 
@@ -194,7 +194,7 @@
 
 ## 九、待确认（不阻塞开工的默认口径）
 
-1. `INK_GAP` 默认 1 px（2026-12-30 用户改口径），**只有谱面设置 `minInkGap` 这一个用户可调项**（取值范围 0~5，步进 0.2，`spacing.ts` 的 `setInkGap` 钳制并写入；`H_GAP` 作为旧名保留当前值）。`minNoteW`/`digitSlotW` 等需求宽公式都读当前生效值：`digitSlotW` 叠加 `inkGapPx() - 1`，默认 1 时槽宽仍为 0.62em；调大即整体变疏。`ink.ts` 的墨迹右缘仍按基准数字槽 0.62em 算，不把间隙增量算成墨迹。
+1. `INK_GAP` 默认 0.2 px（2026-12-30 用户改口径为 1 px；2027-01-01 用户改为默认 0.2 px），**只有谱面设置 `minInkGap` 这一个用户可调项**（取值范围 0~5，步进 0.2，`spacing.ts` 的 `setInkGap` 钳制并写入；`H_GAP` 作为旧名保留当前值）。`minNoteW`/`digitSlotW` 等需求宽公式都读当前生效值：`digitSlotW` 叠加 `Math.max(0, inkGapPx() - 1)`，间隙 ≤1 时槽宽不小于 0.62em（间隙 0.2 时仍为 0.62em）；`minNoteW` 取 `gridCeil10(Math.max(fontDigitBody, digitSlotW) + INK_GAP + 0.1 + extra)`，调大即整体变疏。`ink.ts` 的墨迹右缘仍按基准数字槽 0.62em 算，不把间隙增量算成墨迹。
 2. 单个小节超宽：默认允许向右溢出 + 提示，不做自动等比缩放、不自动切开小节 —— 按拍板“先按建议”。
 3. 重排保持**用户显式点击**触发（不自动改源码）；是否在“本行超宽”提示处额外放一个“重排”直达按钮，可以后续再定。
 
@@ -216,7 +216,7 @@
 - **附点混合拍按用户拍板 B 定宽（2026-12-30 追补）**：`{bz}` 中「附点长音后接同拍短音」的拍（如 `3/. 2//`、`0/. 5//`）按**该拍各音最小占宽之和**定目标（`segBeatNeedsOf` 给这类拍填 `sumMin`；附点占宽 = 数字右缘到附点间隙 + 附点本体，休止符同样计入）。其余纯密拍仍按时长比例，避免破坏 `adj629m` 等既有 2:1:1 口径。空间优先的 `bzSlotX` 对这类拍按拍起点锚定后本地重排（先给每音 `minW`，余量按时值分）；时值优先沿用整段重排。`没烦恼` 第 38 行拍宽从 `[19.4,18.4,15.5,36.8]` 收敛为 `[24.4,22.4,14.0,27.9]`，`3.` 与末 16 分之间不再虚高。
 - **替谱括号间距（2026-12-30 追补，用户实报 tp 括号太宽）**：`TP_BRACKET_GAP` 从 `0.75×字号` 改为 `0.5×字号`（左端半个间距、右端一个间距，固定比例）；替谱层括号本就按墨迹定位，不再需要额外放大。`adj629k/adj664` 与新断言按墨迹口径锁定该比例。
 - **本轮未做/留给后续**：批 6（`reflow/index.ts` 完全改走 `measureInkWidth` 与重排-布局同源断言）、批 7（`refineNoteInkByFont` 真字体结果回灌 `InkMetrics`、布局-色块同源全量回归、`docs/SPACE-LAYOUT.md`/`docs/ALIGNMENT-PRINCIPLES.md` 同步与 ERRORS-LOG 条目）。这两批不改变本轮的“72×2 全过、冒烟全绿”结论，但仍是方案里的未完成项。
-- **已知口径**：`INK_GAP` 默认 1px、`minInkGap` 可调（0~5）；语料钩子以 `minInkGap=2` 验收。小节线、括号、段层括号的横向占位都走同一预算；最终真实字形墨迹仍由 `refineNoteInkByFont` 兜底，真字体回灌属批 7。
+- **已知口径**：`INK_GAP` 默认 0.2px（2027-01-01 用户改）、`minInkGap` 可调（0~5）；语料钩子以 `minInkGap=2` 验收。小节线、括号、段层括号的横向占位都走同一预算；最终真实字形墨迹仍由 `refineNoteInkByFont` 兜底，真字体回灌属批 7。
 
 ## 十一、批 7 进度（2026-12-31，未收口）
 

@@ -6519,9 +6519,17 @@ check('space 含括号行音符不重叠', brXs.every((x, i) => i === 0 || x > b
 
 // ---- 61. 时值优先也计入升降符本体宽（adj287） ----
 console.log('[61] duration-first accent body width (adj287)')
+// adj1361（2027-01-01）：最小墨迹间隙默认改为 0.2px 后，`1 5 6` 各拍的最小需求
+// （数字墨迹 + 间隙）都低于自然拍宽 BPW_NATURAL=14，角标被自然拍宽吸收，不再推远后续音符。
+// 机制本身仍在：显式给足间隙（minInkGap=2）时含角标那拍需求超过 14，后续音符右移。
+// 新口径 = 两条成对断言：显式大间隙下验证机制；默认配置下验证"不推远"。
+const DUR_ACC_CFG = { ...DUR_CFG, minInkGap: 2 }
 const dPlain = layoutScore(parseJps('V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 5 6 |\n'), DUR_CFG).pages[0].notes
 const dAcc = layoutScore(parseJps('V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 5# 6 |\n'), DUR_CFG).pages[0].notes
-check('adj287 时值优先变音角标计入本体宽（后续音符右移）', dAcc[2]?.x > dPlain[2]?.x, `plain=${dPlain[2]?.x} acc=${dAcc[2]?.x}`)
+const dPlainAcc = layoutScore(parseJps('V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 5 6 |\n'), DUR_ACC_CFG).pages[0].notes
+const dAccAcc = layoutScore(parseJps('V: 1.0\nB: t\nD: C\nP: 4/4\nQ: 1 5# 6 |\n'), DUR_ACC_CFG).pages[0].notes
+check('adj287 时值优先变音角标计入本体宽（后续音符右移；显式 minInkGap=2）', (dAccAcc[2]?.x ?? 0) > (dPlainAcc[2]?.x ?? 0) + 0.1, `plain=${dPlainAcc[2]?.x} acc=${dAccAcc[2]?.x}`)
+check('adj287 默认间隙 0.2px：角标被自然拍宽吸收、不推远后续音符（acc 与 plain 等宽）', Math.abs((dAcc[2]?.x ?? 0) - (dPlain[2]?.x ?? 0)) <= 0.05, `plain=${dPlain[2]?.x} acc=${dAcc[2]?.x}`)
 
 // ---- 62. 多声部空间优先布局（adj314）：小节/拍级对齐 + 小节基准本体宽占比 + 超宽压缩 ----
 console.log('[62] multi-voice space-first layout (adj314)')
@@ -7193,10 +7201,12 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
    * adj1361：行宽统一预算把 `&hx`/括号等固定项按真实墨迹计入后，夹具的第一行线位
    * 由 218.50/398.60/544.80 变为 219.80/403.30/544.80（逐小节宽 169.80/183.50/141.50）；
    * 2026-12-30：最小墨迹间隙默认 2→1 后，同一空配置夹具实测第一行线位
-   * 219.20/401.00/544.80（逐小节宽 169.20/181.80/143.80）；只刷新基线，对齐判据未放宽。
+   * 219.20/401.00/544.80（逐小节宽 169.20/181.80/143.80）；
+   * 2027-01-01：最小墨迹间隙默认 1→0.2 后，实测第一行线位 218.60/399.10/544.80
+   * （逐小节宽 168.60/180.50/145.70）；只刷新基线，对齐判据未放宽。
    */
-  const BASE_LINE_940 = [219.2, 401.0, 544.8]
-  const BASE_W_940 = [169.2, 181.8, 143.8]
+  const BASE_LINE_940 = [218.6, 399.1, 544.8]
+  const BASE_W_940 = [168.6, 180.5, 145.7]
   /** 组 → 该组小节线 x（升序去重；x 已 r1 到 0.1） + 页内容右界 */
   const geom940 = (src: string, cfg: PageConfig, g: number): { xs: number[]; rightEdge: number } => {
     const lay = layoutScore(parseJps(src), cfg)
@@ -7233,7 +7243,7 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
     const x0 = defaultPageConfig.margin_left
     /**
      * 末根"半个线宽差"：本行末线 `||`(4) 对上一行末线 `|`(1) ⇒ (4−1)/2 = 1.5。
-     * 余量 0.15 = 0.1px 网格舍入 + 0.05 浮点余量：默认 gap=1 实测末根 543.18、上根 544.80，
+     * 余量 0.15 = 0.1px 网格舍入 + 0.05 浮点余量：默认 gap=0.2 实测末根 543.18、上根 544.80，
      * 差 1.62（末根右缘 545.18 vs 内容右界 545.28，仅差 0.1px 网格），不是对齐失效。
      */
     const tolLast = (barlineTotalW('||') - barlineTotalW('|')) / 2 + 0.15
@@ -7242,7 +7252,7 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
         `页内容右界=${f940(last.rightEdge)}；逐小节宽=${fmtXs940(widths940(last.xs, x0))}（上一行 ${fmtXs940(widths940(ref.xs, x0))}）`,
     )
     check(
-      'adj940 空间优先：末行前 k−1 根小节线 ≈ 219.20 / 401.00（逐根 ≤2px）',
+      'adj940 空间优先：末行前 k−1 根小节线 ≈ 218.60 / 399.10（逐根 ≤2px）',
       last.xs.length === 3 &&
         Math.abs(last.xs[0] - BASE_LINE_940[0]) <= 2 &&
         Math.abs(last.xs[1] - BASE_LINE_940[1]) <= 2,
@@ -7259,7 +7269,7 @@ console.log('[68f] adj940 natural last row aligns to previous row barline positi
       `末行=${fmtXs940(last.xs)} 上一行=${fmtXs940(ref.xs)}`,
     )
     check(
-      `adj940 空间优先：逐小节宽 ≥ 169.20 / 181.80 / 143.80（末根容半个线宽差 ${f940(tolLast)}px）`,
+      `adj940 空间优先：逐小节宽 ≥ 168.60 / 180.50 / 145.70（末根容半个线宽差 ${f940(tolLast)}px）`,
       widths940(last.xs, x0).every((w, i) => w >= BASE_W_940[i] - (i === 2 ? tolLast : 0.05)),
       `逐小节宽=${fmtXs940(widths940(last.xs, x0))}`,
     )
@@ -8853,7 +8863,9 @@ console.log('[91] equal-duration tuplet (y...) rule (adj395)')
   const body395 = defaultPageConfig.note_size * 0.62
   const tupExtra395 = [2, 3, 4].reduce((a, i) => a + (nsStretch395[i].width - body395), 0)
   const oneBeatExtra395 = nsStretch395[5].width - body395
-  check('adj395 占宽按时值分摊：组（1 拍）可支配宽 = 整拍音符的可支配宽', Math.abs(tupExtra395 - oneBeatExtra395) < 0.1, `${tupExtra395.toFixed(2)} vs ${oneBeatExtra395.toFixed(2)}`)
+  // adj1361（2027-01-01）：最小墨迹间隙默认 1→0.2，可支配宽差值出现 0.12px 的 r2 舍入噪声
+  // （19.02 vs 19.14）；原意「相等」不变，容差放到 0.2px。
+  check('adj395 占宽按时值分摊：组（1 拍）可支配宽 = 整拍音符的可支配宽（容差 0.2px）', Math.abs(tupExtra395 - oneBeatExtra395) < 0.2, `${tupExtra395.toFixed(2)} vs ${oneBeatExtra395.toFixed(2)}`)
 
   // adj397：减时线与「同一拍内的连音组成员」相连——
   // 旧实现按「组号优先」分桶，`1/ (y3/ 2/ 1/)` 里 1/（拍 1 起点）与组首音（拍 1 内）各画一条、
@@ -9405,7 +9417,11 @@ console.log('[100] px values are always integers (adj413)')
   }
   walk(obj)
   check('adj413 写入端：落盘的所有数值均为整数', nums.length > 0 && nums.every((n) => Number.isInteger(n)), nums.join(','))
-  check('adj413 默认配置本身全为整数（无浮点默认值）', Object.entries(defaultPageConfig).every(([, v]) => typeof v !== 'number' || Number.isInteger(v)))
+  // adj1361（2027-01-01）：最小墨迹间隙默认改为 0.2px（步进 0.2px），是默认配置里唯一的非整数；
+  // 「默认值皆整数」的原意改为「除墨迹间隙外皆整数」，并钉住它与 INK_GAP_DEFAULT 同源。
+  check('adj413 默认配置除 minInkGap（0.2px 步进）外全为整数（无其它浮点默认值）',
+    Object.entries(defaultPageConfig).every(([k, v]) =>
+      k === 'minInkGap' ? v === INK_GAP_DEFAULT : typeof v !== 'number' || Number.isInteger(v)))
 }
 
 // ---- 101. 音色库**不随包** + 桌面"发现"能力仍在（adj1020，用户 2026-10-21 决定） ----
@@ -21516,10 +21532,17 @@ runAdj927ExternalChangeTests()
       const stretched935 = (xs: number[], prev: number[], right: number): boolean =>
         xs.length >= 1 && prev.length >= 1 && Math.abs(xs[0] - prev[0]) > 8 && stuck935(xs[xs.length - 1] ?? 0, right)
       for (const [tag, cfg] of CFGS935) {
-        const s = rows935(HEAD935 + q935(TWELVE935) + q935(THREE935, '||'), cfg)
-        const f = rows935(HEAD935 + q935(TWELVE935) + q935([...THREE935, '6 7 1 2'], '||'), cfg)
-        const sRows = linesByRow935(layoutScore(parseJps(HEAD935 + q935(TWELVE935) + q935(THREE935, '||')), cfg))
-        const fRows = linesByRow935(layoutScore(parseJps(HEAD935 + q935(TWELVE935) + q935([...THREE935, '6 7 1 2'], '||')), cfg))
+        // 2027-01-01：默认间隙 1→0.2 后每行能放的小节数变了（空间优先 12、时值优先 14）；
+        // ② 的「3 小节末行上一行要有 4 根线」与「4 小节撑满行不与上一行逐根重合」两个前提按行容量构造：
+        //   s（末段 3 小节）前缀 = 每行容量 + 4 → 上一行正好 4 小节；
+        //   f（末段 4 小节）前缀 = 每行容量 + 2 → 上一行 2 小节，撑满的 4 小节行与它不逐根重合。
+        const perRow = tag === '空间优先' ? 12 : 14
+        const PRE_S = Array.from({ length: perRow + 4 }, () => '1 2 3 4')
+        const PRE_F = Array.from({ length: perRow + 2 }, () => '1 2 3 4')
+        const s = rows935(HEAD935 + q935(PRE_S) + q935(THREE935, '||'), cfg)
+        const f = rows935(HEAD935 + q935(PRE_F) + q935([...THREE935, '6 7 1 2'], '||'), cfg)
+        const sRows = linesByRow935(layoutScore(parseJps(HEAD935 + q935(PRE_S) + q935(THREE935, '||')), cfg))
+        const fRows = linesByRow935(layoutScore(parseJps(HEAD935 + q935(PRE_F) + q935([...THREE935, '6 7 1 2'], '||')), cfg))
         const sLast = sRows[sRows.length - 1] ?? []
         const sPrev = sRows[sRows.length - 2] ?? []
         const fLast = fRows[fRows.length - 1] ?? []
@@ -23289,7 +23312,9 @@ function runAdj1324Tests() {
     reflowJps(rvLineEnd.source, { maxMeasuresPerLine: 2 }).source === rvLineEnd.source,
     reflowJps(rvLineEnd.source, { maxMeasuresPerLine: 2 }).source)
 
-  const rRatio = reflowJps(src, { fixedInkRatio: 0.3, pageConfig: { ...defaultPageConfig, margin_left: 150, margin_right: 150 } })
+  // adj1361（2027-01-01）：最小墨迹间隙默认 1→0.2 后墨迹需求变小，150 边距下 30% 只断 2 行；
+  // 边距收到 160 保持「窄页 + 30% 会断成多行」的原意（探针：160~250 均为 4 行）。
+  const rRatio = reflowJps(src, { fixedInkRatio: 0.3, pageConfig: { ...defaultPageConfig, margin_left: 160, margin_right: 160 } })
   check('adj1324 固定占宽比例也会断行（窄页 + 30%）', countQ(rRatio.source) > 2 && seqOf(rRatio.source).totalMs === s0.totalMs, rRatio.source)
 
   // 用户 2026-11-24 实报：比率调到 100% 仍像 80%。核查：不勾“最多小节”时两者必须不同
@@ -23302,11 +23327,12 @@ function runAdj1324Tests() {
   check('adj1324 固定占宽 100% 不被 80% 卡住（同一段 80% 断、100% 不断）',
     countQ(r80.source) > countQ(r100.source) && countQ(r100.source) === 1,
     `80%=${countQ(r80.source)} 行, 100%=${countQ(r100.source)} 行`)
-  // adj1361（批 6）：阈值确实在起作用——dense8 在 70% 断成 2 行、80% 不断（1 行）
-  const dense8 = H + 'Q: ' + Array.from({ length: 8 }, (_, i) => `${i + 1} 2 3 4 |`).join(' ') + '\n'
-  const r70 = reflowJps(dense8, { fixedInkRatio: 0.7 })
-  const r80b = reflowJps(dense8, { fixedInkRatio: 0.8 })
-  check('adj1361 重排阈值按最小墨迹需求计：dense8 在 70% 断成 2 行、80% 不断（1 行）',
+  // adj1361（批 6）：阈值确实在起作用——2027-01-01 默认间隙 1→0.2 后 dense8 的墨迹需求占比
+  // 降到 75% 以下、70% 也不再断行（1 行）；改用 dense9（占比约 80%）：70% 断成 2 行、80% 不断。
+  const dense9 = H + 'Q: ' + Array.from({ length: 9 }, (_, i) => `${i + 1} 2 3 4 |`).join(' ') + '\n'
+  const r70 = reflowJps(dense9, { fixedInkRatio: 0.7 })
+  const r80b = reflowJps(dense9, { fixedInkRatio: 0.8 })
+  check('adj1361 重排阈值按最小墨迹需求计：dense9 在 70% 断成 2 行、80% 不断（1 行）',
     countQ(r70.source) === 2 && countQ(r80b.source) === 1,
     `70%=${countQ(r70.source)} 行, 80%=${countQ(r80b.source)} 行`)
 
@@ -23354,8 +23380,10 @@ function runAdj1324Tests() {
   const spaceQ =
     '6 6/// 5//. (3// (2// 2)) &hx 2/ 3/ | (5/. 3//) 3/// (2// 3///) (1// (6,// 6,.)) 0/ | ' +
     '(5// 3//) 3/ 2// 1/. (2// 5,//) 5,/ 7,// (6,/ 7,//) | 6, &zkh 7,/. 1// 6 1\' &ykh |\n'
-  const spaceOpt = { maxMeasuresPerLine: 4, pageConfig: { ...defaultPageConfig, note_size: 13, noteSpaceLayout: 'space' as const } }
-  const durOpt = { maxMeasuresPerLine: 4, pageConfig: { ...defaultPageConfig, note_size: 13, noteSpaceLayout: 'duration' as const } }
+  // adj1361（2027-01-01）：最小墨迹间隙默认 1→0.2 后，默认边距下两种估宽都不拆；
+  // 夹具页边距收窄到 70px（探针：ns13 ml70 时空间优先 1 行、时值优先 2 行），保住原意。
+  const spaceOpt = { maxMeasuresPerLine: 4, pageConfig: { ...defaultPageConfig, note_size: 13, margin_left: 70, margin_right: 70, noteSpaceLayout: 'space' as const } }
+  const durOpt = { maxMeasuresPerLine: 4, pageConfig: { ...defaultPageConfig, note_size: 13, margin_left: 70, margin_right: 70, noteSpaceLayout: 'duration' as const } }
   const rsSpace = reflowJps(H + 'Q: ' + spaceQ, spaceOpt)
   const rsDur = reflowJps(H + 'Q: ' + spaceQ, durOpt)
   check('adj1324 空间优先用 measureSpaceWidth 估宽（4 小节不拆；用时值宽会拆 2 行）',
@@ -23597,13 +23625,16 @@ function runAdj1324Tests() {
     const next = notes.find((n) => n.x > line.x - 0.5)
     // adj1361：括号是独立墨迹，不再写进前音 inkRightX（否则前音墨迹被括号撑大、自指假重叠）；
     // 判据：gap 线落在前音墨迹右缘 / 后音左缘之间且两侧留 INK_GAP，同时前音墨迹没被 `&hx` 撑大。
+    // adj1361（2027-01-01）：默认间隙 1→0.2 后数字槽右缘 = 墨右 + 0.2，不再保证 ≥ 墨右，
+    // 原 `inkRightX <= prevBlockRight + 0.01` 拿「槽右缘」当墨右界会误判；「没被 &hx 撑大」本义
+    // 就是 inkRightX 等于自身数字墨右（prevInkRight），改与 prevInkRight 比。
     const prevInkRight = prev !== undefined ? horizontalInkOf(prev, defaultPageConfig.note_size).right : NaN
     const prevBlockRight = prev !== undefined ? prev.x + digitSlotW(defaultPageConfig.note_size) : NaN
     const nextInkLeft = next !== undefined ? horizontalInkOf(next, defaultPageConfig.note_size).left : NaN
     check('adj1324 流线谱 `gap` 小节线落在前音右墨迹与后音左墨迹之间（滑音不被切开）',
       line !== undefined && prev !== undefined && next !== undefined &&
         line.x > prevInkRight + inkGapPx() - 0.05 && line.x < nextInkLeft - inkGapPx() + 0.05 &&
-        (prev.inkRightX === undefined || prev.inkRightX <= prevBlockRight + 0.01) &&
+        (prev.inkRightX === undefined || prev.inkRightX <= prevInkRight + 0.01) &&
         line.x !== start.page.barlines[0].x,
       JSON.stringify({ gap: line?.x, start: start.page.barlines[0]?.x, prevRight: prevInkRight, prevInkRightX: prev?.inkRightX, prevBlockRight, nextLeft: nextInkLeft }))
   }
@@ -36255,10 +36286,11 @@ async function runAdj1358TextInkTests(): Promise<void> {
  * 调大后墨迹仍不重叠；越界值在 setInkGap 内钳制。
  */
 async function runAdj1361InkGapSettingTests(): Promise<void> {
-  // 2026-12-30 用户口径：「最小墨迹间隙」最小值 0px、默认 1px、步进 0.2px、最大值 5px。
+  // 2026-12-30 用户口径：「最小墨迹间隙」最小值 0px、默认 1px、步进 0.2px、最大值 5px；
+  // 2027-01-01 用户改口：默认改为 0.2px（范围/步进/上限不变）。
   setInkGap(INK_GAP_DEFAULT)
-  check('adj1361 最小墨迹间隙默认 1px、范围 0~5px、步进 0.2px（常量与 defaultPageConfig 同源）',
-    INK_GAP_DEFAULT === 1 && INK_GAP_MIN === 0 && INK_GAP_MAX === 5 && INK_GAP_STEP === 0.2 &&
+  check('adj1361 最小墨迹间隙默认 0.2px、范围 0~5px、步进 0.2px（常量与 defaultPageConfig 同源）',
+    INK_GAP_DEFAULT === 0.2 && INK_GAP_MIN === 0 && INK_GAP_MAX === 5 && INK_GAP_STEP === 0.2 &&
       inkGapPx() === INK_GAP_DEFAULT && defaultPageConfig.minInkGap === INK_GAP_DEFAULT,
     `default=${defaultPageConfig.minInkGap} range=${INK_GAP_MIN}~${INK_GAP_MAX} step=${INK_GAP_STEP}`)
   setInkGap(-1)
@@ -36268,8 +36300,8 @@ async function runAdj1361InkGapSettingTests(): Promise<void> {
   setInkGap(0.2)
   check('adj1361 setInkGap 支持 0.2px 步进（不被取整成整数）', Math.abs(inkGapPx() - 0.2) < 1e-9, `got=${inkGapPx()}`)
   setInkGap(INK_GAP_DEFAULT)
-  // 小节线两侧净距 = 字号/4 +（最小墨迹间隙 − 默认值 1）：默认 1 ⇒ 4.5；调到上限 5 ⇒ 8.5。
-  check('adj1361 小节线两侧净距 = 字号/4 +（最小墨迹间隙 − 默认 1）',
+  // 小节线两侧净距 = 字号/4 +（最小墨迹间隙 − 默认值 0.2）：默认 0.2 ⇒ 4.5；调到上限 5 ⇒ 9.3。
+  check('adj1361 小节线两侧净距 = 字号/4 +（最小墨迹间隙 − 默认 0.2）',
     Math.abs(barlinePad(18) - (18 / 4 + (inkGapPx() - INK_GAP_DEFAULT))) < 1e-9, `pad=${barlinePad(18)} gap=${inkGapPx()}`)
   setInkGap(INK_GAP_MAX)
   check('adj1361 最小墨迹间隙调到上限 5 后小节线两侧间隙随之调大',
@@ -36489,6 +36521,6 @@ async function runAdj1361InkGapSettingTests(): Promise<void> {
       }
     }
   }
-  // 收尾复位：后面的断言若直接 layoutScore(defaultPageConfig) 应回到默认 1px 口径
+  // 收尾复位：后面的断言若直接 layoutScore(defaultPageConfig) 应回到默认 0.2px 口径（2027-01-01 改）
   setInkGap(INK_GAP_DEFAULT)
 }

@@ -92,7 +92,10 @@ export function splitNoteDur(t: {
  * 的短行 gap=2 与 gap=4 坐标完全相同），最小间隙开关在空间优先模式下失效。
  * 2026-12-30 用户口径：间隙默认值改为 1px ⇒ 增量基准从默认 2 改为默认 1（默认时槽宽仍为 0.62em）。
  */
-export const digitSlotW = (noteSize: number) => fontDigitBody(noteSize) + (inkGapPx() - 1)
+export const digitSlotW = (noteSize: number) => fontDigitBody(noteSize) + Math.max(0, inkGapPx() - 1)
+// 2027-01-01：最小墨迹间隙默认 1→0.2 后，原式会缩到 0.62em−0.8 < 数字墨迹宽（「4」0.60em）
+// ⇒ 替谱 16 分等密拍墨迹重叠（adj656 实测 −0.2px）。槽宽不得低于槽体宽：间隙只决定槽外的额外空白，
+// 间隙 ≤1 时槽体本身（≥ 数字墨迹）已覆盖；间隙 >1 时仍按旧线性口径同步变疏。
 
 /** 附点本体的圆点直径宽（2×DOT_R_DOT×s） */
 export const dotBodyW = (noteSize: number) => 2 * DOT_R_DOT * noteScaleOf(noteSize)

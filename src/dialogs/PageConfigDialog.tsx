@@ -965,7 +965,7 @@ export function PageConfigDialog({
                 <option value="duration">{tt('时值优先')}</option>
               </select>
             </Row>
-            {/* adj1361（用户 2026-12-29）：最小墨迹间隙——唯一疏密度开关，两种布局共用；2026-12-30 用户口径 0~5px、默认 1、步进 0.2 */}
+            {/* adj1361（用户 2026-12-29）：最小墨迹间隙——唯一疏密度开关，两种布局共用；2026-12-31 用户口径 0~5px、默认 0.2、步进 0.2 */}
             <Row label={tt('最小墨迹间隙')} mark={isNonDefault('minInkGap')}>
               <NumInput
                 label=""

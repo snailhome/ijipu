@@ -30,7 +30,7 @@ import type {
   ScorePageMeta,
   VoiceBlock,
 } from '../types'
-import { DIGIT_HEIGHT_RATIO, TEXT_INK_RASTER_SAFETY, LAYER_GAP, SLUR_W, octaveTopY, octaveDotY, INK_GAP, setInkGap, noteScaleOf, VOLTA_BAR_GAP, VOLTA_RAISE, DYN_HALF_H, barlinePad, barlineTotalW, DOT_AFTER_DIGIT_GAP, DOT_R, DOT_R_DOT, SEGMENT_ROW_GAP_DEFAULT, SEGMENT_LAYER_YSCALE, SEGMENT_LAYER_CLEARANCE, SEGMENT_BRACE_ASPECT, SEGMENT_BRACE_MIN_W, NOTE_BASELINE_RATIO, digitBottomY, beamBottomY, lowDotY, TP_BRACKET_GAP, slurApexY, VOLTA_INK_GAP, digitInkW, barNumberGapNeed, lyricCommentFontSize, lyricCommentWidth, LYRIC_COMMENT_GAP, markReserveRatio, type AccidentalInkMetrics, BAR_NUMBER_BOTTOM_GAP, barNumberBoxH, barNumberBoxW, barDownMarkInk, barDownMarkSpan, hasBarDownMark } from './spacing'
+import { DIGIT_HEIGHT_RATIO, TEXT_INK_RASTER_SAFETY, LAYER_GAP, SLUR_W, octaveTopY, octaveDotY, INK_GAP, INK_GAP_DEFAULT, setInkGap, noteScaleOf, VOLTA_BAR_GAP, VOLTA_RAISE, DYN_HALF_H, barlinePad, barlineTotalW, DOT_AFTER_DIGIT_GAP, DOT_R, DOT_R_DOT, SEGMENT_ROW_GAP_DEFAULT, SEGMENT_LAYER_YSCALE, SEGMENT_LAYER_CLEARANCE, SEGMENT_BRACE_ASPECT, SEGMENT_BRACE_MIN_W, NOTE_BASELINE_RATIO, digitBottomY, beamBottomY, lowDotY, TP_BRACKET_GAP, slurApexY, VOLTA_INK_GAP, digitInkW, barNumberGapNeed, lyricCommentFontSize, lyricCommentWidth, LYRIC_COMMENT_GAP, markReserveRatio, type AccidentalInkMetrics, BAR_NUMBER_BOTTOM_GAP, barNumberBoxH, barNumberBoxW, barDownMarkInk, barDownMarkSpan, hasBarDownMark } from './spacing'
 // adj1323：按小节切分与“真实小节数”的唯一口径（解析期归一化 / 排版 / 播放共用）
 import { splitBars, countMeasures, type BarSeg } from '../parser/bars'
 // adj284：空间优先布局的度量（本体宽 / 时值拆分 / 非时值元素间距）
@@ -187,12 +187,13 @@ const BPW_NATURAL = 14
  * 槽宽 ≥ 真实数字墨迹；加上 INK_GAP 后保证相邻元素墨迹至少留出该间隙（富余再均分）。
  */
 // adj1361：坐标最终落 0.1px 网格（r1）；预算必须同口径向上取整。
-// 真实数字墨迹宽 = `digitSlotW = 0.62em + (INK_GAP − 1)`（见 spaceLayout.ts），
-// 因此硬下限 = 墨迹 + 最小间隙 = `0.62em + 2×INK_GAP − 1`；
+// 硬下限 = true 槽宽（`digitSlotW`，≥ `fontDigitBody`，不随间隙缩到墨迹以下）+ 最小间隙 + 0.1 取整余量；
 // 旧式只写 `+ INK_GAP` 在 gap=2 时算出 10.1，实际墨迹 9.06 ⇒ 净距只剩 1.94（成片 0.06 违例）。
 // adj1361 批 7：槽体宽改读 `fontDigitBody`（有字体实测时 = max(0.62em, maxLeft+maxRight)），
 // 需求宽、断行与放置同源；无实测时仍是 0.62em，与旧值一致。
-const minNoteW = (noteSize: number, extra = 0) => gridCeil10(fontDigitBody(noteSize) + 2 * INK_GAP - 1 + 0.1 + extra)
+// 2027-01-01：最小墨迹间隙默认 1→0.2，原式 `0.62em + 2×INK_GAP − 1` 会算到 0.62em−0.6 以下（小于数字墨迹）
+// ⇒ 每拍需求不足、替谱 16 分重叠；改为「槽宽 + INK_GAP」，间隙 ≤1 时槽宽保持槽体宽。
+const minNoteW = (noteSize: number, extra = 0) => gridCeil10(Math.max(fontDigitBody(noteSize), digitSlotW(noteSize)) + INK_GAP + 0.1 + extra)
 /** 数字槽半宽（0.31×noteSize，歌词/高低音点对齐基准） */
 const halfDigitW = (noteSize: number) => noteSize * 0.31
 /**
@@ -1557,7 +1558,7 @@ export function layoutScore(
   enabledInstrumentRefs?: string[],
 ): ScoreLayout {
   // adj1361：谱面设置里的「最小墨迹间隙」在排版入口统一生效（越界钳制在 setInkGap 内）
-  setInkGap(config.minInkGap ?? 1)
+  setInkGap(config.minInkGap ?? INK_GAP_DEFAULT)
   // adj1361 批 7：真字体墨迹回灌——入口按本次字体族建实测度量（同族只量一次），
   // 布局的槽体宽（digitSlotW/minNoteW）与末尾 refine 共用这一份；无 textInk 时为 undefined（常量口径）。
   setInkMetrics(makeInkMetrics(fontMeta?.textInk, noteFontFamily(config.shuzi_font)))
